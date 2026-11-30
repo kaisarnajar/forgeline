@@ -180,6 +180,38 @@ header {
   border-top: 1px solid var(--muted);
 }
 
+/* Slash command suggestions, shown just above the input box. */
+#chat-form {
+  position: relative;
+}
+
+.command-suggestions {
+  position: absolute;
+  bottom: 100%;
+  left: 16px;
+  right: 16px;
+  margin: 0 0 4px;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+.command-suggestions button {
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 0.9rem;
+  background: transparent;
+  color: var(--text);
+}
+
+.command-suggestions button.active {
+  background: var(--muted);
+}
+
 #chat-input {
   flex: 1;
   padding: 10px;

@@ -3,7 +3,7 @@
 // Forgeline chat page: sends each message to the backend and shows the reply
 // as it streams in. Only the current message is sent; previous messages are not.
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 
 type ChatMessage = {
   role: "user" | "assistant" | "error";
@@ -50,6 +50,43 @@ export default function ChatPage() {
     setCalls([]);
   }
 
+  // Slash commands typed in the chat box. Handled here, never sent to the model.
+  // To add a command, add it to this list; suggestions pick it up automatically.
+  const commands = [
+    { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
+    { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
+  ];
+
+  // While typing "/..." (no space yet), suggest the commands that start with it.
+  const suggestions =
+    input.startsWith("/") && !input.includes(" ")
+      ? commands.filter((command) => command.name.startsWith(input))
+      : [];
+  const [highlighted, setHighlighted] = useState(0); // index into suggestions
+
+  function runCommand(command: (typeof commands)[number]) {
+    if (command.disabled) return; // e.g. /clear while a reply streams; keep the text
+    setInput("");
+    command.run();
+  }
+
+  // Arrow keys move through suggestions, Tab completes, Enter runs.
+  function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (suggestions.length === 0) return;
+    const current = suggestions[highlighted] ?? suggestions[0];
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setHighlighted((highlighted + step + suggestions.length) % suggestions.length);
+    } else if (event.key === "Tab") {
+      event.preventDefault();
+      setInput(current.name);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      runCommand(current);
+    }
+  }
+
   // While the panel is open and a reply is streaming, refresh it twice a second.
   // One last refresh when streaming ends picks up the final chunk (token usage).
   useEffect(() => {
@@ -90,15 +127,9 @@ export default function ChatPage() {
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
-    // Shortcuts: handled here, not sent to the model.
-    if (text === "/inspect") {
-      setInput("");
-      openInspect();
-      return;
-    }
-    if (text === "/clear" && !loading) {
-      setInput("");
-      clearChat();
+    const command = commands.find((c) => c.name === text);
+    if (command) {
+      runCommand(command);
       return;
     }
     if (!text || loading) return;
@@ -218,10 +249,30 @@ export default function ChatPage() {
       </main>
 
       <form id="chat-form" onSubmit={send}>
+        {suggestions.length > 0 && (
+          <ul className="command-suggestions">
+            {suggestions.map((command, i) => (
+              <li key={command.name}>
+                <button
+                  type="button"
+                  className={i === highlighted ? "active" : ""}
+                  onClick={() => runCommand(command)}
+                  onMouseEnter={() => setHighlighted(i)}
+                >
+                  <strong>{command.name}</strong> {command.description}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <input
           id="chat-input"
           value={input}
-          onChange={(event) => setInput(event.target.value)}
+          onChange={(event) => {
+            setInput(event.target.value);
+            setHighlighted(0);
+          }}
+          onKeyDown={onInputKeyDown}
           placeholder="Ask something..."
           autoComplete="off"
           autoFocus

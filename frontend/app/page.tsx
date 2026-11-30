@@ -1,7 +1,7 @@
 "use client";
 
-// Forgeline chat page: sends each message to the backend and shows the reply.
-// Only the current message is sent; previous messages are not.
+// Forgeline chat page: sends each message to the backend and shows the reply
+// as it streams in. Only the current message is sent; previous messages are not.
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 
@@ -13,7 +13,7 @@ type ChatMessage = {
 // The last model call, as returned by the backend's /inspect.
 type LastCall = {
   request: unknown;
-  response: unknown;
+  response: unknown[] | null; // the raw chunks the model streamed back
 };
 
 export default function ChatPage() {
@@ -28,6 +28,17 @@ export default function ChatPage() {
     setInspect(await response.json());
   }
 
+  // Add a piece of streamed text to the reply, starting a new reply if needed.
+  function appendToReply(text: string) {
+    setMessages((prev) => {
+      const last = prev[prev.length - 1];
+      if (last?.role === "assistant") {
+        return [...prev.slice(0, -1), { ...last, text: last.text + text }];
+      }
+      return [...prev, { role: "assistant", text }];
+    });
+  }
+
   // Keep the newest message in view.
   useEffect(() => {
     bottomRef.current?.scrollIntoView();
@@ -36,14 +47,14 @@ export default function ChatPage() {
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
-    if (!text || loading) return;
-
-    setInput("");
     if (text === "/inspect") {
+      setInput("");
       openInspect(); // shortcut: show the panel, don't send to the model
       return;
     }
+    if (!text || loading) return;
 
+    setInput("");
     setLoading(true);
     setMessages((prev) => [...prev, { role: "user", text }]);
 
@@ -53,10 +64,24 @@ export default function ChatPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: [{ role: "user", content: text }] }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+      if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 
-      setMessages((prev) => [...prev, { role: "assistant", text: data.reply }]);
+      // Read the Server-Sent Events: "data: {json}" blocks separated by a blank line.
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split("\n\n");
+        buffer = events.pop() ?? ""; // the last part may be incomplete; keep it
+        for (const event of events) {
+          const data = JSON.parse(event.replace(/^data: /, ""));
+          if (data.error) throw new Error(data.error);
+          appendToReply(data.text);
+        }
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setMessages((prev) => [...prev, { role: "error", text: `Error: ${message}` }]);
@@ -85,8 +110,8 @@ export default function ChatPage() {
             <>
               <h3>Request sent to the model</h3>
               <pre>{JSON.stringify(inspect.request, null, 2)}</pre>
-              <h3>Response from the model</h3>
-              {inspect.response === null ? (
+              <h3>Response from the model (streamed chunks)</h3>
+              {!inspect.response?.length ? (
                 <p>Waiting for the model...</p>
               ) : (
                 <pre>{JSON.stringify(inspect.response, null, 2)}</pre>
@@ -102,7 +127,10 @@ export default function ChatPage() {
             {message.text}
           </div>
         ))}
-        {loading && <div className="message assistant">Thinking...</div>}
+        {/* Until the first piece of the reply arrives */}
+        {loading && messages[messages.length - 1]?.role === "user" && (
+          <div className="message assistant">Thinking...</div>
+        )}
         <div ref={bottomRef} />
       </main>
 
@@ -115,9 +143,9 @@ export default function ChatPage() {
           autoComplete="off"
           autoFocus
         />
-        <button type="submit" disabled={loading}>
-          Send
-        </button>
+        {/* Not disabled while loading, so Enter still works for /inspect.
+            send() ignores normal messages until the reply is done. */}
+        <button type="submit">Send</button>
       </form>
     </>
   );

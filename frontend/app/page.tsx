@@ -10,11 +10,23 @@ type ChatMessage = {
   text: string;
 };
 
+// The last model call, as returned by the backend's /inspect.
+type LastCall = {
+  request: unknown;
+  response: unknown;
+};
+
 export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [inspect, setInspect] = useState<LastCall | null>(null); // null = panel closed
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  async function openInspect() {
+    const response = await fetch("/inspect");
+    setInspect(await response.json());
+  }
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -27,6 +39,11 @@ export default function ChatPage() {
     if (!text || loading) return;
 
     setInput("");
+    if (text === "/inspect") {
+      openInspect(); // shortcut: show the panel, don't send to the model
+      return;
+    }
+
     setLoading(true);
     setMessages((prev) => [...prev, { role: "user", text }]);
 
@@ -50,7 +67,34 @@ export default function ChatPage() {
 
   return (
     <>
-      <header>Forgeline</header>
+      <header>
+        Forgeline
+        <button type="button" onClick={openInspect}>
+          Inspect
+        </button>
+      </header>
+
+      {inspect && (
+        <aside className="inspect-panel">
+          <button type="button" onClick={() => setInspect(null)}>
+            Close
+          </button>
+          {inspect.request === null ? (
+            <p>No model calls yet.</p>
+          ) : (
+            <>
+              <h3>Request sent to the model</h3>
+              <pre>{JSON.stringify(inspect.request, null, 2)}</pre>
+              <h3>Response from the model</h3>
+              {inspect.response === null ? (
+                <p>Waiting for the model...</p>
+              ) : (
+                <pre>{JSON.stringify(inspect.response, null, 2)}</pre>
+              )}
+            </>
+          )}
+        </aside>
+      )}
 
       <main id="messages">
         {messages.map((message, i) => (

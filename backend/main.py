@@ -1,10 +1,13 @@
-"""Forgeline backend: forwards chat requests to the model."""
+"""Forgeline backend: forwards chat requests to the model.
+
+Also shows the last model call's raw request and response at /inspect.
+"""
 
 import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from backend.model import ask_model
+from backend.model import ask_model, last_call
 
 app = FastAPI(title="Forgeline")
 
@@ -29,3 +32,9 @@ def chat(request: ChatRequest) -> ChatResponse:
     except httpx.HTTPError as error:
         raise HTTPException(status_code=502, detail=f"Model request failed: {error}")
     return ChatResponse(reply=reply)
+
+
+@app.get("/inspect")
+def inspect() -> dict:
+    """The exact JSON sent to the model in the last call, and what it returned."""
+    return last_call

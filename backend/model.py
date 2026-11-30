@@ -7,6 +7,7 @@ Pick the model with environment variables; no code changes needed.
 import json
 import os
 from collections.abc import Iterator
+from datetime import datetime
 
 import httpx
 
@@ -14,9 +15,10 @@ BASE_URL = os.getenv("FORGELINE_BASE_URL", "http://localhost:11434/v1")
 API_KEY = os.getenv("FORGELINE_API_KEY", "ollama")  # Ollama ignores the key
 MODEL = os.getenv("FORGELINE_MODEL", "devstral-small-2:24b")
 
-# The last JSON sent to the model and the raw JSON chunks it streamed back,
-# for /inspect. Kept in memory only, so it resets when the backend restarts.
-last_call: dict = {"request": None, "response": None}
+# Every model call since the backend started, oldest first, for /inspect:
+# when it started, the JSON sent, and the raw JSON chunks streamed back.
+# Kept in memory only, so it resets when the backend restarts.
+calls: list[dict] = []
 
 
 def stream_model(messages: list[dict]) -> Iterator[str]:
@@ -30,9 +32,12 @@ def stream_model(messages: list[dict]) -> Iterator[str]:
         "stream": True,
         "stream_options": {"include_usage": True},  # token counts in the last chunk
     }
-    chunks: list[dict] = []
-    last_call["request"] = payload
-    last_call["response"] = chunks  # filled in as chunks arrive
+    chunks: list[dict] = []  # filled in as chunks arrive
+    calls.append({
+        "time": datetime.now().strftime("%H:%M:%S"),
+        "request": payload,
+        "response": chunks,
+    })
 
     try:
         with httpx.stream(

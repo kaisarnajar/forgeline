@@ -86,6 +86,37 @@ header {
   }
 }
 
+/* List of model calls in the Inspect panel. */
+.inspect-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inspect-item {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  font-size: 0.9rem;
+  background: var(--muted);
+  color: var(--text);
+  border: 1px solid transparent;
+}
+
+.inspect-item.open {
+  border-color: var(--accent);
+}
+
+.inspect-item-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis; /* long messages end with "..." */
+}
+
 .inspect-panel pre {
   padding: 12px;
   border-radius: 8px;

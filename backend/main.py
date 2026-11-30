@@ -1,6 +1,6 @@
 """Forgeline backend: forwards chat requests to the model.
 
-Also shows the last model call's raw request and response at /inspect.
+Also shows every model call's request and response at /inspect.
 """
 
 import json
@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend.model import combine_chunks, last_call, stream_model
+from backend.model import calls, combine_chunks, stream_model
 
 app = FastAPI(title="Forgeline")
 
@@ -51,10 +51,14 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
 
 @app.get("/inspect")
-def inspect() -> dict:
-    """The exact JSON sent to the model in the last call, and what it returned
-    (its streamed chunks merged into one response)."""
-    return {
-        "request": last_call["request"],
-        "response": combine_chunks(last_call["response"]),
-    }
+def inspect() -> list[dict]:
+    """Every model call so far, oldest first: the exact JSON sent to the model,
+    and what it returned (its streamed chunks merged into one response)."""
+    return [
+        {
+            "time": call["time"],
+            "request": call["request"],
+            "response": combine_chunks(call["response"]),
+        }
+        for call in calls
+    ]

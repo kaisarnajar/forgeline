@@ -10,9 +10,10 @@ type ChatMessage = {
   text: string;
 };
 
-// The last model call, as returned by the backend's /inspect.
-type LastCall = {
-  request: unknown;
+// One model call, as returned by the backend's /inspect (a list, oldest first).
+type ModelCall = {
+  time: string;
+  request: { messages: { content: string }[] };
   response: unknown; // the streamed chunks merged into one response; null until one arrives
 };
 
@@ -20,19 +21,24 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [inspect, setInspect] = useState<LastCall | null>(null); // null = not loaded yet
+  const [calls, setCalls] = useState<ModelCall[] | null>(null); // null = not loaded yet
   const [inspectOpen, setInspectOpen] = useState(false);
+  // Which call is expanded in the panel: null = the newest one, -1 = none.
+  const [selected, setSelected] = useState<number | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   async function refreshInspect() {
     const response = await fetch("/inspect");
-    setInspect(await response.json());
+    setCalls(await response.json());
   }
 
   function openInspect() {
     setInspectOpen(true); // slide in right away; the data fills in when it arrives
+    setSelected(null);
     refreshInspect();
   }
+
+  const expanded = selected ?? (calls ? calls.length - 1 : -1);
 
   // While the panel is open and a reply is streaming, refresh it twice a second.
   // One last refresh when streaming ends picks up the final chunk (token usage).
@@ -137,21 +143,40 @@ export default function ChatPage() {
         <button type="button" onClick={() => setInspectOpen(false)}>
           Close
         </button>
-        {!inspect ? (
+        {!calls ? (
           <p>Loading...</p>
-        ) : inspect.request === null ? (
+        ) : calls.length === 0 ? (
           <p>No model calls yet.</p>
         ) : (
-          <>
-            <h3>Request sent to the model</h3>
-            <pre>{JSON.stringify(inspect.request, null, 2)}</pre>
-            <h3>Response from the model</h3>
-            {inspect.response === null ? (
-              <p>Waiting for the model...</p>
-            ) : (
-              <pre>{JSON.stringify(inspect.response, null, 2)}</pre>
-            )}
-          </>
+          // Newest call first; click one to show or hide its request and response.
+          <ol className="inspect-list">
+            {calls.map((call, i) => (
+              <li key={i}>
+                <button
+                  type="button"
+                  className={`inspect-item ${i === expanded ? "open" : ""}`}
+                  onClick={() => setSelected(i === expanded ? -1 : i)}
+                >
+                  <span className="inspect-item-title">
+                    #{i + 1} {call.request.messages.at(-1)?.content}
+                  </span>
+                  <span>{call.time}</span>
+                </button>
+                {i === expanded && (
+                  <>
+                    <h3>Request sent to the model</h3>
+                    <pre>{JSON.stringify(call.request, null, 2)}</pre>
+                    <h3>Response from the model</h3>
+                    {call.response === null ? (
+                      <p>Waiting for the model...</p>
+                    ) : (
+                      <pre>{JSON.stringify(call.response, null, 2)}</pre>
+                    )}
+                  </>
+                )}
+              </li>
+            )).reverse()}
+          </ol>
         )}
       </aside>
 

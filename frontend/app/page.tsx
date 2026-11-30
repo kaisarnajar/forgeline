@@ -13,7 +13,7 @@ type ChatMessage = {
 // The last model call, as returned by the backend's /inspect.
 type LastCall = {
   request: unknown;
-  response: unknown[] | null; // the raw chunks the model streamed back
+  response: unknown; // the streamed chunks merged into one response; null until one arrives
 };
 
 export default function ChatPage() {
@@ -145,8 +145,8 @@ export default function ChatPage() {
           <>
             <h3>Request sent to the model</h3>
             <pre>{JSON.stringify(inspect.request, null, 2)}</pre>
-            <h3>Response from the model (streamed chunks)</h3>
-            {!inspect.response?.length ? (
+            <h3>Response from the model</h3>
+            {inspect.response === null ? (
               <p>Waiting for the model...</p>
             ) : (
               <pre>{JSON.stringify(inspect.response, null, 2)}</pre>

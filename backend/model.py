@@ -61,3 +61,36 @@ def stream_model(messages: list[dict]) -> Iterator[str]:
     except httpx.HTTPError as error:
         chunks.append({"error": str(error)})
         raise
+
+
+def combine_chunks(chunks: list[dict] | None) -> dict | None:
+    """Merge streamed chunks into one response, shaped like a non-streamed reply.
+
+    Returns None if nothing has arrived yet, or {"errors": [...]} if the call failed.
+    """
+    if not chunks:
+        return None
+    errors = [c for c in chunks if "choices" not in c]
+    if errors:
+        return {"errors": errors}
+
+    with_choices = [c for c in chunks if c["choices"]]
+    content = "".join(c["choices"][0]["delta"].get("content") or "" for c in with_choices)
+    finish_reasons = [c["choices"][0]["finish_reason"] for c in with_choices]
+    usage = [c["usage"] for c in chunks if c.get("usage")]
+
+    first = chunks[0]
+    return {
+        "id": first["id"],
+        "object": "chat.completion",
+        "created": first["created"],
+        "model": first["model"],
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": content},
+                "finish_reason": finish_reasons[-1] if finish_reasons else None,
+            }
+        ],
+        "usage": usage[-1] if usage else None,  # only in the last chunk
+    }

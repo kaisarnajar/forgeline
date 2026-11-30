@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend.model import last_call, stream_model
+from backend.model import combine_chunks, last_call, stream_model
 
 app = FastAPI(title="Forgeline")
 
@@ -52,5 +52,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
 @app.get("/inspect")
 def inspect() -> dict:
-    """The exact JSON sent to the model in the last call, and what it returned."""
-    return last_call
+    """The exact JSON sent to the model in the last call, and what it returned
+    (its streamed chunks merged into one response)."""
+    return {
+        "request": last_call["request"],
+        "response": combine_chunks(last_call["response"]),
+    }

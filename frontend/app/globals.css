@@ -197,6 +197,14 @@ pre.inspect-response {
   background: var(--muted);
 }
 
+/* Notes from Forgeline itself, like "Now using qwen3.5:4b". */
+.message.info {
+  align-self: center;
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
+
 .message.error {
   align-self: flex-start;
   color: var(--error);

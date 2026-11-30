@@ -6,8 +6,14 @@
 import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 
 type ChatMessage = {
-  role: "user" | "assistant" | "error";
+  role: "user" | "assistant" | "error" | "info"; // info = a note from Forgeline itself
   text: string;
+};
+
+// The backend's /models answer: downloaded Ollama models and the one in use.
+type ModelList = {
+  current: string;
+  models: string[];
 };
 
 // One model call, as returned by the backend's /inspect (a list, oldest first).
@@ -27,7 +33,45 @@ export default function ChatPage() {
   const [inspectOpen, setInspectOpen] = useState(false);
   // Which call is expanded in the panel: null = the newest one, -1 = none.
   const [selected, setSelected] = useState<number | null>(null);
+  const [modelList, setModelList] = useState<ModelList | null>(null); // null = picker closed
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  function addMessage(role: ChatMessage["role"], text: string) {
+    setMessages((prev) => [...prev, { role, text }]);
+  }
+
+  // /model: show the downloaded models to pick from.
+  async function openModelPicker() {
+    const response = await fetch("/models");
+    const data = await response.json();
+    if (!response.ok) return addMessage("error", `Error: ${data.detail}`);
+    setModelList(data);
+  }
+
+  // Switch to the chosen model. This can take a few seconds while Ollama loads it,
+  // so it uses the "loading" state to hold off new messages until it's done.
+  async function chooseModel(name: string) {
+    const current = modelList?.current;
+    setModelList(null);
+    if (name === current) return;
+
+    setLoading(true);
+    addMessage("info", `Switching to ${name}...`);
+    try {
+      const response = await fetch("/model", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail);
+      addMessage("info", `Now using ${data.current}`);
+    } catch (error) {
+      addMessage("error", `Error: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function refreshInspect() {
     const response = await fetch(`/inspect?session_id=${sessionId}`);
@@ -55,6 +99,7 @@ export default function ChatPage() {
   const commands = [
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
+    { name: "/model", description: "Choose which Ollama model to use", run: openModelPicker, disabled: loading },
   ];
 
   // While typing "/..." (no space yet), suggest the commands that start with it.
@@ -72,6 +117,7 @@ export default function ChatPage() {
 
   // Arrow keys move through suggestions, Tab completes, Enter runs.
   function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (modelList && event.key === "Escape") return setModelList(null); // close the model picker
     if (suggestions.length === 0) return;
     const current = suggestions[highlighted] ?? suggestions[0];
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -251,6 +297,23 @@ export default function ChatPage() {
       </main>
 
       <form id="chat-form" onSubmit={send}>
+        {modelList && (
+          <ul className="command-suggestions">
+            {modelList.models.map((name) => (
+              <li key={name}>
+                <button
+                  type="button"
+                  className={name === modelList.current ? "active" : ""}
+                  onClick={() => chooseModel(name)}
+                >
+                  {name === modelList.current ? "● " : "○ "}
+                  {name}
+                  {name === modelList.current && " (current)"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {suggestions.length > 0 && (
           <ul className="command-suggestions">
             {suggestions.map((command, i) => (

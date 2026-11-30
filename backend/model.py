@@ -13,7 +13,38 @@ import httpx
 
 BASE_URL = os.getenv("FORGELINE_BASE_URL", "http://localhost:11434/v1")
 API_KEY = os.getenv("FORGELINE_API_KEY", "ollama")  # Ollama ignores the key
-MODEL = os.getenv("FORGELINE_MODEL", "devstral-small-2:24b")
+OLLAMA_URL = BASE_URL.removesuffix("/v1")  # Ollama's own API, used by /model
+
+# The model used for chat. Starts as FORGELINE_MODEL; /model can change it.
+current_model = os.getenv("FORGELINE_MODEL", "devstral-small-2:24b")
+
+
+def list_models() -> list[str]:
+    """The chat models Ollama has downloaded (not cloud or embedding-only ones)."""
+    response = httpx.get(f"{OLLAMA_URL}/api/tags", timeout=10)
+    response.raise_for_status()
+    return sorted(
+        m["name"]
+        for m in response.json()["models"]
+        if "remote_host" not in m and "completion" in m.get("capabilities", [])
+    )
+
+
+def switch_model(name: str) -> None:
+    """Unload the current model from Ollama's memory, load `name`, and use it from now on.
+
+    Raises httpx.HTTPError if Ollama can't unload or load the model.
+    """
+    global current_model
+    if name == current_model:
+        return
+    # In Ollama, keep_alive 0 unloads a model, and a request without a prompt loads one.
+    httpx.post(
+        f"{OLLAMA_URL}/api/generate", json={"model": current_model, "keep_alive": 0}, timeout=60
+    ).raise_for_status()
+    httpx.post(f"{OLLAMA_URL}/api/generate", json={"model": name}, timeout=300).raise_for_status()
+    current_model = name
+
 
 def stream_model(messages: list[dict], calls: list[dict]) -> Iterator[str]:
     """Send the conversation to the model and yield its reply piece by piece.
@@ -24,7 +55,7 @@ def stream_model(messages: list[dict], calls: list[dict]) -> Iterator[str]:
     Raises httpx.HTTPError if the model can't be reached or returns an error.
     """
     payload = {
-        "model": MODEL,
+        "model": current_model,
         "messages": messages,
         "stream": True,
         "stream_options": {"include_usage": True},  # token counts in the last chunk

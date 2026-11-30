@@ -1,17 +1,19 @@
 """Forgeline backend: forwards chat requests to the model.
 
-Also shows every model call's request and response at /inspect.
+Also shows every model call's request and response at /inspect,
+and lists and switches Ollama models at /models and /model.
 """
 
 import json
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend.model import combine_chunks, stream_model
+from backend import model
+from backend.model import combine_chunks, list_models, stream_model, switch_model
 
 app = FastAPI(title="Forgeline")
 
@@ -46,7 +48,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
     """
     system_prompt = {"role": "system", "content": SYSTEM_PROMPT_FILE.read_text().strip()}
     messages = [system_prompt] + [m.model_dump() for m in request.messages]
-    calls =sessions.setdefault(request.session_id, [])
+    calls = sessions.setdefault(request.session_id, [])
 
     def events():
         try:
@@ -76,3 +78,27 @@ def inspect(session_id: str = "default") -> list[dict]:
         }
         for call in sessions.get(session_id, [])
     ]
+
+
+class ModelChoice(BaseModel):
+    name: str
+
+
+@app.get("/models")
+def models() -> dict:
+    """The chat models Ollama has downloaded, and which one is in use."""
+    try:
+        available = list_models()
+    except httpx.HTTPError as error:
+        raise HTTPException(status_code=502, detail=f"Could not list models: {error}")
+    return {"current": model.current_model, "models": available}
+
+
+@app.post("/model")
+def set_model(choice: ModelChoice) -> dict:
+    """Unload the current model in Ollama and switch to the chosen one."""
+    try:
+        switch_model(choice.name)
+    except httpx.HTTPError as error:
+        raise HTTPException(status_code=502, detail=f"Could not switch model: {error}")
+    return {"current": model.current_model}

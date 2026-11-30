@@ -60,9 +60,25 @@ header {
   visibility: visible;
 }
 
+/* Dims the page behind the open panel; clicking it closes the panel. */
+.inspect-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.2);
+  opacity: 0;
+  pointer-events: none; /* lets clicks through while closed */
+  transition: opacity 0.25s ease;
+}
+
+.inspect-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* Skip the animations for people who turned off motion in their OS. */
 @media (prefers-reduced-motion: reduce) {
   .inspect-panel,
+  .inspect-backdrop,
   button {
     transition: none;
   }

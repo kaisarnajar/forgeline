@@ -41,6 +41,16 @@ export default function ChatPage() {
     });
   }
 
+  // Close the Inspect panel with the Escape key.
+  useEffect(() => {
+    if (!inspectOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setInspectOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [inspectOpen]);
+
   // Keep the newest message in view.
   useEffect(() => {
     bottomRef.current?.scrollIntoView();
@@ -100,6 +110,12 @@ export default function ChatPage() {
           Inspect
         </button>
       </header>
+
+      {/* Clicking anywhere outside the panel (on this backdrop) closes it. */}
+      <div
+        className={`inspect-backdrop ${inspectOpen ? "open" : ""}`}
+        onClick={() => setInspectOpen(false)}
+      />
 
       {/* Always rendered so it can slide out; the "open" class shows it. */}
       <aside className={`inspect-panel ${inspectOpen ? "open" : ""}`}>

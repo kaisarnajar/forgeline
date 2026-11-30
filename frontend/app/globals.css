@@ -197,6 +197,20 @@ pre.inspect-response {
   background: var(--muted);
 }
 
+/* A thinking model's reasoning, shown dimmed above its answer. */
+.reasoning {
+  margin-bottom: 8px;
+  padding-left: 10px;
+  border-left: 2px solid currentColor;
+  font-size: 0.85rem;
+  opacity: 0.65;
+}
+
+.reasoning summary {
+  cursor: pointer;
+  font-style: italic;
+}
+
 /* Notes from Forgeline itself, like "Now using qwen3.5:4b". */
 .message.info {
   align-self: center;

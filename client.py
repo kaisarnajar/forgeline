@@ -21,12 +21,14 @@ with httpx.stream(
     timeout=300,
 ) as response:
     response.raise_for_status()
-    # Each event is a "data: {json}" line with either "text" or "error".
+    # Each event is a "data: {json}" line with "reasoning", "text" or "error".
+    # Only the answer ("text") is printed; a thinking model's reasoning is skipped.
     for line in response.iter_lines():
         if not line.startswith("data: "):
             continue
         data = json.loads(line.removeprefix("data: "))
         if "error" in data:
             sys.exit(data["error"])
-        print(data["text"], end="", flush=True)
+        if "text" in data:
+            print(data["text"], end="", flush=True)
 print()

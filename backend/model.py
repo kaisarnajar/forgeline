@@ -46,8 +46,10 @@ def switch_model(name: str) -> None:
     current_model = name
 
 
-def stream_model(messages: list[dict], calls: list[dict]) -> Iterator[str]:
-    """Send the conversation to the model and yield its reply piece by piece.
+def stream_model(messages: list[dict], calls: list[dict]) -> Iterator[tuple[str, str]]:
+    """Send the conversation to the model and yield its reply piece by piece,
+    as ("reasoning", piece) for a thinking model's reasoning or ("text", piece)
+    for the answer itself.
 
     Records the call in `calls` for /inspect: when it started, the JSON sent,
     and the raw JSON chunks streamed back (filled in as they arrive).
@@ -88,12 +90,21 @@ def stream_model(messages: list[dict], calls: list[dict]) -> Iterator[str]:
                 chunk = json.loads(line.removeprefix("data: "))
                 chunks.append(chunk)
                 for choice in chunk["choices"]:
+                    reasoning = get_reasoning(choice["delta"])
+                    if reasoning:
+                        yield "reasoning", reasoning
                     text = choice["delta"].get("content")
                     if text:
-                        yield text
+                        yield "text", text
     except httpx.HTTPError as error:
         chunks.append({"error": str(error)})
         raise
+
+
+def get_reasoning(delta: dict) -> str | None:
+    """A thinking model's reasoning in a streamed chunk. Ollama and Groq call it
+    "reasoning"; some other providers call it "reasoning_content"."""
+    return delta.get("reasoning") or delta.get("reasoning_content")
 
 
 def combine_chunks(chunks: list[dict] | None) -> dict | None:
@@ -109,6 +120,10 @@ def combine_chunks(chunks: list[dict] | None) -> dict | None:
 
     with_choices = [c for c in chunks if c["choices"]]
     content = "".join(c["choices"][0]["delta"].get("content") or "" for c in with_choices)
+    reasoning = "".join(get_reasoning(c["choices"][0]["delta"]) or "" for c in with_choices)
+    message = {"role": "assistant", "content": content}
+    if reasoning:  # only thinking models have this
+        message["reasoning"] = reasoning
     finish_reasons = [c["choices"][0]["finish_reason"] for c in with_choices]
     usage = [c["usage"] for c in chunks if c.get("usage")]
 
@@ -121,7 +136,7 @@ def combine_chunks(chunks: list[dict] | None) -> dict | None:
         "choices": [
             {
                 "index": 0,
-                "message": {"role": "assistant", "content": content},
+                "message": message,
                 "finish_reason": finish_reasons[-1] if finish_reasons else None,
             }
         ],

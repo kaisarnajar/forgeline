@@ -42,9 +42,10 @@ class ChatRequest(BaseModel):
 def chat(request: ChatRequest) -> StreamingResponse:
     """Stream the model's reply as Server-Sent Events.
 
-    Each event is either {"text": "..."} (the next piece of the reply)
-    or {"error": "..."} (the model call failed). The stream ends when
-    the reply is complete.
+    Each event is one of {"reasoning": "..."} (the next piece of a thinking
+    model's reasoning), {"text": "..."} (the next piece of the answer), or
+    {"error": "..."} (the model call failed). The stream ends when the reply
+    is complete.
     """
     system_prompt = {"role": "system", "content": SYSTEM_PROMPT_FILE.read_text().strip()}
     messages = [system_prompt] + [m.model_dump() for m in request.messages]
@@ -52,8 +53,8 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
     def events():
         try:
-            for text in stream_model(messages, calls):
-                yield f"data: {json.dumps({'text': text})}\n\n"
+            for kind, piece in stream_model(messages, calls):  # kind: "reasoning" or "text"
+                yield f"data: {json.dumps({kind: piece})}\n\n"
         except httpx.HTTPError as error:
             yield f"data: {json.dumps({'error': f'Model request failed: {error}'})}\n\n"
 

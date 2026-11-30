@@ -8,6 +8,7 @@ import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useS
 type ChatMessage = {
   role: "user" | "assistant" | "error" | "info"; // info = a note from Forgeline itself
   text: string;
+  reasoning?: string; // a thinking model's reasoning, shown above its answer
 };
 
 // The backend's /models answer: downloaded Ollama models and the one in use.
@@ -144,14 +145,14 @@ export default function ChatPage() {
     };
   }, [inspectOpen, loading]);
 
-  // Add a piece of streamed text to the reply, starting a new reply if needed.
-  function appendToReply(text: string) {
+  // Add a streamed piece to the reply's answer ("text") or reasoning,
+  // starting a new reply if needed.
+  function appendToReply(kind: "text" | "reasoning", piece: string) {
     setMessages((prev) => {
       const last = prev[prev.length - 1];
-      if (last?.role === "assistant") {
-        return [...prev.slice(0, -1), { ...last, text: last.text + text }];
-      }
-      return [...prev, { role: "assistant", text }];
+      const reply = last?.role === "assistant" ? last : { role: "assistant" as const, text: "" };
+      const updated = { ...reply, [kind]: (reply[kind] ?? "") + piece };
+      return last === reply ? [...prev.slice(0, -1), updated] : [...prev, updated];
     });
   }
 
@@ -208,7 +209,8 @@ export default function ChatPage() {
         for (const event of events) {
           const data = JSON.parse(event.replace(/^data: /, ""));
           if (data.error) throw new Error(data.error);
-          appendToReply(data.text);
+          if (data.reasoning) appendToReply("reasoning", data.reasoning);
+          if (data.text) appendToReply("text", data.text);
         }
       }
     } catch (error) {
@@ -286,6 +288,13 @@ export default function ChatPage() {
       <main id="messages">
         {messages.map((message, i) => (
           <div key={i} className={`message ${message.role}`}>
+            {/* Open while the model is still thinking; folds up once the answer starts. */}
+            {message.reasoning && (
+              <details className="reasoning" open={!message.text}>
+                <summary>{message.text ? "Thought process" : "Thinking..."}</summary>
+                {message.reasoning}
+              </details>
+            )}
             {message.text}
           </div>
         ))}

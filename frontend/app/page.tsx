@@ -24,11 +24,26 @@ export default function ChatPage() {
   const [inspectOpen, setInspectOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  async function openInspect() {
-    setInspectOpen(true); // slide in right away; the data fills in when it arrives
+  async function refreshInspect() {
     const response = await fetch("/inspect");
     setInspect(await response.json());
   }
+
+  function openInspect() {
+    setInspectOpen(true); // slide in right away; the data fills in when it arrives
+    refreshInspect();
+  }
+
+  // While the panel is open and a reply is streaming, refresh it twice a second.
+  // One last refresh when streaming ends picks up the final chunk (token usage).
+  useEffect(() => {
+    if (!inspectOpen || !loading) return;
+    const timer = setInterval(refreshInspect, 500);
+    return () => {
+      clearInterval(timer);
+      refreshInspect();
+    };
+  }, [inspectOpen, loading]);
 
   // Add a piece of streamed text to the reply, starting a new reply if needed.
   function appendToReply(text: string) {

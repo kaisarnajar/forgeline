@@ -2,28 +2,71 @@
 
 Forgeline is an AI coding agent.
 
+![Forgeline answering a coding question](docs/screenshots/chat.jpg)
+
 ## Status
 
-Early development. Right now Forgeline is a small chat app: a Next.js
-frontend talks to a FastAPI backend, and the backend talks to the model.
+Early development. Right now Forgeline is a chat app: a Next.js frontend
+talks to a FastAPI backend, and the backend talks to the model.
 
 ```
 frontend (Next.js, :3000)  -->  backend (FastAPI, :8000)  -->  model (Ollama, Groq, OpenRouter, ...)
 client.py (terminal)       -->
 ```
 
+## Features
+
+- **Streaming replies.** Answers appear piece by piece as the model writes them.
+- **Works with any OpenAI-compatible model.** Local Ollama by default; Groq,
+  OpenRouter and others through environment variables.
+- **System prompt.** Every request starts with the prompt in
+  [backend/system_prompt.md](backend/system_prompt.md). Edits apply to the
+  next message, no restart needed.
+- **Thinking models.** For models that reason before answering (like
+  `qwen3.5`), the reasoning streams live and folds up once the answer starts.
+- **Inspect.** Shows the exact JSON sent to the model and what it returned,
+  for every message in the current chat.
+- **Slash commands** typed in the chat box, with suggestions as you type:
+
+  | Command | What it does |
+  |---|---|
+  | `/inspect` | Opens the Inspect panel |
+  | `/clear` | Clears the chat and starts fresh |
+  | `/model` | Lists the models Ollama has downloaded and switches between them |
+
+## Screenshots
+
+**Thinking models:** the reasoning streams in live, above the answer.
+
+![A thinking model's reasoning streaming in](docs/screenshots/thinking.jpg)
+
+**Inspect:** every request (blue) and response (green) in the current chat.
+
+![The Inspect panel showing a request](docs/screenshots/inspect.jpg)
+
+**Slash commands:** type `/` to see what's available.
+
+![Slash command suggestions](docs/screenshots/commands.jpg)
+
+**`/model`:** pick one of Ollama's downloaded models. Forgeline unloads the
+current one and loads the new one.
+
+![The model picker](docs/screenshots/model-picker.jpg)
+
 ## Project structure
 
 ```
 backend/
-  main.py           FastAPI app with the /chat endpoint
-  model.py          Sends the conversation to the model
-frontend/           Next.js (React + TypeScript) app
-  app/layout.tsx    Page shell
-  app/page.tsx      Chat page
-  app/globals.css   Styles
-  next.config.ts    Forwards /chat to the backend
-client.py           Terminal client for quick tests
+  main.py             FastAPI app: /chat, /inspect, /models and /model
+  model.py            Talks to the model (and to Ollama for /model)
+  system_prompt.md    The system prompt sent with every request
+frontend/             Next.js (React + TypeScript) app
+  app/layout.tsx      Page shell
+  app/page.tsx        Chat page, Inspect panel and slash commands
+  app/globals.css     Styles
+  next.config.ts      Forwards API calls to the backend
+client.py             Terminal client for quick tests
+docs/screenshots/     Screenshots used in this README
 ```
 
 ## Run it
@@ -71,7 +114,7 @@ variables before starting it:
 |---|---|
 | `FORGELINE_BASE_URL` | `http://localhost:11434/v1` (local Ollama) |
 | `FORGELINE_API_KEY` | `ollama` (not needed for Ollama) |
-| `FORGELINE_MODEL` | `devstral-small-2:24b` |
+| `FORGELINE_MODEL` | `devstral-small-2:24b` (the starting model; `/model` can switch it) |
 
 For example, to use Groq:
 
@@ -81,6 +124,8 @@ FORGELINE_API_KEY=your-key \
 FORGELINE_MODEL=some-groq-model \
 uvicorn backend.main:app
 ```
+
+`/model` works with Ollama only, since it loads and unloads models there.
 
 ## Repository
 

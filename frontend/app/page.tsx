@@ -20,10 +20,12 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [inspect, setInspect] = useState<LastCall | null>(null); // null = panel closed
+  const [inspect, setInspect] = useState<LastCall | null>(null); // null = not loaded yet
+  const [inspectOpen, setInspectOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   async function openInspect() {
+    setInspectOpen(true); // slide in right away; the data fills in when it arrives
     const response = await fetch("/inspect");
     setInspect(await response.json());
   }
@@ -99,27 +101,28 @@ export default function ChatPage() {
         </button>
       </header>
 
-      {inspect && (
-        <aside className="inspect-panel">
-          <button type="button" onClick={() => setInspect(null)}>
-            Close
-          </button>
-          {inspect.request === null ? (
-            <p>No model calls yet.</p>
-          ) : (
-            <>
-              <h3>Request sent to the model</h3>
-              <pre>{JSON.stringify(inspect.request, null, 2)}</pre>
-              <h3>Response from the model (streamed chunks)</h3>
-              {!inspect.response?.length ? (
-                <p>Waiting for the model...</p>
-              ) : (
-                <pre>{JSON.stringify(inspect.response, null, 2)}</pre>
-              )}
-            </>
-          )}
-        </aside>
-      )}
+      {/* Always rendered so it can slide out; the "open" class shows it. */}
+      <aside className={`inspect-panel ${inspectOpen ? "open" : ""}`}>
+        <button type="button" onClick={() => setInspectOpen(false)}>
+          Close
+        </button>
+        {!inspect ? (
+          <p>Loading...</p>
+        ) : inspect.request === null ? (
+          <p>No model calls yet.</p>
+        ) : (
+          <>
+            <h3>Request sent to the model</h3>
+            <pre>{JSON.stringify(inspect.request, null, 2)}</pre>
+            <h3>Response from the model (streamed chunks)</h3>
+            {!inspect.response?.length ? (
+              <p>Waiting for the model...</p>
+            ) : (
+              <pre>{JSON.stringify(inspect.response, null, 2)}</pre>
+            )}
+          </>
+        )}
+      </aside>
 
       <main id="messages">
         {messages.map((message, i) => (

@@ -4,11 +4,25 @@ Forgeline is an AI coding agent.
 
 ## Status
 
-Early development. Right now Forgeline is a small backend server that
-forwards chat messages to a model, plus a client to talk to it:
+Early development. Right now Forgeline is a small chat app: a web
+frontend talks to a FastAPI backend, and the backend talks to the model.
 
 ```
-client.py  -->  server.py (FastAPI)  -->  model (Ollama, Groq, OpenRouter, ...)
+frontend (browser)  -->  backend (FastAPI)  -->  model (Ollama, Groq, OpenRouter, ...)
+client.py (terminal) -->
+```
+
+## Project structure
+
+```
+backend/
+  main.py      FastAPI app: the /chat endpoint, and serves the frontend
+  model.py     Sends the conversation to the model
+frontend/
+  index.html   Chat page
+  style.css    Styles
+  app.js       Sends messages to /chat and shows replies
+client.py      Terminal client for quick tests
 ```
 
 ## Run it
@@ -30,10 +44,11 @@ client.py  -->  server.py (FastAPI)  -->  model (Ollama, Groq, OpenRouter, ...)
 3. Start the backend:
 
    ```bash
-   uvicorn server:app
+   uvicorn backend.main:app
    ```
 
-4. Talk to it:
+4. Open http://localhost:8000 in your browser and start chatting.
+   Or, from a terminal:
 
    ```bash
    python client.py "Hello!"
@@ -56,7 +71,7 @@ For example, to use Groq:
 FORGELINE_BASE_URL=https://api.groq.com/openai/v1 \
 FORGELINE_API_KEY=your-key \
 FORGELINE_MODEL=some-groq-model \
-uvicorn server:app
+uvicorn backend.main:app
 ```
 
 ## Repository

@@ -18,6 +18,8 @@ type ModelCall = {
 };
 
 export default function ChatPage() {
+  // A new id on every page load, so refreshing starts a fresh chat (and Inspect list).
+  const [sessionId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -28,7 +30,7 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   async function refreshInspect() {
-    const response = await fetch("/inspect");
+    const response = await fetch(`/inspect?session_id=${sessionId}`);
     setCalls(await response.json());
   }
 
@@ -95,7 +97,10 @@ export default function ChatPage() {
       const response = await fetch("/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: [{ role: "user", content: text }] }),
+        body: JSON.stringify({
+          messages: [{ role: "user", content: text }],
+          session_id: sessionId,
+        }),
       });
       if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 

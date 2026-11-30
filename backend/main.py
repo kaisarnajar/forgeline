@@ -10,9 +10,15 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend.model import calls, combine_chunks, stream_model
+from backend.model import combine_chunks, stream_model
 
 app = FastAPI(title="Forgeline")
+
+# Model calls for each chat session, oldest first, for /inspect.
+# The frontend makes a new session id on every page load (and later on
+# "new chat"), so each fresh chat starts with an empty list.
+# Kept in memory only, so it resets when the backend restarts.
+sessions: dict[str, list[dict]] = {}
 
 
 class Message(BaseModel):
@@ -22,6 +28,7 @@ class Message(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[Message]
+    session_id: str = "default"  # which chat this message belongs to
 
 
 @app.post("/chat")
@@ -33,10 +40,11 @@ def chat(request: ChatRequest) -> StreamingResponse:
     the reply is complete.
     """
     messages = [m.model_dump() for m in request.messages]
+    calls = sessions.setdefault(request.session_id, [])
 
     def events():
         try:
-            for text in stream_model(messages):
+            for text in stream_model(messages, calls):
                 yield f"data: {json.dumps({'text': text})}\n\n"
         except httpx.HTTPError as error:
             yield f"data: {json.dumps({'error': f'Model request failed: {error}'})}\n\n"
@@ -51,14 +59,14 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
 
 @app.get("/inspect")
-def inspect() -> list[dict]:
-    """Every model call so far, oldest first: the exact JSON sent to the model,
-    and what it returned (its streamed chunks merged into one response)."""
+def inspect(session_id: str = "default") -> list[dict]:
+    """Every model call in this chat session, oldest first: the exact JSON sent
+    to the model, and what it returned (its streamed chunks merged into one)."""
     return [
         {
             "time": call["time"],
             "request": call["request"],
             "response": combine_chunks(call["response"]),
         }
-        for call in calls
+        for call in sessions.get(session_id, [])
     ]

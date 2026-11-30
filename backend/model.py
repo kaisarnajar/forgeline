@@ -15,14 +15,11 @@ BASE_URL = os.getenv("FORGELINE_BASE_URL", "http://localhost:11434/v1")
 API_KEY = os.getenv("FORGELINE_API_KEY", "ollama")  # Ollama ignores the key
 MODEL = os.getenv("FORGELINE_MODEL", "devstral-small-2:24b")
 
-# Every model call since the backend started, oldest first, for /inspect:
-# when it started, the JSON sent, and the raw JSON chunks streamed back.
-# Kept in memory only, so it resets when the backend restarts.
-calls: list[dict] = []
-
-
-def stream_model(messages: list[dict]) -> Iterator[str]:
+def stream_model(messages: list[dict], calls: list[dict]) -> Iterator[str]:
     """Send the conversation to the model and yield its reply piece by piece.
+
+    Records the call in `calls` for /inspect: when it started, the JSON sent,
+    and the raw JSON chunks streamed back (filled in as they arrive).
 
     Raises httpx.HTTPError if the model can't be reached or returns an error.
     """

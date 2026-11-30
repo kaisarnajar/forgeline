@@ -32,6 +32,15 @@ header {
   border-bottom: 1px solid var(--muted);
 }
 
+/* Keep the chat in a centered column instead of the full window width. */
+#messages,
+#chat-form {
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
 #messages {
   flex: 1;
   overflow-y: auto;

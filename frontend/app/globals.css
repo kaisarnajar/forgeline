@@ -4,6 +4,11 @@
   --muted: #f3f4f6;
   --accent: #2563eb;
   --error: #dc2626;
+  /* Inspect: blue for what we sent, green for what came back. */
+  --request: #2563eb;
+  --request-bg: #eff6ff;
+  --response: #15803d;
+  --response-bg: #f0fdf4;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -13,6 +18,10 @@
     --muted: #1f242b;
     --accent: #3b82f6;
     --error: #f87171;
+    --request: #60a5fa;
+    --request-bg: #172033;
+    --response: #4ade80;
+    --response-bg: #13261b;
   }
 }
 
@@ -55,6 +64,7 @@ header {
   background: var(--bg);
   border-left: 1px solid var(--muted);
   box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
+  z-index: 2; /* above the page and the backdrop */
 
   /* Hidden off-screen to the right until opened. */
   transform: translateX(100%);
@@ -72,6 +82,7 @@ header {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.2);
+  z-index: 1; /* above the page, including the chat input */
   opacity: 0;
   pointer-events: none; /* lets clicks through while closed */
   transition: opacity 0.25s ease;
@@ -129,6 +140,24 @@ header {
   font-size: 0.85rem;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+h3.inspect-request {
+  color: var(--request);
+}
+
+h3.inspect-response {
+  color: var(--response);
+}
+
+pre.inspect-request {
+  background: var(--request-bg);
+  border-left: 4px solid var(--request);
+}
+
+pre.inspect-response {
+  background: var(--response-bg);
+  border-left: 4px solid var(--response);
 }
 
 /* Keep the chat in a centered column instead of the full window width. */

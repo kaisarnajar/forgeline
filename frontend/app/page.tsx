@@ -219,13 +219,15 @@ export default function ChatPage() {
                 </button>
                 {i === expanded && (
                   <>
-                    <h3>Request sent to the model</h3>
-                    <pre>{JSON.stringify(call.request, null, 2)}</pre>
-                    <h3>Response from the model</h3>
+                    <h3 className="inspect-request">Request sent to the model</h3>
+                    <pre className="inspect-request">{JSON.stringify(call.request, null, 2)}</pre>
+                    <h3 className="inspect-response">Response from the model</h3>
                     {call.response === null ? (
                       <p>Waiting for the model...</p>
                     ) : (
-                      <pre>{JSON.stringify(call.response, null, 2)}</pre>
+                      <pre className="inspect-response">
+                        {JSON.stringify(call.response, null, 2)}
+                      </pre>
                     )}
                   </>
                 )}

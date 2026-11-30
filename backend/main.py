@@ -4,6 +4,7 @@ Also shows every model call's request and response at /inspect.
 """
 
 import json
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
@@ -13,6 +14,10 @@ from pydantic import BaseModel
 from backend.model import combine_chunks, stream_model
 
 app = FastAPI(title="Forgeline")
+
+# Sent to the model before every conversation. Read on each request, so
+# edits to the file apply to the next message without a restart.
+SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
 
 # Model calls for each chat session, oldest first, for /inspect.
 # The frontend makes a new session id on every page load (and later on
@@ -39,8 +44,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
     or {"error": "..."} (the model call failed). The stream ends when
     the reply is complete.
     """
-    messages = [m.model_dump() for m in request.messages]
-    calls = sessions.setdefault(request.session_id, [])
+    system_prompt = {"role": "system", "content": SYSTEM_PROMPT_FILE.read_text().strip()}
+    messages = [system_prompt] + [m.model_dump() for m in request.messages]
+    calls =sessions.setdefault(request.session_id, [])
 
     def events():
         try:

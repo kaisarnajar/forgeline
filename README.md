@@ -4,34 +4,36 @@ Forgeline is an AI coding agent.
 
 ## Status
 
-Early development. Right now Forgeline is a small chat app: a web
+Early development. Right now Forgeline is a small chat app: a Next.js
 frontend talks to a FastAPI backend, and the backend talks to the model.
 
 ```
-frontend (browser)  -->  backend (FastAPI)  -->  model (Ollama, Groq, OpenRouter, ...)
-client.py (terminal) -->
+frontend (Next.js, :3000)  -->  backend (FastAPI, :8000)  -->  model (Ollama, Groq, OpenRouter, ...)
+client.py (terminal)       -->
 ```
 
 ## Project structure
 
 ```
 backend/
-  main.py      FastAPI app: the /chat endpoint, and serves the frontend
-  model.py     Sends the conversation to the model
-frontend/
-  index.html   Chat page
-  style.css    Styles
-  app.js       Sends messages to /chat and shows replies
-client.py      Terminal client for quick tests
+  main.py           FastAPI app with the /chat endpoint
+  model.py          Sends the conversation to the model
+frontend/           Next.js (React + TypeScript) app
+  app/layout.tsx    Page shell
+  app/page.tsx      Chat page
+  app/globals.css   Styles
+  next.config.ts    Forwards /chat to the backend
+client.py           Terminal client for quick tests
 ```
 
 ## Run it
 
-1. Install dependencies:
+1. Install dependencies (Python 3.12+ and Node.js 20.9+):
 
    ```bash
    python3 -m venv .venv && source .venv/bin/activate
    pip install -r requirements.txt
+   cd frontend && npm install && cd ..
    ```
 
 2. Start Ollama with an 8K context and pull the model:
@@ -47,7 +49,13 @@ client.py      Terminal client for quick tests
    uvicorn backend.main:app
    ```
 
-4. Open http://localhost:8000 in your browser and start chatting.
+4. In a second terminal, start the frontend:
+
+   ```bash
+   cd frontend && npm run dev
+   ```
+
+5. Open http://localhost:3000 in your browser and start chatting.
    Or, from a terminal:
 
    ```bash

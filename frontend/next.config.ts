@@ -1,0 +1,13 @@
+import type { NextConfig } from "next";
+
+// Where the FastAPI backend runs.
+const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
+
+const nextConfig: NextConfig = {
+  // Forward /chat to the backend, so the browser only talks to Next.js.
+  async rewrites() {
+    return [{ source: "/chat", destination: `${BACKEND_URL}/chat` }];
+  },
+};
+
+export default nextConfig;

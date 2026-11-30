@@ -18,8 +18,8 @@ type ModelCall = {
 };
 
 export default function ChatPage() {
-  // A new id on every page load, so refreshing starts a fresh chat (and Inspect list).
-  const [sessionId] = useState(() => crypto.randomUUID());
+  // A new id on every page load (and on Clear), so each starts a fresh chat and Inspect list.
+  const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -41,6 +41,14 @@ export default function ChatPage() {
   }
 
   const expanded = selected ?? (calls ? calls.length - 1 : -1);
+
+  // Start a fresh chat, like refreshing the page. Not while a reply is streaming.
+  function clearChat() {
+    if (loading) return;
+    setSessionId(crypto.randomUUID());
+    setMessages([]);
+    setCalls([]);
+  }
 
   // While the panel is open and a reply is streaming, refresh it twice a second.
   // One last refresh when streaming ends picks up the final chunk (token usage).
@@ -82,9 +90,15 @@ export default function ChatPage() {
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
+    // Shortcuts: handled here, not sent to the model.
     if (text === "/inspect") {
       setInput("");
-      openInspect(); // shortcut: show the panel, don't send to the model
+      openInspect();
+      return;
+    }
+    if (text === "/clear" && !loading) {
+      setInput("");
+      clearChat();
       return;
     }
     if (!text || loading) return;
@@ -132,9 +146,14 @@ export default function ChatPage() {
     <>
       <header>
         Forgeline
-        <button type="button" onClick={openInspect}>
-          Inspect
-        </button>
+        <div className="header-buttons">
+          <button type="button" onClick={clearChat} disabled={loading}>
+            Clear
+          </button>
+          <button type="button" onClick={openInspect}>
+            Inspect
+          </button>
+        </div>
       </header>
 
       {/* Clicking anywhere outside the panel (on this backdrop) closes it. */}

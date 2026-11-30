@@ -37,6 +37,11 @@ header {
   border-bottom: 1px solid var(--muted);
 }
 
+.header-buttons {
+  display: flex;
+  gap: 8px;
+}
+
 /* Inspect panel: slides over the right side and shows raw JSON. */
 .inspect-panel {
   position: fixed;

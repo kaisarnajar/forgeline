@@ -1,7 +1,7 @@
 """Tools the model can call during the agent loop.
 
-To add a tool: write its function, describe it in TOOLS, and add it to
-TOOL_FUNCTIONS.
+To add a tool: write its function, write its schema (how it's described to
+the model), and register both in setup_tools() at the bottom.
 """
 
 import json
@@ -9,7 +9,7 @@ import os
 import re
 import shlex
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -261,11 +261,11 @@ def run_command(command: str) -> str:
     return f"Exit code {result.returncode}\n{cut_off(output)}"
 
 
-# ---- Tool descriptions sent to the model ----
+# ---- Tool schemas: how each tool is described to the model ----
 
 
-def tool(name: str, description: str, properties: dict, required: list[str]) -> dict:
-    """One tool description in the OpenAI "tools" format."""
+def schema(name: str, description: str, properties: dict, required: list[str]) -> dict:
+    """One tool schema in the OpenAI "tools" format."""
     return {
         "type": "function",
         "function": {
@@ -279,82 +279,104 @@ def tool(name: str, description: str, properties: dict, required: list[str]) -> 
 PATH = {"type": "string", "description": "Path relative to the workspace root, e.g. src/app.py"}
 FOLDER = {"type": "string", "description": "Folder to look in, relative to the workspace root. Default: the whole workspace."}
 
-TOOLS = [
-    tool(
-        "read_file",
-        "Read a text file from the workspace. Each line starts with its line number and a tab; "
-        "the numbers are not part of the file.",
-        {
-            "path": PATH,
-            "offset": {"type": "integer", "description": "First line to read, starting at 1. Default: 1."},
-            "limit": {"type": "integer", "description": "How many lines to read. Default: 2000."},
-        },
-        ["path"],
-    ),
-    tool(
-        "write_file",
-        "Create a new file, or replace a whole file, with the given content. "
-        "Folders are created as needed. For small changes to an existing file, use edit_file instead.",
-        {"path": PATH, "content": {"type": "string", "description": "The complete new content of the file."}},
-        ["path", "content"],
-    ),
-    tool(
-        "edit_file",
-        "Replace one exact piece of text in a file. old_string must match the file exactly "
-        "(without line numbers) and appear only once; include surrounding lines to make it unique.",
-        {
-            "path": PATH,
-            "old_string": {"type": "string", "description": "The exact text to replace."},
-            "new_string": {"type": "string", "description": "The text to put in its place."},
-        },
-        ["path", "old_string", "new_string"],
-    ),
-    tool(
-        "list_files",
-        "List files whose path matches a glob pattern, like **/*.py or backend/*.py. "
-        "Skips .git, node_modules, .venv, __pycache__ and .next.",
-        {"pattern": {"type": "string", "description": "Glob pattern, e.g. **/*.tsx"}, "path": FOLDER},
-        ["pattern"],
-    ),
-    tool(
-        "search_files",
-        "Search file contents with a regular expression. Returns matching lines as path:line: text. "
-        "Skips .git, node_modules, .venv, __pycache__ and .next.",
-        {
-            "pattern": {"type": "string", "description": "Regular expression, e.g. def \\w+\\("},
-            "path": FOLDER,
-            "file_pattern": {"type": "string", "description": "Only search files matching this glob, e.g. *.py"},
-        },
-        ["pattern"],
-    ),
-    tool(
-        "run_command",
-        "Run one simple command in the workspace folder and return its exit code and output. "
-        f"Only these programs are allowed: {', '.join(sorted(ALLOWED_COMMANDS))}. "
-        "git is limited to status, log, diff and show. "
-        "No chaining, pipes or redirects (; & | < > ` $), and no paths outside the workspace.",
-        {"command": {"type": "string", "description": "The command to run, e.g. ls -la backend"}},
-        ["command"],
-    ),
-]
+READ_FILE_SCHEMA = schema(
+    "read_file",
+    "Read a text file from the workspace. Each line starts with its line number and a tab; "
+    "the numbers are not part of the file.",
+    {
+        "path": PATH,
+        "offset": {"type": "integer", "description": "First line to read, starting at 1. Default: 1."},
+        "limit": {"type": "integer", "description": "How many lines to read. Default: 2000."},
+    },
+    ["path"],
+)
 
-TOOL_FUNCTIONS = {
-    "read_file": read_file,
-    "write_file": write_file,
-    "edit_file": edit_file,
-    "list_files": list_files,
-    "search_files": search_files,
-    "run_command": run_command,
-}
+WRITE_FILE_SCHEMA = schema(
+    "write_file",
+    "Create a new file, or replace a whole file, with the given content. "
+    "Folders are created as needed. For small changes to an existing file, use edit_file instead.",
+    {"path": PATH, "content": {"type": "string", "description": "The complete new content of the file."}},
+    ["path", "content"],
+)
+
+EDIT_FILE_SCHEMA = schema(
+    "edit_file",
+    "Replace one exact piece of text in a file. old_string must match the file exactly "
+    "(without line numbers) and appear only once; include surrounding lines to make it unique.",
+    {
+        "path": PATH,
+        "old_string": {"type": "string", "description": "The exact text to replace."},
+        "new_string": {"type": "string", "description": "The text to put in its place."},
+    },
+    ["path", "old_string", "new_string"],
+)
+
+LIST_FILES_SCHEMA = schema(
+    "list_files",
+    "List files whose path matches a glob pattern, like **/*.py or src/*.py. "
+    "Skips .git, node_modules, .venv, __pycache__ and .next.",
+    {"pattern": {"type": "string", "description": "Glob pattern, e.g. **/*.tsx"}, "path": FOLDER},
+    ["pattern"],
+)
+
+SEARCH_FILES_SCHEMA = schema(
+    "search_files",
+    "Search file contents with a regular expression. Returns matching lines as path:line: text. "
+    "Skips .git, node_modules, .venv, __pycache__ and .next.",
+    {
+        "pattern": {"type": "string", "description": "Regular expression, e.g. def \\w+\\("},
+        "path": FOLDER,
+        "file_pattern": {"type": "string", "description": "Only search files matching this glob, e.g. *.py"},
+    },
+    ["pattern"],
+)
+
+RUN_COMMAND_SCHEMA = schema(
+    "run_command",
+    "Run one simple command in the workspace folder and return its exit code and output. "
+    f"Only these programs are allowed: {', '.join(sorted(ALLOWED_COMMANDS))}. "
+    "git is limited to status, log, diff and show. "
+    "No chaining, pipes or redirects (; & | < > ` $), and no paths outside the workspace.",
+    {"command": {"type": "string", "description": "The command to run, e.g. ls -la src"}},
+    ["command"],
+)
 
 
-def run_tool(name: str, arguments: str) -> str:
-    """Run a tool the model asked for. Problems come back as an error message
-    for the model to read, instead of crashing the loop."""
-    function = TOOL_FUNCTIONS.get(name)
-    if function is None:
-        return f"Error: there is no tool called {name}."
-    try:
-        return function(**json.loads(arguments or "{}"))
-    except (json.JSONDecodeError, TypeError) as error:
-        return f"Error: bad arguments for {name}: {error}"
+# ---- Registry ----
+
+
+class ToolRegistry:
+    """The tools the model can use: their schemas (sent to the model) and
+    the functions that run them."""
+
+    def __init__(self) -> None:
+        self.schemas: list[dict] = []
+        self.handlers: dict[str, Callable[..., str]] = {}
+
+    def register(self, schema: dict, handler: Callable[..., str]) -> None:
+        """Add a tool: its schema, and the function that runs it."""
+        self.schemas.append(schema)
+        self.handlers[schema["function"]["name"]] = handler
+
+    def run(self, name: str, arguments: str) -> str:
+        """Run a tool the model asked for. Problems come back as an error message
+        for the model to read, instead of crashing the loop."""
+        handler = self.handlers.get(name)
+        if handler is None:
+            return f"Error: there is no tool called {name}."
+        try:
+            return handler(**json.loads(arguments or "{}"))
+        except (json.JSONDecodeError, TypeError) as error:
+            return f"Error: bad arguments for {name}: {error}"
+
+
+def setup_tools() -> ToolRegistry:
+    """Register all available tools."""
+    registry = ToolRegistry()
+    registry.register(READ_FILE_SCHEMA, read_file)
+    registry.register(WRITE_FILE_SCHEMA, write_file)
+    registry.register(EDIT_FILE_SCHEMA, edit_file)
+    registry.register(LIST_FILES_SCHEMA, list_files)
+    registry.register(SEARCH_FILES_SCHEMA, search_files)
+    registry.register(RUN_COMMAND_SCHEMA, run_command)
+    return registry

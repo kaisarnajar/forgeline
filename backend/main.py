@@ -15,9 +15,12 @@ from pydantic import BaseModel
 
 from backend import model
 from backend.model import combine_chunks, list_models, stream_model, switch_model
-from backend.tools import TOOLS, run_tool
+from backend.tools import setup_tools
 
 app = FastAPI(title="Forgeline")
+
+# The tools the model can use in the agent loop.
+tools = setup_tools()
 
 # Most model calls in one agent loop, so a model that keeps calling tools
 # can't loop forever. Editing usually takes a few steps (find, read, edit, answer).
@@ -75,7 +78,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
         try:
             for _ in range(MAX_STEPS):
                 text, tool_calls = "", []
-                for kind, piece in stream_model(messages, turn["steps"], TOOLS):
+                for kind, piece in stream_model(messages, turn["steps"], tools.schemas):
                     if kind == "tool_calls":
                         tool_calls = piece
                     else:  # "reasoning" or "text": pass it straight to the browser
@@ -90,7 +93,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 for call in tool_calls:
                     name, arguments = call["function"]["name"], call["function"]["arguments"]
                     yield event({"tool": {"name": name, "arguments": arguments}})
-                    result = run_tool(name, arguments)
+                    result = tools.run(name, arguments)
                     messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
             yield event({"error": f"Stopped after {MAX_STEPS} steps without a final answer."})

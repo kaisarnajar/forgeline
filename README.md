@@ -31,10 +31,12 @@ client.py (terminal)       -->
 - **Sandbox.** The tools can only reach the [workspace/](workspace/) folder.
   Paths that try to leave it (`../`, absolute paths, symlinks) are refused,
   so the agent can't change Forgeline itself or anything else on your computer.
-- **Context compression.** When a reply's model call uses more than 6,000
-  tokens, Forgeline asks the model for a short summary of the chat. From then
-  on the summary is sent instead of the earlier messages, so the chat fits in
-  the model's context. The summary call shows in Inspect.
+- **Context compression (auto-compact).** Before each message goes to the
+  model, Forgeline counts the tokens of the request. If it's over 6,000, it
+  first asks the model for a short summary of the earlier messages, then sends
+  the summary plus your new message. From then on the summary is sent instead
+  of the earlier messages, so the chat fits in the model's context. The summary
+  call shows in Inspect.
 - **Streaming replies.** Answers appear piece by piece as the model writes them.
 - **Works with any OpenAI-compatible model.** Local Ollama by default; Groq,
   OpenRouter and others through environment variables.

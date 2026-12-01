@@ -37,10 +37,11 @@ SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
 # request, so edits apply to the next message.
 AGENT_FILE = "agent.md"  # relative to the workspace
 
-# Context compression: when a reply's model call used more tokens than this,
-# the conversation is summarized, and the browser sends the summary instead of
-# the earlier messages from then on. Kept below the model's context size (8K
-# with Ollama, see the README) so there's room left to write the summary.
+# Context compression (auto-compact): checked before every message goes to the
+# model. If the request would be bigger than this many tokens, the earlier
+# messages are summarized first, and the browser sends the summary instead of
+# them from then on. Kept below the model's context size (8K with Ollama, see
+# the README) so there's room left for the reply.
 COMPRESS_AT = int(os.getenv("FORGELINE_COMPRESS_AT", "6000"))
 
 SUMMARY_PROMPT = """\
@@ -52,7 +53,12 @@ Write one short summary, under 200 words, that keeps what's needed to continue:
 - important facts: names, file paths, decisions, code details
 - what has been done so far, and what is still open
 
-Plain text only. Start directly with the summary."""
+If the conversation starts with an earlier summary, your summary replaces it, \
+so carry over everything important from it, not just the newest messages.
+State facts the user gave about themselves or their project plainly, like \
+"The user's name is ..." or "The project uses ...".
+
+Plain text only, no headings. Start directly with the summary."""
 
 # Longest tool result put into the conversation sent for summarizing. Tool
 # results (like a whole file) are the biggest part of the context, and the
@@ -108,21 +114,35 @@ def summarize(conversation: list[dict], steps: list[dict]) -> str:
         {"role": "system", "content": SUMMARY_PROMPT},
         {"role": "user", "content": f"The conversation:\n\n{transcript}"},
     ]
-    # No tools: the model should only write the summary.
-    summary = "".join(piece for kind, piece in stream_model(request, steps, []) if kind == "text")
-    steps[-1]["purpose"] = "summary"
+    try:
+        # No tools: the model should only write the summary.
+        summary = "".join(piece for kind, piece in stream_model(request, steps, []) if kind == "text")
+    finally:
+        steps[-1]["purpose"] = "summary"  # also when it failed, so Inspect labels it right
     return summary.strip()
 
 
-def compressed_size(system_prompt: dict, summary: str) -> int | None:
-    """How many tokens the chat takes up after compression: the system prompt,
-    the tools and the summary, sent the way the browser will send it next time
-    (see toHistory in page.tsx). None if the model couldn't be asked."""
-    summary_message = {"role": "system", "content": f"Summary of the conversation so far: {summary}"}
+def auto_compact(messages: list[dict], steps: list[dict]) -> str:
+    """Context compression, checked before a new message goes to the model.
+
+    `messages` is the request about to be sent: the system prompt, the earlier
+    messages and the new user message last. If it's bigger than COMPRESS_AT
+    tokens, the earlier messages are summarized and replaced, in place, by one
+    summary message (worded like toHistory in page.tsx, which sends it from
+    then on). Returns the summary, or "" if nothing was compressed: the chat
+    was small enough, or the model couldn't be asked (the full chat is then sent).
+    """
+    if len(messages) <= 2:  # just the system prompt and the new message: nothing earlier
+        return ""
     try:
-        return count_tokens([system_prompt, summary_message], tools.schemas)
+        if count_tokens(messages, tools.schemas) <= COMPRESS_AT:
+            return ""
+        summary = summarize(messages[1:-1], steps)  # leave out the system prompt and the new message
     except (httpx.HTTPError, KeyError):
-        return None  # only the header's number is affected; the chat goes on
+        return ""
+    if summary:
+        messages[1:-1] = [{"role": "system", "content": f"Summary of the conversation so far: {summary}"}]
+    return summary
 
 
 def describe_message(message: dict) -> str:
@@ -152,10 +172,10 @@ def chat(request: ChatRequest) -> StreamingResponse:
     model's reasoning), {"text": "..."} (the next piece of the answer),
     {"tool": {"name": ..., "arguments": ...}} (the model used a tool),
     {"usage": {"prompt_tokens": ..., "completion_tokens": ..., "total_tokens": ...}}
-    (token counts after each model call), {"summary": "..."} (the chat passed
-    COMPRESS_AT tokens and was summarized; send this instead of the earlier
-    messages from now on), or {"error": "..."} (something failed). The stream ends when the reply
-    is complete.
+    (token counts after each model call), {"summary": "..."} (sent first, before
+    the model is asked, if the chat passed COMPRESS_AT tokens and the earlier
+    messages were summarized; send this instead of them from now on), or
+    {"error": "..."} (something failed). The stream ends when the reply is complete.
     """
     system_prompt = {"role": "system", "content": build_system_prompt()}
     messages = [system_prompt] + [m.model_dump() for m in request.messages]
@@ -171,31 +191,23 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
     def events():
         try:
+            # Auto-compact first: if the chat has grown too big, summarize the
+            # earlier messages before the model sees the new one.
+            summary = auto_compact(messages, turn["steps"])
+            if summary:
+                yield event({"summary": summary})
+
             for _ in range(MAX_STEPS):
-                text, tool_calls, usage = "", [], None
+                text, tool_calls = "", []
                 for kind, piece in stream_model(messages, turn["steps"], tools.schemas):
                     if kind == "tool_calls":
                         tool_calls = piece
                     else:  # "reasoning", "text" or "usage": pass it straight to the browser
                         text += piece if kind == "text" else ""
-                        usage = piece if kind == "usage" else usage
                         yield event({kind: piece})
 
                 if not tool_calls:
-                    # The model answered; the loop is done. If the chat has grown
-                    # too big, summarize it so the next message sends less.
-                    if usage and usage["total_tokens"] > COMPRESS_AT:
-                        messages.append({"role": "assistant", "content": text})
-                        summary = summarize(messages[1:], turn["steps"])  # without the system prompt
-                        if summary:
-                            yield event({"summary": summary})
-                            # The chat is smaller now; send its new size for the header.
-                            tokens = compressed_size(messages[0], summary)
-                            if tokens:
-                                yield event({"usage": {
-                                    "prompt_tokens": tokens, "completion_tokens": 0, "total_tokens": tokens,
-                                }})
-                    return
+                    return  # the model answered; the loop is done
 
                 # Remember what the model asked for, then run each tool and add its result.
                 messages.append({"role": "assistant", "content": text, "tool_calls": tool_calls})

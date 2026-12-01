@@ -52,7 +52,7 @@ function describeTool(tool: { name: string; arguments: string }) {
 // reply's reasoning is left out, so they aren't sent.
 // Once the chat has been compressed, the latest summary is sent in place of
 // every message before it, followed by the messages since. (The backend's
-// compressed_size counts the summary the same way, so keep the wording in sync.)
+// auto_compact sends the summary with the same wording, so keep them in sync.)
 function toHistory(messages: ChatMessage[]) {
   const last = messages.findLastIndex((m) => m.summary);
   const summary =
@@ -310,8 +310,14 @@ export default function ChatPage() {
             setStreamedTokens(0);
           }
           if (data.summary) {
+            // Auto-compact ran before this message reached the model: the summary
+            // replaces everything before the message just sent, so the note goes
+            // right before it (toHistory sends the summary, then what follows).
             const note = "The chat got long, so the earlier messages were summarized to save space.";
-            setMessages((prev) => [...prev, { role: "info", text: note, summary: data.summary }]);
+            setMessages((prev) => {
+              const sent = prev.findLastIndex((m) => m.role === "user");
+              return [...prev.slice(0, sent), { role: "info", text: note, summary: data.summary }, ...prev.slice(sent)];
+            });
           }
         }
       }

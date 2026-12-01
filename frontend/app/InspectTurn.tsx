@@ -54,6 +54,8 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
         const tokens = step.response?.usage?.prompt_tokens;
         // Tool results go to the model in the next call, as "tool" messages.
         const nextMessages = turn.steps[i + 1]?.request.messages ?? [];
+        // Agent calls are numbered on their own, after the summary call if there is one.
+        const callNumber = turn.steps.slice(0, i + 1).filter((s) => s.purpose === "agent").length;
         const rawJson = (
           <details>
             <summary>Raw JSON</summary>
@@ -68,7 +70,10 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
           return (
             <Fragment key={i}>
               <Entry kind="model" title={`Summary call${tokens ? ` · ${tokens} prompt tokens` : ""}`}>
-                <p>The chat got long, so it was sent to the model to be summarized.</p>
+                <p>
+                  The chat was over the token limit, so before sending your message, the
+                  earlier messages were sent to the model to be summarized.
+                </p>
                 {rawJson}
               </Entry>
               {step.response === null ? (
@@ -90,10 +95,10 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
           <Fragment key={i}>
             <Entry
               kind="model"
-              title={`Model call ${i + 1}${tokens ? ` · ${tokens} prompt tokens` : ""}`}
+              title={`Model call ${callNumber}${tokens ? ` · ${tokens} prompt tokens` : ""}`}
             >
               <p>
-                {i === 0
+                {callNumber === 1
                   ? "Sent the system prompt and your message."
                   : "Sent everything above again, now with the tool results."}{" "}
                 ({step.request.messages.length} messages)

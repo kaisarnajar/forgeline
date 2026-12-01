@@ -19,6 +19,13 @@ type ModelList = {
   models: string[];
 };
 
+// Token counts from the model's latest call: what was sent (prompt) and what it wrote back.
+type Usage = {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+};
+
 // A short line for the chat when the model uses a tool, e.g. "Used read_file: backend/main.py".
 // Only the first argument is shown (usually the path or pattern), not e.g. a whole file's content.
 function describeTool(tool: { name: string; arguments: string }) {
@@ -49,6 +56,9 @@ export default function ChatPage() {
   // Which call is expanded in the panel: null = the newest one, -1 = none.
   const [selected, setSelected] = useState<number | null>(null);
   const [modelList, setModelList] = useState<ModelList | null>(null); // null = picker closed
+  // The latest call's token counts. Its total is how many tokens the chat takes up
+  // right now, since every call sends the whole chat. null = no reply yet.
+  const [usage, setUsage] = useState<Usage | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   function addMessage(role: ChatMessage["role"], text: string) {
@@ -107,6 +117,19 @@ export default function ChatPage() {
     setSessionId(crypto.randomUUID());
     setMessages([]);
     setTurns([]);
+    setUsage(null);
+  }
+
+  // /tokens: say how many tokens the current chat takes up.
+  function showTokens() {
+    if (!usage) return addMessage("info", "No tokens yet: send a message first.");
+    addMessage(
+      "info",
+      `This chat uses ${usage.total_tokens.toLocaleString()} tokens: ` +
+        `${usage.prompt_tokens.toLocaleString()} sent to the model ` +
+        `(system prompt, tools and chat history) and ` +
+        `${usage.completion_tokens.toLocaleString()} in its latest reply.`,
+    );
   }
 
   // Slash commands typed in the chat box. Handled here, never sent to the model.
@@ -115,6 +138,7 @@ export default function ChatPage() {
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
     { name: "/model", description: "Choose which Ollama model to use", run: openModelPicker, disabled: loading },
+    { name: "/tokens", description: "Show how many tokens the current chat uses", run: showTokens },
   ];
 
   // While typing "/..." (no space yet), suggest the commands that start with it.
@@ -226,6 +250,7 @@ export default function ChatPage() {
           if (data.tool) addMessage("tool", describeTool(data.tool));
           if (data.reasoning) appendToReply("reasoning", data.reasoning);
           if (data.text) appendToReply("text", data.text);
+          if (data.usage) setUsage(data.usage);
         }
       }
     } catch (error) {
@@ -241,6 +266,9 @@ export default function ChatPage() {
       <header>
         Forgeline
         <div className="header-buttons">
+          <button type="button" onClick={showTokens}>
+            Tokens: {(usage?.total_tokens ?? 0).toLocaleString()}
+          </button>
           <button type="button" onClick={clearChat} disabled={loading}>
             Clear
           </button>

@@ -52,8 +52,9 @@ def stream_model(
 ) -> Iterator[tuple[str, Any]]:
     """Send the conversation and the available tools to the model, and yield its
     reply piece by piece: ("reasoning", piece) for a thinking model's reasoning,
-    ("text", piece) for the answer, and at the end ("tool_calls", [...]) if the
-    model asked to use tools.
+    ("text", piece) for the answer, and at the end ("usage", {...}) with the
+    token counts if the model sent them, and ("tool_calls", [...]) if the model
+    asked to use tools.
 
     Records the call in `calls` for /inspect: when it started, the JSON sent,
     and the raw JSON chunks streamed back (filled in as they arrive).
@@ -105,6 +106,9 @@ def stream_model(
         chunks.append({"error": str(error)})
         raise
 
+    usage = [c["usage"] for c in chunks if c.get("usage")]
+    if usage:  # only in the last chunk
+        yield "usage", usage[-1]
     tool_calls = collect_tool_calls(chunks)
     if tool_calls:
         yield "tool_calls", tool_calls

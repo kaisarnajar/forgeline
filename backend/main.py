@@ -58,8 +58,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
     Each event is one of {"reasoning": "..."} (the next piece of a thinking
     model's reasoning), {"text": "..."} (the next piece of the answer),
-    {"tool": {"name": ..., "arguments": ...}} (the model used a tool), or
-    {"error": "..."} (something failed). The stream ends when the reply
+    {"tool": {"name": ..., "arguments": ...}} (the model used a tool),
+    {"usage": {"prompt_tokens": ..., "completion_tokens": ..., "total_tokens": ...}}
+    (token counts after each model call), or {"error": "..."} (something failed). The stream ends when the reply
     is complete.
     """
     system_prompt = {"role": "system", "content": SYSTEM_PROMPT_FILE.read_text().strip()}
@@ -81,7 +82,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 for kind, piece in stream_model(messages, turn["steps"], tools.schemas):
                     if kind == "tool_calls":
                         tool_calls = piece
-                    else:  # "reasoning" or "text": pass it straight to the browser
+                    else:  # "reasoning", "text" or "usage": pass it straight to the browser
                         text += piece if kind == "text" else ""
                         yield event({kind: piece})
 

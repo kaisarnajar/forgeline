@@ -20,9 +20,10 @@ type ModelList = {
 };
 
 // A short line for the chat when the model uses a tool, e.g. "Used read_file: backend/main.py".
+// Only the first argument is shown (usually the path or pattern), not e.g. a whole file's content.
 function describeTool(tool: { name: string; arguments: string }) {
   try {
-    return `Used ${tool.name}: ${Object.values(JSON.parse(tool.arguments)).join(", ")}`;
+    return `Used ${tool.name}: ${Object.values(JSON.parse(tool.arguments))[0]}`;
   } catch {
     return `Used ${tool.name}`; // arguments weren't valid JSON
   }

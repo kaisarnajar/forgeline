@@ -20,8 +20,8 @@ from backend.tools import TOOLS, run_tool
 app = FastAPI(title="Forgeline")
 
 # Most model calls in one agent loop, so a model that keeps calling tools
-# can't loop forever.
-MAX_STEPS = 5
+# can't loop forever. Editing usually takes a few steps (find, read, edit, answer).
+MAX_STEPS = 10
 
 # Sent to the model before every conversation. Read on each request, so
 # edits to the file apply to the next message without a restart.

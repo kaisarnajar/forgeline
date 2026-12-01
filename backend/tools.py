@@ -6,8 +6,11 @@ TOOL_FUNCTIONS.
 
 import json
 import os
+import re
 import shlex
 import subprocess
+from collections.abc import Iterator
+from fnmatch import fnmatch
 from pathlib import Path
 
 # The folder the agent works in. Defaults to the Forgeline project itself.
@@ -16,6 +19,13 @@ WORKSPACE = Path(os.getenv("FORGELINE_WORKSPACE", Path(__file__).parent.parent))
 # Longest file content or command output sent back to the model, so one
 # result can't fill the context.
 MAX_FILE_CHARS = 6000
+# Most file names (list_files) or matching lines (search_files) returned at once.
+MAX_RESULTS = 200
+# Folders that list_files and search_files skip: version control, installed
+# packages and build output, which are huge and rarely what the user means.
+SKIPPED_FOLDERS = {".git", "node_modules", ".venv", "__pycache__", ".next"}
+# search_files skips files bigger than this (in bytes), like logs or data dumps.
+MAX_SEARCH_FILE_SIZE = 1_000_000
 
 # run_command safety rules. Only these programs can run. For each one, the
 # set lists the only allowed first arguments (None = any arguments).
@@ -42,6 +52,9 @@ SHELL_CHARACTERS = set(";&|<>`$\n")
 COMMAND_TIMEOUT = 15  # seconds
 
 
+# ---- Helpers ----
+
+
 def cut_off(text: str) -> str:
     """Shorten text to MAX_FILE_CHARS, saying so if it was cut."""
     if len(text) <= MAX_FILE_CHARS:
@@ -49,18 +62,152 @@ def cut_off(text: str) -> str:
     return text[:MAX_FILE_CHARS] + f"\n... (cut off: {len(text)} characters in total)"
 
 
-def read_file(path: str) -> str:
-    """Return the text of a file inside the workspace, or an error message."""
-    file = (WORKSPACE / path).resolve()
-    if not file.is_relative_to(WORKSPACE):
-        return f"Error: {path} is outside the workspace."
-    if not file.is_file():
+def safe_path(path: str) -> Path:
+    """The full path for a path relative to the workspace.
+
+    Raises ValueError if it points outside the workspace (like ../x or /etc).
+    """
+    target = (WORKSPACE / path).resolve()
+    if not target.is_relative_to(WORKSPACE):
+        raise ValueError(f"{path} is outside the project folder.")
+    return target
+
+
+def writable_path(path: str) -> Path:
+    """Like safe_path, but also refuses the .git folder, where a changed file
+    could break the repository or run code (git hooks)."""
+    target = safe_path(path)
+    if ".git" in target.relative_to(WORKSPACE).parts:
+        raise ValueError(f"{path} is inside .git, which cannot be changed.")
+    return target
+
+
+def walk_files(folder: Path) -> Iterator[Path]:
+    """Every file under folder, in a stable order, skipping SKIPPED_FOLDERS."""
+    for root, folders, files in os.walk(folder):
+        folders[:] = sorted(f for f in folders if f not in SKIPPED_FOLDERS)
+        for name in sorted(files):
+            yield Path(root) / name
+
+
+def matches_glob(relative_path: str, pattern: str) -> bool:
+    """Whether a path matches a glob pattern. "*" also matches across folders,
+    so "*.py" finds Python files anywhere; "**/" at the start is optional."""
+    return fnmatch(relative_path, pattern) or (
+        pattern.startswith("**/") and fnmatch(relative_path, pattern[3:])
+    )
+
+
+# ---- Tools ----
+
+
+def read_file(path: str, offset: int = 1, limit: int = 2000) -> str:
+    """Return lines of a file, each with its line number, or an error message."""
+    try:
+        target = safe_path(path)
+    except ValueError as error:
+        return f"Error: {error}"
+    if not target.is_file():
         return f"Error: {path} is not a file."
     try:
-        text = file.read_text()
+        lines = target.read_text(encoding="utf-8").splitlines()
     except UnicodeDecodeError:
         return f"Error: {path} is not a text file."
-    return cut_off(text)
+
+    start = max(0, offset - 1)
+    selected = lines[start : start + limit]
+    if not selected:
+        return "(empty file)" if not lines else f"Error: {path} has only {len(lines)} lines."
+    numbered = "\n".join(f"{n:>6}\t{line}" for n, line in enumerate(selected, start=start + 1))
+    return cut_off(numbered)
+
+
+def write_file(path: str, content: str) -> str:
+    """Create or replace a file with the given content."""
+    try:
+        target = writable_path(path)
+    except ValueError as error:
+        return f"Error: {error}"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    return f"Wrote {len(content)} characters to {path}."
+
+
+def edit_file(path: str, old_string: str, new_string: str) -> str:
+    """Replace one exact piece of text in a file."""
+    try:
+        target = writable_path(path)
+    except ValueError as error:
+        return f"Error: {error}"
+    if not target.is_file():
+        return f"Error: {path} is not a file."
+    if not old_string:
+        return "Error: old_string is empty. Give the exact text to replace."
+
+    content = target.read_text(encoding="utf-8")
+    count = content.count(old_string)
+    if count == 0:
+        return f"Error: old_string was not found in {path}. Use read_file to check the current text."
+    if count > 1:
+        return (
+            f"Error: old_string appears {count} times in {path}. "
+            "Include more surrounding lines so it matches only once."
+        )
+    target.write_text(content.replace(old_string, new_string, 1), encoding="utf-8")
+    return f"Edited {path}: replaced 1 occurrence."
+
+
+def list_files(pattern: str, path: str = "") -> str:
+    """List files whose path matches a glob pattern, like **/*.py."""
+    try:
+        folder = safe_path(path)
+    except ValueError as error:
+        return f"Error: {error}"
+    if not folder.is_dir():
+        return f"Error: {path} is not a folder."
+
+    files = [
+        str(file.relative_to(WORKSPACE))
+        for file in walk_files(folder)
+        if matches_glob(str(file.relative_to(folder)), pattern)
+    ]
+    if not files:
+        return f"No files matching {pattern} in {path or '.'}"
+    result = "\n".join(files[:MAX_RESULTS])
+    if len(files) > MAX_RESULTS:
+        result += f"\n... and {len(files) - MAX_RESULTS} more files"
+    return result
+
+
+def search_files(pattern: str, path: str = "", file_pattern: str = "") -> str:
+    """Find lines matching a regular expression, as path:line: text."""
+    try:
+        folder = safe_path(path)
+    except ValueError as error:
+        return f"Error: {error}"
+    if not folder.is_dir():
+        return f"Error: {path} is not a folder."
+    try:
+        regex = re.compile(pattern)
+    except re.error as error:
+        return f"Error: invalid regular expression: {error}"
+
+    matches = []
+    for file in walk_files(folder):
+        if file_pattern and not matches_glob(str(file.relative_to(folder)), file_pattern):
+            continue
+        if file.stat().st_size > MAX_SEARCH_FILE_SIZE:
+            continue
+        try:
+            lines = file.read_text(encoding="utf-8").splitlines()
+        except (UnicodeDecodeError, OSError):
+            continue  # binary or unreadable file
+        for number, line in enumerate(lines, start=1):
+            if regex.search(line):
+                matches.append(f"{file.relative_to(WORKSPACE)}:{number}: {line.strip()[:200]}")
+                if len(matches) >= MAX_RESULTS:
+                    return "\n".join(matches) + f"\n... (stopped at {MAX_RESULTS} matches)"
+    return "\n".join(matches) or f"No matches for {pattern}"
 
 
 def run_command(command: str) -> str:
@@ -101,50 +248,91 @@ def run_command(command: str) -> str:
     return f"Exit code {result.returncode}\n{cut_off(output)}"
 
 
-# Tool descriptions sent to the model, in the OpenAI "tools" format.
+# ---- Tool descriptions sent to the model ----
+
+
+def tool(name: str, description: str, properties: dict, required: list[str]) -> dict:
+    """One tool description in the OpenAI "tools" format."""
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {"type": "object", "properties": properties, "required": required},
+        },
+    }
+
+
+PATH = {"type": "string", "description": "Path relative to the project root, e.g. backend/main.py"}
+FOLDER = {"type": "string", "description": "Folder to look in, relative to the project root. Default: the whole project."}
+
 TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "read_file",
-            "description": "Read a text file from the user's project and return its contents.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "path": {
-                        "type": "string",
-                        "description": "Path relative to the project root, e.g. backend/main.py",
-                    }
-                },
-                "required": ["path"],
-            },
+    tool(
+        "read_file",
+        "Read a text file from the project. Each line starts with its line number and a tab; "
+        "the numbers are not part of the file.",
+        {
+            "path": PATH,
+            "offset": {"type": "integer", "description": "First line to read, starting at 1. Default: 1."},
+            "limit": {"type": "integer", "description": "How many lines to read. Default: 2000."},
         },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "run_command",
-            "description": (
-                "Run one simple command in the project folder and return its exit code and output. "
-                f"Only these programs are allowed: {', '.join(sorted(ALLOWED_COMMANDS))}. "
-                "git is limited to status, log, diff and show. "
-                "No chaining, pipes or redirects (; & | < > ` $), and no paths outside the project."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "command": {
-                        "type": "string",
-                        "description": "The command to run, e.g. ls -la backend",
-                    }
-                },
-                "required": ["command"],
-            },
+        ["path"],
+    ),
+    tool(
+        "write_file",
+        "Create a new file, or replace a whole file, with the given content. "
+        "Folders are created as needed. For small changes to an existing file, use edit_file instead.",
+        {"path": PATH, "content": {"type": "string", "description": "The complete new content of the file."}},
+        ["path", "content"],
+    ),
+    tool(
+        "edit_file",
+        "Replace one exact piece of text in a file. old_string must match the file exactly "
+        "(without line numbers) and appear only once; include surrounding lines to make it unique.",
+        {
+            "path": PATH,
+            "old_string": {"type": "string", "description": "The exact text to replace."},
+            "new_string": {"type": "string", "description": "The text to put in its place."},
         },
-    },
+        ["path", "old_string", "new_string"],
+    ),
+    tool(
+        "list_files",
+        "List files whose path matches a glob pattern, like **/*.py or backend/*.py. "
+        "Skips .git, node_modules, .venv, __pycache__ and .next.",
+        {"pattern": {"type": "string", "description": "Glob pattern, e.g. **/*.tsx"}, "path": FOLDER},
+        ["pattern"],
+    ),
+    tool(
+        "search_files",
+        "Search file contents with a regular expression. Returns matching lines as path:line: text. "
+        "Skips .git, node_modules, .venv, __pycache__ and .next.",
+        {
+            "pattern": {"type": "string", "description": "Regular expression, e.g. def \\w+\\("},
+            "path": FOLDER,
+            "file_pattern": {"type": "string", "description": "Only search files matching this glob, e.g. *.py"},
+        },
+        ["pattern"],
+    ),
+    tool(
+        "run_command",
+        "Run one simple command in the project folder and return its exit code and output. "
+        f"Only these programs are allowed: {', '.join(sorted(ALLOWED_COMMANDS))}. "
+        "git is limited to status, log, diff and show. "
+        "No chaining, pipes or redirects (; & | < > ` $), and no paths outside the project.",
+        {"command": {"type": "string", "description": "The command to run, e.g. ls -la backend"}},
+        ["command"],
+    ),
 ]
 
-TOOL_FUNCTIONS = {"read_file": read_file, "run_command": run_command}
+TOOL_FUNCTIONS = {
+    "read_file": read_file,
+    "write_file": write_file,
+    "edit_file": edit_file,
+    "list_files": list_files,
+    "search_files": search_files,
+    "run_command": run_command,
+}
 
 
 def run_tool(name: str, arguments: str) -> str:

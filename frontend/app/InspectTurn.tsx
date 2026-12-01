@@ -93,7 +93,7 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
                 return (
                   <Fragment key={call.id}>
                     <Entry kind="tool-call" title="Model asked to run a tool">
-                      <pre>
+                      <pre className="tool-output">
                         {call.function.name} {call.function.arguments}
                       </pre>
                     </Entry>

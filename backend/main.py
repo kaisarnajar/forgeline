@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from backend import model
 from backend.model import combine_chunks, list_models, stream_model, switch_model
-from backend.tools import setup_tools
+from backend.tools import cut_off, safe_path, setup_tools
 
 app = FastAPI(title="Forgeline")
 
@@ -29,6 +29,11 @@ MAX_STEPS = 10
 # Sent to the model before every conversation. Read on each request, so
 # edits to the file apply to the next message without a restart.
 SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
+
+# The user's instructions for their project, like CLAUDE.md for Claude Code.
+# If the workspace has this file, it's added to the system prompt on every
+# request, so edits apply to the next message.
+AGENT_FILE = "agent.md"  # relative to the workspace
 
 # What happened in each chat session, for /inspect: one "turn" per user
 # message, oldest first, each with the model calls (steps) of its agent loop.
@@ -48,6 +53,26 @@ class ChatRequest(BaseModel):
     session_id: str = "default"  # which chat this message belongs to
 
 
+def build_system_prompt() -> str:
+    """The system prompt, followed by the workspace's agent.md if it has one."""
+    prompt = SYSTEM_PROMPT_FILE.read_text().strip()
+    try:
+        # safe_path: a symlink pointing outside the workspace is refused, like in the tools.
+        instructions = safe_path(AGENT_FILE).read_text(encoding="utf-8").strip()
+    except (ValueError, OSError):
+        return prompt  # no agent.md, or it's outside the workspace or not a text file
+    if not instructions:
+        return prompt
+    # cut_off keeps a huge agent.md from filling the context.
+    return (
+        f"{prompt}\n\n"
+        "Project instructions:\n"
+        "The user wrote these in agent.md in the workspace. Follow them; "
+        "they take priority over the general guidance above.\n\n"
+        f"{cut_off(instructions)}"
+    )
+
+
 @app.post("/chat")
 def chat(request: ChatRequest) -> StreamingResponse:
     """Run the agent loop and stream it as Server-Sent Events.
@@ -63,7 +88,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
     (token counts after each model call), or {"error": "..."} (something failed). The stream ends when the reply
     is complete.
     """
-    system_prompt = {"role": "system", "content": SYSTEM_PROMPT_FILE.read_text().strip()}
+    system_prompt = {"role": "system", "content": build_system_prompt()}
     messages = [system_prompt] + [m.model_dump() for m in request.messages]
     turn = {
         "time": datetime.now().strftime("%H:%M:%S"),

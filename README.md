@@ -37,6 +37,10 @@ client.py (terminal)       -->
 - **System prompt.** Every request starts with the prompt in
   [backend/system_prompt.md](backend/system_prompt.md). Edits apply to the
   next message, no restart needed.
+- **Project instructions (`agent.md`).** Like `CLAUDE.md` for Claude Code: if
+  the workspace has an `agent.md` file, it's added to the system prompt on
+  every request. Use it for your project's conventions, commands and rules.
+  Edits apply to the next message.
 - **Thinking models.** For models that reason before answering (like
   `qwen3.5`), the reasoning streams live and folds up once the answer starts.
 - **Inspect.** Shows the exact JSON sent to the model and what it returned,

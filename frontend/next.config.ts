@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/chat", destination: `${BACKEND_URL}/chat` },
       { source: "/inspect", destination: `${BACKEND_URL}/inspect` },
+      { source: "/tokens", destination: `${BACKEND_URL}/tokens` },
       { source: "/models", destination: `${BACKEND_URL}/models` },
       { source: "/model", destination: `${BACKEND_URL}/model` },
     ];

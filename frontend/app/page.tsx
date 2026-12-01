@@ -29,6 +29,14 @@ type Usage = {
   total_tokens: number;
 };
 
+// The token breakdown panel: {} while counting, then the backend's /tokens answer
+// (each part of the latest model call and its tokens), or an error.
+type TokenPanel = {
+  parts?: { label: string; tokens: number }[];
+  total?: number;
+  error?: string;
+};
+
 // A short line for the chat when the model uses a tool, e.g. "Used read_file: backend/main.py".
 // Only the first argument is shown (usually the path or pattern), not e.g. a whole file's content.
 function describeTool(tool: { name: string; arguments: string }) {
@@ -79,6 +87,7 @@ export default function ChatPage() {
   // the ↓ number, so it counts up live and is exact when the reply ends.
   const [replyTokens, setReplyTokens] = useState(0);
   const [streamedTokens, setStreamedTokens] = useState(0);
+  const [tokenPanel, setTokenPanel] = useState<TokenPanel | null>(null); // null = closed
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -147,26 +156,20 @@ export default function ChatPage() {
     setMessages([]);
     setTurns([]);
     setUsage(null);
+    setTokenPanel(null);
   }
 
   // /tokens: say how many tokens the current chat takes up.
-  function showTokens() {
+  // /tokens, or a click on the token line: open (or close) the breakdown of where
+  // the latest model call's tokens went. The backend measures each part, which
+  // takes a moment, so the panel shows "Counting..." first.
+  async function showTokens() {
+    if (tokenPanel) return setTokenPanel(null); // a second click closes it
     if (!usage) return addMessage("info", "No tokens yet: send a message first.");
-    // Right after compression, the count is the new, smaller chat: there's no reply in it.
-    if (usage.completion_tokens === 0) {
-      return addMessage(
-        "info",
-        `This chat uses ${usage.total_tokens.toLocaleString()} tokens ` +
-          `(system prompt, tools and the summary of the earlier messages).`,
-      );
-    }
-    addMessage(
-      "info",
-      `This chat uses ${usage.total_tokens.toLocaleString()} tokens: ` +
-        `${usage.prompt_tokens.toLocaleString()} sent to the model ` +
-        `(system prompt, tools and chat history) and ` +
-        `${usage.completion_tokens.toLocaleString()} in its latest reply.`,
-    );
+    setTokenPanel({});
+    const response = await fetch(`/tokens?session_id=${sessionId}`);
+    const data = await response.json();
+    setTokenPanel(response.ok ? data : { error: data.detail });
   }
 
   // Slash commands typed in the chat box. Handled here, never sent to the model.
@@ -175,7 +178,7 @@ export default function ChatPage() {
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
     { name: "/model", description: "Choose which Ollama model to use", run: openModelPicker, disabled: loading },
-    { name: "/tokens", description: "Show how many tokens the current chat uses", run: showTokens },
+    { name: "/tokens", description: "Show where the chat's tokens go", run: showTokens },
   ];
 
   // While typing "/..." (no space yet), suggest the commands that start with it.
@@ -268,6 +271,7 @@ export default function ChatPage() {
     setLoading(true);
     setStreamedTokens(0);
     setReplyTokens(0);
+    setTokenPanel(null); // its numbers are about to change
     setMessages((prev) => [...prev, { role: "user", text }]);
 
     try {
@@ -394,13 +398,46 @@ export default function ChatPage() {
       {/* Token counts, just above the chat box. ↓ is what the model wrote: it
           counts up while a reply streams and stays when it's done. The chat total
           (everything sent plus the reply) is shown next to it once known, since the
-          model only reports it at the end. /tokens explains the numbers. */}
+          model only reports it at the end. Click it (or /tokens) for the breakdown. */}
       <div id="status-line">
-        {loading
-          ? `Working… ↓ ${(replyTokens + streamedTokens).toLocaleString()} tokens`
-          : usage &&
-            `↓ ${replyTokens.toLocaleString()} tokens · ` +
-              `${usage.total_tokens.toLocaleString()} in this chat`}
+        {tokenPanel && (
+          <div className="token-panel">
+            <strong>Tokens in the latest model call</strong>
+            {tokenPanel.error ? (
+              <p>Error: {tokenPanel.error}</p>
+            ) : !tokenPanel.parts ? (
+              <p>Counting...</p>
+            ) : (
+              <table>
+                <tbody>
+                  {tokenPanel.parts.map((part) => (
+                    <tr key={part.label}>
+                      <td>{part.label}</td>
+                      <td className="number">{part.tokens.toLocaleString()}</td>
+                      <td className="number">{Math.round((100 * part.tokens) / (tokenPanel.total || 1))}%</td>
+                    </tr>
+                  ))}
+                  <tr className="total">
+                    <td>Total</td>
+                    <td className="number">{tokenPanel.total?.toLocaleString()}</td>
+                    <td />
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+        {loading ? (
+          <span className="status-text">
+            Working… ↓ {(replyTokens + streamedTokens).toLocaleString()} tokens
+          </span>
+        ) : (
+          usage && (
+            <button type="button" className="status-text" onClick={showTokens}>
+              ↓ {replyTokens.toLocaleString()} tokens · {usage.total_tokens.toLocaleString()} in this chat
+            </button>
+          )
+        )}
       </div>
 
       <form id="chat-form" onSubmit={send}>

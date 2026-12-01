@@ -286,10 +286,60 @@ header {
 
 /* Token count just above the chat box, small and quiet like a status bar. */
 #status-line {
+  position: relative; /* the token panel opens above it */
   min-height: 1.4em; /* keeps its space when empty, so the chat box doesn't jump */
   padding: 0 16px 4px;
   font-size: 0.8rem;
+}
+
+/* The token count itself: quiet text, clickable when a reply is done. */
+.status-text {
+  padding: 0;
+  font: inherit;
+  background: none;
+  color: var(--text);
   opacity: 0.6;
+}
+
+button.status-text:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+/* Where the latest model call's tokens went, opened from the token count. */
+.token-panel {
+  position: absolute;
+  bottom: 100%;
+  left: 16px;
+  width: min(340px, calc(100% - 32px));
+  margin-bottom: 4px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+.token-panel table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+}
+
+.token-panel td {
+  padding: 2px 0;
+}
+
+.token-panel .number {
+  padding-left: 12px;
+  text-align: right;
+}
+
+.token-panel .total td {
+  padding-top: 6px;
+  border-top: 1px solid var(--muted);
+  font-weight: 600;
 }
 
 #chat-form {

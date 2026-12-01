@@ -1,7 +1,8 @@
 """Forgeline backend: forwards chat requests to the model.
 
-Also shows every model call's request and response at /inspect,
-and lists and switches Ollama models at /models and /model.
+Also shows every model call's request and response at /inspect, where the
+chat's tokens go at /tokens, and lists and switches Ollama models at /models
+and /model.
 """
 
 import json
@@ -312,6 +313,65 @@ def inspect(session_id: str = "default") -> list[dict]:
         }
         for turn in sessions.get(session_id, [])
     ]
+
+
+def token_category(message: dict) -> str:
+    """Which part of the chat a message belongs to, for the token breakdown."""
+    if message["role"] == "system":  # after the first message: an earlier summary
+        return "Summary of earlier messages"
+    if message["role"] == "tool":
+        return "Tool results"
+    if message.get("tool_calls"):
+        return "Tool calls"
+    return "Your messages" if message["role"] == "user" else "Model's answers"
+
+
+@app.get("/tokens")
+def token_breakdown(session_id: str = "default") -> dict:
+    """Where the tokens of this chat's latest model call go: the system prompt,
+    the tool definitions, each kind of message, and the reply.
+
+    The model only reports totals, so each part is measured: the messages are
+    counted one more at a time (without tools), and each gets the tokens it added.
+    The tool definitions are the difference between the whole request with and
+    without them; measuring them that way works wherever the model's chat template
+    puts them (Devstral's puts them just before the last user message). That's one
+    small model call per message, but Ollama reuses the work for the part it has
+    already seen, so it's quick. The parts add up to the total.
+    """
+    steps = [
+        step
+        for turn in sessions.get(session_id, [])
+        for step in turn["steps"]
+        if step.get("purpose", "agent") == "agent"
+    ]
+    if not steps:
+        raise HTTPException(status_code=404, detail="No model calls in this chat yet.")
+    response = combine_chunks(steps[-1]["response"])
+    if not response or not response.get("usage"):
+        raise HTTPException(status_code=409, detail="The latest reply hasn't finished yet.")
+
+    messages = steps[-1]["request"]["messages"]
+    schemas = steps[-1]["request"].get("tools", [])
+    parts: dict[str, int] = {}
+    try:
+        previous = count_tokens(messages[:1], [])
+        parts["System prompt"] = previous
+        parts["Tool definitions"] = 0  # filled in below; set here so it's listed second
+        for i in range(1, len(messages)):
+            current = count_tokens(messages[: i + 1], [])
+            label = token_category(messages[i])
+            parts[label] = parts.get(label, 0) + current - previous
+            previous = current
+        parts["Tool definitions"] = count_tokens(messages, schemas) - previous
+    except (httpx.HTTPError, KeyError) as error:
+        raise HTTPException(status_code=502, detail=f"Could not count tokens: {error}")
+    parts["Reply"] = response["usage"]["completion_tokens"]
+
+    return {
+        "parts": [{"label": label, "tokens": tokens} for label, tokens in parts.items()],
+        "total": sum(parts.values()),
+    }
 
 
 class ModelChoice(BaseModel):

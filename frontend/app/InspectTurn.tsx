@@ -22,9 +22,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  // summary = context compression after the answer;
-  // tool_summary = micro compact of an older tool result during the loop
-  purpose: "agent" | "summary" | "tool_summary";
+  purpose: "agent" | "summary"; // summary = context compression after the answer
 };
 
 // One user message and everything its agent loop did, as returned by /inspect.
@@ -54,12 +52,8 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
       {turn.steps.map((step, i) => {
         const message = step.response?.choices?.[0]?.message;
         const tokens = step.response?.usage?.prompt_tokens;
-        // Tool results go to the model in the next agent call, as "tool" messages.
-        // (Summary calls in between don't carry them.)
-        const nextMessages =
-          turn.steps.slice(i + 1).find((s) => s.purpose === "agent")?.request.messages ?? [];
-        // Agent calls are numbered on their own, skipping summary calls.
-        const callNumber = turn.steps.slice(0, i + 1).filter((s) => s.purpose === "agent").length;
+        // Tool results go to the model in the next call, as "tool" messages.
+        const nextMessages = turn.steps[i + 1]?.request.messages ?? [];
         const rawJson = (
           <details>
             <summary>Raw JSON</summary>
@@ -70,21 +64,11 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
           </details>
         );
 
-        // Summary calls: context compression of the whole chat ("summary"), or
-        // micro compact of one older tool result ("tool_summary").
-        if (step.purpose !== "agent") {
-          const isChat = step.purpose === "summary";
+        if (step.purpose === "summary") {
           return (
             <Fragment key={i}>
-              <Entry
-                kind="model"
-                title={`${isChat ? "Summary call" : "Tool result summary call"}${tokens ? ` · ${tokens} prompt tokens` : ""}`}
-              >
-                <p>
-                  {isChat
-                    ? "The chat got long, so it was sent to the model to be summarized."
-                    : `Only the newest tool results are kept in full, so an older one was sent to the model to be summarized.`}
-                </p>
+              <Entry kind="model" title={`Summary call${tokens ? ` · ${tokens} prompt tokens` : ""}`}>
+                <p>The chat got long, so it was sent to the model to be summarized.</p>
                 {rawJson}
               </Entry>
               {step.response === null ? (
@@ -94,14 +78,7 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
                   <pre>{JSON.stringify(step.response.errors, null, 2)}</pre>
                 </Entry>
               ) : (
-                <Entry
-                  kind="answer"
-                  title={
-                    isChat
-                      ? "Summary (sent instead of the earlier messages from now on)"
-                      : "Summary (sent instead of that tool result from now on)"
-                  }
-                >
+                <Entry kind="answer" title="Summary (sent instead of the earlier messages from now on)">
                   <pre>{message?.content || "(still writing...)"}</pre>
                 </Entry>
               )}
@@ -113,10 +90,10 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
           <Fragment key={i}>
             <Entry
               kind="model"
-              title={`Model call ${callNumber}${tokens ? ` · ${tokens} prompt tokens` : ""}`}
+              title={`Model call ${i + 1}${tokens ? ` · ${tokens} prompt tokens` : ""}`}
             >
               <p>
-                {callNumber === 1
+                {i === 0
                   ? "Sent the system prompt and your message."
                   : "Sent everything above again, now with the tool results."}{" "}
                 ({step.request.messages.length} messages)

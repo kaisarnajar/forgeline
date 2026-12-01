@@ -299,7 +299,6 @@ export default function ChatPage() {
           const data = JSON.parse(event.replace(/^data: /, ""));
           if (data.error) throw new Error(data.error);
           if (data.tool) addMessage("tool", describeTool(data.tool));
-          if (data.compacted) addMessage("tool", `Summarized an older ${data.compacted} result to save space`);
           if (data.reasoning) appendToReply("reasoning", data.reasoning);
           if (data.text) appendToReply("text", data.text);
           if (data.reasoning || data.text) setStreamedTokens((n) => n + 1);

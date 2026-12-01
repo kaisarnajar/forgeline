@@ -1,7 +1,7 @@
 "use client";
 
 // Forgeline chat page: sends each message to the backend and shows the reply
-// as it streams in. Only the current message is sent; previous messages are not.
+// as it streams in. The whole chat so far is sent, so the model remembers earlier messages.
 
 import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import InspectTurn, { Turn } from "./InspectTurn";
@@ -27,6 +27,15 @@ function describeTool(tool: { name: string; arguments: string }) {
   } catch {
     return `Used ${tool.name}`; // arguments weren't valid JSON
   }
+}
+
+// The chat as the model sees it: the user's messages and the model's answers.
+// Errors, notes from Forgeline and tool lines are only for the screen, and a
+// reply's reasoning is left out, so they aren't sent.
+function toHistory(messages: ChatMessage[]) {
+  return messages
+    .filter((m) => (m.role === "user" || m.role === "assistant") && m.text)
+    .map((m) => ({ role: m.role, content: m.text }));
 }
 
 export default function ChatPage() {
@@ -195,7 +204,7 @@ export default function ChatPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: [{ role: "user", content: text }],
+          messages: toHistory([...messages, { role: "user", text }]),
           session_id: sessionId,
         }),
       });

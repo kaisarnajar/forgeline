@@ -285,6 +285,7 @@ header {
 
 #chat-form {
   display: flex;
+  align-items: flex-end; /* keep Send at the bottom as the chat box grows */
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--muted);
@@ -324,8 +325,13 @@ header {
 
 #chat-input {
   flex: 1;
+  box-sizing: border-box; /* so the height set in page.tsx includes padding and border */
+  max-height: 200px; /* grows with its text up to here, then scrolls */
   padding: 10px;
+  font: inherit;
   font-size: 1rem;
+  line-height: 1.4;
+  resize: none;
   border: 1px solid var(--muted);
   border-radius: 8px;
   background: var(--bg);

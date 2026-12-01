@@ -60,6 +60,15 @@ export default function ChatPage() {
   // right now, since every call sends the whole chat. null = no reply yet.
   const [usage, setUsage] = useState<Usage | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grow the chat box with its text (up to the CSS max-height), and shrink it back after sending.
+  useEffect(() => {
+    const box = inputRef.current;
+    if (!box) return;
+    box.style.height = "auto"; // reset first, so it can shrink
+    box.style.height = `${box.scrollHeight + 2}px`; // + 2 for the top and bottom border
+  }, [input]);
 
   function addMessage(role: ChatMessage["role"], text: string) {
     setMessages((prev) => [...prev, { role, text }]);
@@ -154,10 +163,18 @@ export default function ChatPage() {
     command.run();
   }
 
-  // Arrow keys move through suggestions, Tab completes, Enter runs.
-  function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+  // Enter sends and Shift+Enter starts a new line. While suggestions show,
+  // arrow keys move through them, Tab completes and Enter runs.
+  function onInputKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (modelList && event.key === "Escape") return setModelList(null); // close the model picker
-    if (suggestions.length === 0) return;
+    if (suggestions.length === 0) {
+      // isComposing: Enter that confirms a word in an input method (e.g. Japanese) shouldn't send.
+      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        event.currentTarget.form?.requestSubmit();
+      }
+      return;
+    }
     const current = suggestions[highlighted] ?? suggestions[0];
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -369,8 +386,10 @@ export default function ChatPage() {
             ))}
           </ul>
         )}
-        <input
+        <textarea
           id="chat-input"
+          ref={inputRef}
+          rows={1}
           value={input}
           onChange={(event) => {
             setInput(event.target.value);

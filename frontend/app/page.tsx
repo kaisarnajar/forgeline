@@ -11,6 +11,9 @@ type ChatMessage = {
   role: "user" | "assistant" | "error" | "info" | "tool";
   text: string;
   reasoning?: string; // a thinking model's reasoning, shown above its answer
+  // On the "info" note added when the chat was compressed: the summary that
+  // replaces every message before this note.
+  summary?: string;
 };
 
 // The backend's /models answer: downloaded Ollama models and the one in use.
@@ -39,10 +42,20 @@ function describeTool(tool: { name: string; arguments: string }) {
 // The chat as the model sees it: the user's messages and the model's answers.
 // Errors, notes from Forgeline and tool lines are only for the screen, and a
 // reply's reasoning is left out, so they aren't sent.
+// Once the chat has been compressed, the latest summary is sent in place of
+// every message before it, followed by the messages since. (The backend's
+// compressed_size counts the summary the same way, so keep the wording in sync.)
 function toHistory(messages: ChatMessage[]) {
-  return messages
+  const last = messages.findLastIndex((m) => m.summary);
+  const summary =
+    last === -1
+      ? []
+      : [{ role: "system", content: `Summary of the conversation so far: ${messages[last].summary}` }];
+  const recent = messages
+    .slice(last + 1)
     .filter((m) => (m.role === "user" || m.role === "assistant") && m.text)
     .map((m) => ({ role: m.role, content: m.text }));
+  return [...summary, ...recent];
 }
 
 export default function ChatPage() {
@@ -132,6 +145,14 @@ export default function ChatPage() {
   // /tokens: say how many tokens the current chat takes up.
   function showTokens() {
     if (!usage) return addMessage("info", "No tokens yet: send a message first.");
+    // Right after compression, the count is the new, smaller chat: there's no reply in it.
+    if (usage.completion_tokens === 0) {
+      return addMessage(
+        "info",
+        `This chat uses ${usage.total_tokens.toLocaleString()} tokens ` +
+          `(system prompt, tools and the summary of the earlier messages).`,
+      );
+    }
     addMessage(
       "info",
       `This chat uses ${usage.total_tokens.toLocaleString()} tokens: ` +
@@ -268,6 +289,10 @@ export default function ChatPage() {
           if (data.reasoning) appendToReply("reasoning", data.reasoning);
           if (data.text) appendToReply("text", data.text);
           if (data.usage) setUsage(data.usage);
+          if (data.summary) {
+            const note = "The chat got long, so the earlier messages were summarized to save space.";
+            setMessages((prev) => [...prev, { role: "info", text: note, summary: data.summary }]);
+          }
         }
       }
     } catch (error) {

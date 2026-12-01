@@ -5,6 +5,7 @@ and lists and switches Ollama models at /models and /model.
 """
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend import model
-from backend.model import combine_chunks, list_models, stream_model, switch_model
+from backend.model import combine_chunks, count_tokens, list_models, stream_model, switch_model
 from backend.tools import cut_off, safe_path, setup_tools
 
 app = FastAPI(title="Forgeline")
@@ -35,6 +36,28 @@ SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
 # request, so edits apply to the next message.
 AGENT_FILE = "agent.md"  # relative to the workspace
 
+# Context compression: when a reply's model call used more tokens than this,
+# the conversation is summarized, and the browser sends the summary instead of
+# the earlier messages from then on. Kept below the model's context size (8K
+# with Ollama, see the README) so there's room left to write the summary.
+COMPRESS_AT = int(os.getenv("FORGELINE_COMPRESS_AT", "6000"))
+
+SUMMARY_PROMPT = """\
+You compress a conversation between a user and Forgeline, an AI coding agent, \
+so the conversation can continue with less context.
+
+Write one short summary, under 200 words, that keeps what's needed to continue:
+- what the user wants and any instructions they gave
+- important facts: names, file paths, decisions, code details
+- what has been done so far, and what is still open
+
+Plain text only. Start directly with the summary."""
+
+# Longest tool result put into the conversation sent for summarizing. Tool
+# results (like a whole file) are the biggest part of the context, and the
+# summary only needs the gist.
+MAX_SUMMARY_TOOL_CHARS = 500
+
 # What happened in each chat session, for /inspect: one "turn" per user
 # message, oldest first, each with the model calls (steps) of its agent loop.
 # The frontend makes a new session id on every page load (and on Clear),
@@ -44,7 +67,7 @@ sessions: dict[str, list[dict]] = {}
 
 
 class Message(BaseModel):
-    role: str  # "system", "user" or "assistant"
+    role: str  # "system" (an earlier summary), "user" or "assistant"
     content: str
 
 
@@ -73,6 +96,49 @@ def build_system_prompt() -> str:
     )
 
 
+def summarize(conversation: list[dict], steps: list[dict]) -> str:
+    """Ask the model for a short summary of the conversation (context compression).
+
+    The call is recorded in `steps` like the agent loop's own calls, marked
+    as a summary, so it shows in Inspect.
+    """
+    transcript = "\n\n".join(describe_message(m) for m in conversation)
+    request = [
+        {"role": "system", "content": SUMMARY_PROMPT},
+        {"role": "user", "content": f"The conversation:\n\n{transcript}"},
+    ]
+    # No tools: the model should only write the summary.
+    summary = "".join(piece for kind, piece in stream_model(request, steps, []) if kind == "text")
+    steps[-1]["purpose"] = "summary"
+    return summary.strip()
+
+
+def compressed_size(system_prompt: dict, summary: str) -> int | None:
+    """How many tokens the chat takes up after compression: the system prompt,
+    the tools and the summary, sent the way the browser will send it next time
+    (see toHistory in page.tsx). None if the model couldn't be asked."""
+    summary_message = {"role": "system", "content": f"Summary of the conversation so far: {summary}"}
+    try:
+        return count_tokens([system_prompt, summary_message], tools.schemas)
+    except (httpx.HTTPError, KeyError):
+        return None  # only the header's number is affected; the chat goes on
+
+
+def describe_message(message: dict) -> str:
+    """One message of the conversation as plain text, for the summary request."""
+    role, content = message["role"], message["content"]
+    if role == "system":  # an earlier summary, sent by the browser
+        return f"Earlier summary: {content}"
+    if role == "tool":
+        if len(content) > MAX_SUMMARY_TOOL_CHARS:
+            content = content[:MAX_SUMMARY_TOOL_CHARS] + " ... (cut off)"
+        return f"Tool result: {content}"
+    lines = [f"{role.capitalize()}: {content}"] if content else []
+    for call in message.get("tool_calls", []):
+        lines.append(f"Assistant used {call['function']['name']} {call['function']['arguments']}")
+    return "\n".join(lines)
+
+
 @app.post("/chat")
 def chat(request: ChatRequest) -> StreamingResponse:
     """Run the agent loop and stream it as Server-Sent Events.
@@ -85,7 +151,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
     model's reasoning), {"text": "..."} (the next piece of the answer),
     {"tool": {"name": ..., "arguments": ...}} (the model used a tool),
     {"usage": {"prompt_tokens": ..., "completion_tokens": ..., "total_tokens": ...}}
-    (token counts after each model call), or {"error": "..."} (something failed). The stream ends when the reply
+    (token counts after each model call), {"summary": "..."} (the chat passed
+    COMPRESS_AT tokens and was summarized; send this instead of the earlier
+    messages from now on), or {"error": "..."} (something failed). The stream ends when the reply
     is complete.
     """
     system_prompt = {"role": "system", "content": build_system_prompt()}
@@ -103,16 +171,30 @@ def chat(request: ChatRequest) -> StreamingResponse:
     def events():
         try:
             for _ in range(MAX_STEPS):
-                text, tool_calls = "", []
+                text, tool_calls, usage = "", [], None
                 for kind, piece in stream_model(messages, turn["steps"], tools.schemas):
                     if kind == "tool_calls":
                         tool_calls = piece
                     else:  # "reasoning", "text" or "usage": pass it straight to the browser
                         text += piece if kind == "text" else ""
+                        usage = piece if kind == "usage" else usage
                         yield event({kind: piece})
 
                 if not tool_calls:
-                    return  # the model answered; the loop is done
+                    # The model answered; the loop is done. If the chat has grown
+                    # too big, summarize it so the next message sends less.
+                    if usage and usage["total_tokens"] > COMPRESS_AT:
+                        messages.append({"role": "assistant", "content": text})
+                        summary = summarize(messages[1:], turn["steps"])  # without the system prompt
+                        if summary:
+                            yield event({"summary": summary})
+                            # The chat is smaller now; send its new size for the header.
+                            tokens = compressed_size(messages[0], summary)
+                            if tokens:
+                                yield event({"usage": {
+                                    "prompt_tokens": tokens, "completion_tokens": 0, "total_tokens": tokens,
+                                }})
+                    return
 
                 # Remember what the model asked for, then run each tool and add its result.
                 messages.append({"role": "assistant", "content": text, "tool_calls": tool_calls})
@@ -145,7 +227,11 @@ def inspect(session_id: str = "default") -> list[dict]:
             "time": turn["time"],
             "user": turn["user"],
             "steps": [
-                {"request": step["request"], "response": combine_chunks(step["response"])}
+                {
+                    "request": step["request"],
+                    "response": combine_chunks(step["response"]),
+                    "purpose": step.get("purpose", "agent"),  # "agent" or "summary"
+                }
                 for step in turn["steps"]
             ],
         }

@@ -64,10 +64,11 @@ def stream_model(
     payload = {
         "model": current_model,
         "messages": list(messages),  # a copy, so Inspect keeps what was sent at this step
-        "tools": tools,
         "stream": True,
         "stream_options": {"include_usage": True},  # token counts in the last chunk
     }
+    if tools:  # left out when there are none; some APIs refuse an empty list
+        payload["tools"] = tools
     chunks: list[dict] = []  # filled in as chunks arrive
     calls.append({
         "time": datetime.now().strftime("%H:%M:%S"),
@@ -112,6 +113,28 @@ def stream_model(
     tool_calls = collect_tool_calls(chunks)
     if tool_calls:
         yield "tool_calls", tool_calls
+
+
+def count_tokens(messages: list[dict], tools: list[dict]) -> int:
+    """How many tokens these messages and tools take up, as the model counts them.
+
+    OpenAI-compatible APIs have no counting endpoint, so this asks for a reply of
+    one token and reads the prompt size from the usage. Cheap with Ollama, which
+    reuses the work for the system prompt and tools it already did.
+
+    Raises httpx.HTTPError if the model can't be reached or returns an error.
+    """
+    payload = {"model": current_model, "messages": messages, "max_tokens": 1}
+    if tools:
+        payload["tools"] = tools
+    response = httpx.post(
+        f"{BASE_URL}/chat/completions",
+        headers={"Authorization": f"Bearer {API_KEY}"},
+        json=payload,
+        timeout=300,
+    )
+    response.raise_for_status()
+    return response.json()["usage"]["prompt_tokens"]
 
 
 def collect_tool_calls(chunks: list[dict]) -> list[dict]:

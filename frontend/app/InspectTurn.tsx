@@ -22,6 +22,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
+  purpose: "agent" | "summary"; // summary = context compression after the answer
 };
 
 // One user message and everything its agent loop did, as returned by /inspect.
@@ -53,6 +54,37 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
         const tokens = step.response?.usage?.prompt_tokens;
         // Tool results go to the model in the next call, as "tool" messages.
         const nextMessages = turn.steps[i + 1]?.request.messages ?? [];
+        const rawJson = (
+          <details>
+            <summary>Raw JSON</summary>
+            <h4>Request</h4>
+            <pre>{JSON.stringify(step.request, null, 2)}</pre>
+            <h4>Response</h4>
+            <pre>{JSON.stringify(step.response, null, 2)}</pre>
+          </details>
+        );
+
+        if (step.purpose === "summary") {
+          return (
+            <Fragment key={i}>
+              <Entry kind="model" title={`Summary call${tokens ? ` · ${tokens} prompt tokens` : ""}`}>
+                <p>The chat got long, so it was sent to the model to be summarized.</p>
+                {rawJson}
+              </Entry>
+              {step.response === null ? (
+                <Entry kind="waiting" title="Waiting for the model..." />
+              ) : step.response.errors ? (
+                <Entry kind="error" title="Error">
+                  <pre>{JSON.stringify(step.response.errors, null, 2)}</pre>
+                </Entry>
+              ) : (
+                <Entry kind="answer" title="Summary (sent instead of the earlier messages from now on)">
+                  <pre>{message?.content || "(still writing...)"}</pre>
+                </Entry>
+              )}
+            </Fragment>
+          );
+        }
 
         return (
           <Fragment key={i}>
@@ -66,13 +98,7 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
                   : "Sent everything above again, now with the tool results."}{" "}
                 ({step.request.messages.length} messages)
               </p>
-              <details>
-                <summary>Raw JSON</summary>
-                <h4>Request</h4>
-                <pre>{JSON.stringify(step.request, null, 2)}</pre>
-                <h4>Response</h4>
-                <pre>{JSON.stringify(step.response, null, 2)}</pre>
-              </details>
+              {rawJson}
               {message?.reasoning && (
                 <details>
                   <summary>Model&apos;s reasoning</summary>

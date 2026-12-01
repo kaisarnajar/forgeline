@@ -29,6 +29,23 @@ type Usage = {
   total_tokens: number;
 };
 
+// The color of each part in the token breakdown. Parts that also appear in
+// Inspect use the same color there (blue = you, orange = tool calls, ...).
+const PART_COLORS: Record<string, string> = {
+  "System prompt": "var(--part-system)",
+  "Tool definitions": "var(--part-tools)",
+  "Summary of earlier messages": "var(--part-summary)",
+  "Your messages": "var(--request)",
+  "Model's answers": "var(--part-answers)",
+  "Tool calls": "var(--tool-call)",
+  "Tool results": "var(--tool-result)",
+  Reply: "var(--response)",
+};
+
+function partColor(label: string) {
+  return PART_COLORS[label] ?? "var(--part-system)";
+}
+
 // The token breakdown panel: {} while counting, then the backend's /tokens answer
 // (each part of the latest model call and its tokens), or an error.
 type TokenPanel = {
@@ -407,28 +424,46 @@ export default function ChatPage() {
       <div id="status-line">
         {tokenPanel && (
           <div className="token-panel">
-            <strong>Tokens in the latest model call</strong>
+            <div className="token-panel-title">
+              <strong>Tokens in the latest model call</strong>
+              {tokenPanel.total !== undefined && <span>{tokenPanel.total.toLocaleString()}</span>}
+            </div>
             {tokenPanel.error ? (
               <p>Error: {tokenPanel.error}</p>
             ) : !tokenPanel.parts ? (
               <p>Counting...</p>
             ) : (
-              <table>
-                <tbody>
-                  {tokenPanel.parts.map((part) => (
-                    <tr key={part.label}>
-                      <td>{part.label}</td>
-                      <td className="number">{part.tokens.toLocaleString()}</td>
-                      <td className="number">{Math.round((100 * part.tokens) / (tokenPanel.total || 1))}%</td>
-                    </tr>
-                  ))}
-                  <tr className="total">
-                    <td>Total</td>
-                    <td className="number">{tokenPanel.total?.toLocaleString()}</td>
-                    <td />
-                  </tr>
-                </tbody>
-              </table>
+              <>
+                {/* One colored segment per part, as wide as its share of the total. */}
+                <div className="token-bar">
+                  {tokenPanel.parts.map(
+                    (part) =>
+                      part.tokens > 0 && (
+                        <span
+                          key={part.label}
+                          title={`${part.label}: ${part.tokens.toLocaleString()}`}
+                          style={{ flexGrow: part.tokens, background: partColor(part.label) }}
+                        />
+                      ),
+                  )}
+                </div>
+                <table>
+                  <tbody>
+                    {tokenPanel.parts.map((part) => (
+                      <tr key={part.label}>
+                        <td>
+                          <span className="token-dot" style={{ background: partColor(part.label) }} />
+                          {part.label}
+                        </td>
+                        <td className="number">{part.tokens.toLocaleString()}</td>
+                        <td className="number share">
+                          {Math.round((100 * part.tokens) / (tokenPanel.total || 1))}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
             )}
           </div>
         )}

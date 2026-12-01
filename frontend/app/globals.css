@@ -14,6 +14,11 @@
   --tool-result-bg: #faf5ff;
   --response: #15803d;
   --response-bg: #f0fdf4;
+  /* Token breakdown: the other parts (the rest reuse the Inspect colors above). */
+  --part-system: #64748b;
+  --part-tools: #0d9488;
+  --part-answers: #4f46e5;
+  --part-summary: #db2777;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -31,6 +36,10 @@
     --tool-result-bg: #221630;
     --response: #4ade80;
     --response-bg: #13261b;
+    --part-system: #94a3b8;
+    --part-tools: #2dd4bf;
+    --part-answers: #818cf8;
+    --part-summary: #f472b6;
   }
 }
 
@@ -334,12 +343,48 @@ button.status-text:hover {
 .token-panel .number {
   padding-left: 12px;
   text-align: right;
+  font-variant-numeric: tabular-nums; /* digits line up in the column */
 }
 
-.token-panel .total td {
-  padding-top: 6px;
-  border-top: 1px solid var(--muted);
+.token-panel .share {
+  opacity: 0.6;
+}
+
+/* Title row: the heading on the left, the total on the right. */
+.token-panel-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.token-panel-title span {
+  font-size: 1rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stacked bar: each part's share of the total, in its color. */
+.token-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+.token-bar span {
+  min-width: 3px; /* tiny parts stay visible */
+}
+
+/* Colored dot in front of each part's name, matching its bar segment. */
+.token-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
 }
 
 #chat-form {

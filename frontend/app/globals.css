@@ -212,6 +212,7 @@ header {
 
 /* Keep the chat in a centered column instead of the full window width. */
 #messages,
+#status-line,
 #chat-form {
   width: 100%;
   max-width: 800px;
@@ -281,6 +282,14 @@ header {
 .message.error {
   align-self: flex-start;
   color: var(--error);
+}
+
+/* Token count just above the chat box, small and quiet like a status bar. */
+#status-line {
+  min-height: 1.4em; /* keeps its space when empty, so the chat box doesn't jump */
+  padding: 0 16px 4px;
+  font-size: 0.8rem;
+  opacity: 0.6;
 }
 
 #chat-form {

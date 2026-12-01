@@ -72,6 +72,13 @@ export default function ChatPage() {
   // The latest call's token counts. Its total is how many tokens the chat takes up
   // right now, since every call sends the whole chat. null = no reply yet.
   const [usage, setUsage] = useState<Usage | null>(null);
+  // What the model has written for the latest reply, counted in two parts:
+  // replyTokens is the exact count for its finished agent steps (each step reports
+  // its completion_tokens when it ends); streamedTokens counts the pieces of the
+  // step still streaming (Ollama sends about one token per piece). Their sum is
+  // the ↓ number, so it counts up live and is exact when the reply ends.
+  const [replyTokens, setReplyTokens] = useState(0);
+  const [streamedTokens, setStreamedTokens] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -259,6 +266,8 @@ export default function ChatPage() {
 
     setInput("");
     setLoading(true);
+    setStreamedTokens(0);
+    setReplyTokens(0);
     setMessages((prev) => [...prev, { role: "user", text }]);
 
     try {
@@ -289,7 +298,14 @@ export default function ChatPage() {
           if (data.compacted) addMessage("tool", `Summarized an older ${data.compacted} result to save space`);
           if (data.reasoning) appendToReply("reasoning", data.reasoning);
           if (data.text) appendToReply("text", data.text);
-          if (data.usage) setUsage(data.usage);
+          if (data.reasoning || data.text) setStreamedTokens((n) => n + 1);
+          if (data.usage) {
+            // A step ended: swap its estimate for the exact count (including tool calls,
+            // which cost tokens but arrive in one piece).
+            setUsage(data.usage);
+            setReplyTokens((n) => n + data.usage.completion_tokens);
+            setStreamedTokens(0);
+          }
           if (data.summary) {
             const note = "The chat got long, so the earlier messages were summarized to save space.";
             setMessages((prev) => [...prev, { role: "info", text: note, summary: data.summary }]);
@@ -309,9 +325,6 @@ export default function ChatPage() {
       <header>
         Forgeline
         <div className="header-buttons">
-          <button type="button" onClick={showTokens}>
-            Tokens: {(usage?.total_tokens ?? 0).toLocaleString()}
-          </button>
           <button type="button" onClick={clearChat} disabled={loading}>
             Clear
           </button>
@@ -377,6 +390,18 @@ export default function ChatPage() {
         )}
         <div ref={bottomRef} />
       </main>
+
+      {/* Token counts, just above the chat box. ↓ is what the model wrote: it
+          counts up while a reply streams and stays when it's done. The chat total
+          (everything sent plus the reply) is shown next to it once known, since the
+          model only reports it at the end. /tokens explains the numbers. */}
+      <div id="status-line">
+        {loading
+          ? `Working… ↓ ${(replyTokens + streamedTokens).toLocaleString()} tokens`
+          : usage &&
+            `↓ ${replyTokens.toLocaleString()} tokens · ` +
+              `${usage.total_tokens.toLocaleString()} in this chat`}
+      </div>
 
       <form id="chat-form" onSubmit={send}>
         {modelList && (

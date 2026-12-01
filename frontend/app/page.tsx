@@ -6,7 +6,8 @@
 import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 
 type ChatMessage = {
-  role: "user" | "assistant" | "error" | "info"; // info = a note from Forgeline itself
+  // info = a note from Forgeline itself; tool = the model used a tool
+  role: "user" | "assistant" | "error" | "info" | "tool";
   text: string;
   reasoning?: string; // a thinking model's reasoning, shown above its answer
 };
@@ -20,9 +21,18 @@ type ModelList = {
 // One model call, as returned by the backend's /inspect (a list, oldest first).
 type ModelCall = {
   time: string;
-  request: { messages: { content: string }[] };
+  request: { messages: { role: string; content: string }[] };
   response: unknown; // the streamed chunks merged into one response; null until one arrives
 };
+
+// A short line for the chat when the model uses a tool, e.g. "Used read_file: backend/main.py".
+function describeTool(tool: { name: string; arguments: string }) {
+  try {
+    return `Used ${tool.name}: ${Object.values(JSON.parse(tool.arguments)).join(", ")}`;
+  } catch {
+    return `Used ${tool.name}`; // arguments weren't valid JSON
+  }
+}
 
 export default function ChatPage() {
   // A new id on every page load (and on Clear), so each starts a fresh chat and Inspect list.
@@ -209,6 +219,7 @@ export default function ChatPage() {
         for (const event of events) {
           const data = JSON.parse(event.replace(/^data: /, ""));
           if (data.error) throw new Error(data.error);
+          if (data.tool) addMessage("tool", describeTool(data.tool));
           if (data.reasoning) appendToReply("reasoning", data.reasoning);
           if (data.text) appendToReply("text", data.text);
         }
@@ -261,7 +272,7 @@ export default function ChatPage() {
                   onClick={() => setSelected(i === expanded ? -1 : i)}
                 >
                   <span className="inspect-item-title">
-                    #{i + 1} {call.request.messages.at(-1)?.content}
+                    #{i + 1} {call.request.messages.findLast((m) => m.role === "user")?.content}
                   </span>
                   <span>{call.time}</span>
                 </button>
@@ -299,7 +310,7 @@ export default function ChatPage() {
           </div>
         ))}
         {/* Until the first piece of the reply arrives */}
-        {loading && messages[messages.length - 1]?.role === "user" && (
+        {loading && ["user", "tool"].includes(messages[messages.length - 1]?.role) && (
           <div className="message assistant">Thinking...</div>
         )}
         <div ref={bottomRef} />

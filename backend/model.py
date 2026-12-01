@@ -8,6 +8,7 @@ import json
 import os
 from collections.abc import Iterator
 from datetime import datetime
+from typing import Any
 
 import httpx
 
@@ -46,10 +47,13 @@ def switch_model(name: str) -> None:
     current_model = name
 
 
-def stream_model(messages: list[dict], calls: list[dict]) -> Iterator[tuple[str, str]]:
-    """Send the conversation to the model and yield its reply piece by piece,
-    as ("reasoning", piece) for a thinking model's reasoning or ("text", piece)
-    for the answer itself.
+def stream_model(
+    messages: list[dict], calls: list[dict], tools: list[dict]
+) -> Iterator[tuple[str, Any]]:
+    """Send the conversation and the available tools to the model, and yield its
+    reply piece by piece: ("reasoning", piece) for a thinking model's reasoning,
+    ("text", piece) for the answer, and at the end ("tool_calls", [...]) if the
+    model asked to use tools.
 
     Records the call in `calls` for /inspect: when it started, the JSON sent,
     and the raw JSON chunks streamed back (filled in as they arrive).
@@ -58,7 +62,8 @@ def stream_model(messages: list[dict], calls: list[dict]) -> Iterator[tuple[str,
     """
     payload = {
         "model": current_model,
-        "messages": messages,
+        "messages": list(messages),  # a copy, so Inspect keeps what was sent at this step
+        "tools": tools,
         "stream": True,
         "stream_options": {"include_usage": True},  # token counts in the last chunk
     }
@@ -100,6 +105,32 @@ def stream_model(messages: list[dict], calls: list[dict]) -> Iterator[tuple[str,
         chunks.append({"error": str(error)})
         raise
 
+    tool_calls = collect_tool_calls(chunks)
+    if tool_calls:
+        yield "tool_calls", tool_calls
+
+
+def collect_tool_calls(chunks: list[dict]) -> list[dict]:
+    """Join the tool-call pieces in streamed chunks into complete tool calls.
+
+    A call can arrive split over several chunks (its arguments especially),
+    so pieces with the same index are glued together.
+    """
+    calls: dict[int, dict] = {}
+    for chunk in chunks:
+        for choice in chunk.get("choices", []):
+            for piece in choice["delta"].get("tool_calls") or []:
+                call = calls.setdefault(
+                    piece.get("index", 0),
+                    {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                )
+                if piece.get("id"):
+                    call["id"] = piece["id"]
+                function = piece.get("function", {})
+                call["function"]["name"] += function.get("name") or ""
+                call["function"]["arguments"] += function.get("arguments") or ""
+    return [calls[index] for index in sorted(calls)]
+
 
 def get_reasoning(delta: dict) -> str | None:
     """A thinking model's reasoning in a streamed chunk. Ollama and Groq call it
@@ -124,6 +155,9 @@ def combine_chunks(chunks: list[dict] | None) -> dict | None:
     message = {"role": "assistant", "content": content}
     if reasoning:  # only thinking models have this
         message["reasoning"] = reasoning
+    tool_calls = collect_tool_calls(chunks)
+    if tool_calls:  # only when the model asked to use tools
+        message["tool_calls"] = tool_calls
     finish_reasons = [c["choices"][0]["finish_reason"] for c in with_choices]
     usage = [c["usage"] for c in chunks if c.get("usage")]
 

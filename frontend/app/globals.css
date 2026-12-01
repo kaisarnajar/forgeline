@@ -219,6 +219,15 @@ pre.inspect-response {
   opacity: 0.7;
 }
 
+/* A tool the model used during the agent loop, like "Used read_file: backend/main.py". */
+.message.tool {
+  align-self: flex-start;
+  padding: 4px 10px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
 .message.error {
   align-self: flex-start;
   color: var(--error);

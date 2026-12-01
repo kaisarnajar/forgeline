@@ -14,8 +14,13 @@ from pydantic import BaseModel
 
 from backend import model
 from backend.model import combine_chunks, list_models, stream_model, switch_model
+from backend.tools import TOOLS, run_tool
 
 app = FastAPI(title="Forgeline")
+
+# Most model calls in one agent loop, so a model that keeps calling tools
+# can't loop forever.
+MAX_STEPS = 5
 
 # Sent to the model before every conversation. Read on each request, so
 # edits to the file apply to the next message without a restart.
@@ -40,23 +45,50 @@ class ChatRequest(BaseModel):
 
 @app.post("/chat")
 def chat(request: ChatRequest) -> StreamingResponse:
-    """Stream the model's reply as Server-Sent Events.
+    """Run the agent loop and stream it as Server-Sent Events.
+
+    The agent loop: ask the model; if it asks to use tools, run them, add
+    the results to the conversation, and ask again, until it answers
+    without tools (or MAX_STEPS is reached).
 
     Each event is one of {"reasoning": "..."} (the next piece of a thinking
-    model's reasoning), {"text": "..."} (the next piece of the answer), or
-    {"error": "..."} (the model call failed). The stream ends when the reply
+    model's reasoning), {"text": "..."} (the next piece of the answer),
+    {"tool": {"name": ..., "arguments": ...}} (the model used a tool), or
+    {"error": "..."} (something failed). The stream ends when the reply
     is complete.
     """
     system_prompt = {"role": "system", "content": SYSTEM_PROMPT_FILE.read_text().strip()}
     messages = [system_prompt] + [m.model_dump() for m in request.messages]
     calls = sessions.setdefault(request.session_id, [])
 
+    def event(data: dict) -> str:
+        return f"data: {json.dumps(data)}\n\n"
+
     def events():
         try:
-            for kind, piece in stream_model(messages, calls):  # kind: "reasoning" or "text"
-                yield f"data: {json.dumps({kind: piece})}\n\n"
+            for _ in range(MAX_STEPS):
+                text, tool_calls = "", []
+                for kind, piece in stream_model(messages, calls, TOOLS):
+                    if kind == "tool_calls":
+                        tool_calls = piece
+                    else:  # "reasoning" or "text": pass it straight to the browser
+                        text += piece if kind == "text" else ""
+                        yield event({kind: piece})
+
+                if not tool_calls:
+                    return  # the model answered; the loop is done
+
+                # Remember what the model asked for, then run each tool and add its result.
+                messages.append({"role": "assistant", "content": text, "tool_calls": tool_calls})
+                for call in tool_calls:
+                    name, arguments = call["function"]["name"], call["function"]["arguments"]
+                    yield event({"tool": {"name": name, "arguments": arguments}})
+                    result = run_tool(name, arguments)
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+
+            yield event({"error": f"Stopped after {MAX_STEPS} steps without a final answer."})
         except httpx.HTTPError as error:
-            yield f"data: {json.dumps({'error': f'Model request failed: {error}'})}\n\n"
+            yield event({"error": f"Model request failed: {error}"})
 
     # "no-transform" stops proxies (like the Next.js dev server) from
     # gzipping the stream, which would hold every chunk until the end.

@@ -6,3 +6,7 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 .claude/launch.json
+
+# The agent's sandbox: keep the folder and its README, ignore what the agent creates.
+workspace/*
+!workspace/README.md

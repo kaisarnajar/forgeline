@@ -13,8 +13,12 @@ from collections.abc import Iterator
 from fnmatch import fnmatch
 from pathlib import Path
 
-# The folder the agent works in. Defaults to the Forgeline project itself.
-WORKSPACE = Path(os.getenv("FORGELINE_WORKSPACE", Path(__file__).parent.parent)).resolve()
+# The sandbox: the only folder the agent's tools can reach. Defaults to the
+# workspace/ folder in this project, so the agent can't change Forgeline itself.
+WORKSPACE = Path(
+    os.getenv("FORGELINE_WORKSPACE", Path(__file__).parent.parent / "workspace")
+).resolve()
+WORKSPACE.mkdir(parents=True, exist_ok=True)
 
 # Longest file content or command output sent back to the model, so one
 # result can't fill the context.
@@ -65,11 +69,17 @@ def cut_off(text: str) -> str:
 def safe_path(path: str) -> Path:
     """The full path for a path relative to the workspace.
 
-    Raises ValueError if it points outside the workspace (like ../x or /etc).
+    This is the sandbox check: every file tool goes through it. resolve()
+    follows "..", absolute paths and symlinks, so ../../etc/passwd, /etc or a
+    link pointing outside all end up outside WORKSPACE and are refused.
+
+    Raises ValueError if the path leaves the workspace.
     """
     target = (WORKSPACE / path).resolve()
     if not target.is_relative_to(WORKSPACE):
-        raise ValueError(f"{path} is outside the project folder.")
+        raise ValueError(
+            f"{path} is outside the workspace. All file operations must stay inside the workspace folder."
+        )
     return target
 
 
@@ -233,12 +243,15 @@ def run_command(command: str) -> str:
         if arg in BLOCKED_ARGUMENTS or arg.startswith("--output"):
             return f"Error: {arg} is not allowed."
         if arg.startswith(("/", "~")) or ".." in arg:
-            return f"Error: {arg} points outside the project folder."
+            return f"Error: {arg} points outside the workspace."
 
+    # Stop git from looking above the workspace for a repository. Otherwise git
+    # commands run in workspace/ would see Forgeline's own repository.
+    env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORKSPACE.parent)}
     try:
         # No shell: the command runs exactly as split above, nothing else.
         result = subprocess.run(
-            args, cwd=WORKSPACE, capture_output=True, text=True, timeout=COMMAND_TIMEOUT
+            args, cwd=WORKSPACE, env=env, capture_output=True, text=True, timeout=COMMAND_TIMEOUT
         )
     except FileNotFoundError:
         return f"Error: {program} is not installed."
@@ -263,13 +276,13 @@ def tool(name: str, description: str, properties: dict, required: list[str]) -> 
     }
 
 
-PATH = {"type": "string", "description": "Path relative to the project root, e.g. backend/main.py"}
-FOLDER = {"type": "string", "description": "Folder to look in, relative to the project root. Default: the whole project."}
+PATH = {"type": "string", "description": "Path relative to the workspace root, e.g. src/app.py"}
+FOLDER = {"type": "string", "description": "Folder to look in, relative to the workspace root. Default: the whole workspace."}
 
 TOOLS = [
     tool(
         "read_file",
-        "Read a text file from the project. Each line starts with its line number and a tab; "
+        "Read a text file from the workspace. Each line starts with its line number and a tab; "
         "the numbers are not part of the file.",
         {
             "path": PATH,
@@ -316,10 +329,10 @@ TOOLS = [
     ),
     tool(
         "run_command",
-        "Run one simple command in the project folder and return its exit code and output. "
+        "Run one simple command in the workspace folder and return its exit code and output. "
         f"Only these programs are allowed: {', '.join(sorted(ALLOWED_COMMANDS))}. "
         "git is limited to status, log, diff and show. "
-        "No chaining, pipes or redirects (; & | < > ` $), and no paths outside the project.",
+        "No chaining, pipes or redirects (; & | < > ` $), and no paths outside the workspace.",
         {"command": {"type": "string", "description": "The command to run, e.g. ls -la backend"}},
         ["command"],
     ),

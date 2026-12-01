@@ -16,6 +16,21 @@ client.py (terminal)       -->
 
 ## Features
 
+- **Agent loop with tools.** The model can call tools, see their results and
+  keep going until it has an answer (up to 10 steps):
+
+  | Tool | What it does |
+  |---|---|
+  | `read_file` | Reads a file, with line numbers |
+  | `write_file` | Creates a file, or replaces a whole file |
+  | `edit_file` | Replaces one exact piece of text in a file |
+  | `list_files` | Finds files by glob pattern, like `**/*.py` |
+  | `search_files` | Searches file contents with a regular expression |
+  | `run_command` | Runs one simple command from an allowed list (`ls`, `grep`, `git status`, ...) |
+
+- **Sandbox.** The tools can only reach the [workspace/](workspace/) folder.
+  Paths that try to leave it (`../`, absolute paths, symlinks) are refused,
+  so the agent can't change Forgeline itself or anything else on your computer.
 - **Streaming replies.** Answers appear piece by piece as the model writes them.
 - **Works with any OpenAI-compatible model.** Local Ollama by default; Groq,
   OpenRouter and others through environment variables.
@@ -57,14 +72,17 @@ current one and loads the new one.
 
 ```
 backend/
-  main.py             FastAPI app: /chat, /inspect, /models and /model
+  main.py             FastAPI app: the agent loop (/chat), /inspect, /models and /model
   model.py            Talks to the model (and to Ollama for /model)
+  tools.py            The agent's tools and the sandbox check
   system_prompt.md    The system prompt sent with every request
 frontend/             Next.js (React + TypeScript) app
   app/layout.tsx      Page shell
   app/page.tsx        Chat page, Inspect panel and slash commands
+  app/InspectTurn.tsx One message's agent loop, shown as a timeline in Inspect
   app/globals.css     Styles
   next.config.ts      Forwards API calls to the backend
+workspace/            The agent's sandbox (its files are ignored by git)
 client.py             Terminal client for quick tests
 docs/screenshots/     Screenshots used in this README
 ```
@@ -115,6 +133,7 @@ variables before starting it:
 | `FORGELINE_BASE_URL` | `http://localhost:11434/v1` (local Ollama) |
 | `FORGELINE_API_KEY` | `ollama` (not needed for Ollama) |
 | `FORGELINE_MODEL` | `devstral-small-2:24b` (the starting model; `/model` can switch it) |
+| `FORGELINE_WORKSPACE` | `workspace/` in this project (the only folder the tools can reach) |
 
 For example, to use Groq:
 

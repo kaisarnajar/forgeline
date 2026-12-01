@@ -5,6 +5,7 @@ and lists and switches Ollama models at /models and /model.
 """
 
 import json
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -26,9 +27,10 @@ MAX_STEPS = 5
 # edits to the file apply to the next message without a restart.
 SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
 
-# Model calls for each chat session, oldest first, for /inspect.
-# The frontend makes a new session id on every page load (and later on
-# "new chat"), so each fresh chat starts with an empty list.
+# What happened in each chat session, for /inspect: one "turn" per user
+# message, oldest first, each with the model calls (steps) of its agent loop.
+# The frontend makes a new session id on every page load (and on Clear),
+# so each fresh chat starts with an empty list.
 # Kept in memory only, so it resets when the backend restarts.
 sessions: dict[str, list[dict]] = {}
 
@@ -59,7 +61,12 @@ def chat(request: ChatRequest) -> StreamingResponse:
     """
     system_prompt = {"role": "system", "content": SYSTEM_PROMPT_FILE.read_text().strip()}
     messages = [system_prompt] + [m.model_dump() for m in request.messages]
-    calls = sessions.setdefault(request.session_id, [])
+    turn = {
+        "time": datetime.now().strftime("%H:%M:%S"),
+        "user": request.messages[-1].content,
+        "steps": [],  # stream_model adds one entry per model call
+    }
+    sessions.setdefault(request.session_id, []).append(turn)
 
     def event(data: dict) -> str:
         return f"data: {json.dumps(data)}\n\n"
@@ -68,7 +75,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
         try:
             for _ in range(MAX_STEPS):
                 text, tool_calls = "", []
-                for kind, piece in stream_model(messages, calls, TOOLS):
+                for kind, piece in stream_model(messages, turn["steps"], TOOLS):
                     if kind == "tool_calls":
                         tool_calls = piece
                     else:  # "reasoning" or "text": pass it straight to the browser
@@ -101,15 +108,19 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
 @app.get("/inspect")
 def inspect(session_id: str = "default") -> list[dict]:
-    """Every model call in this chat session, oldest first: the exact JSON sent
-    to the model, and what it returned (its streamed chunks merged into one)."""
+    """Every user message in this chat session, oldest first, with each model
+    call its agent loop made: the exact JSON sent to the model, and what it
+    returned (its streamed chunks merged into one)."""
     return [
         {
-            "time": call["time"],
-            "request": call["request"],
-            "response": combine_chunks(call["response"]),
+            "time": turn["time"],
+            "user": turn["user"],
+            "steps": [
+                {"request": step["request"], "response": combine_chunks(step["response"])}
+                for step in turn["steps"]
+            ],
         }
-        for call in sessions.get(session_id, [])
+        for turn in sessions.get(session_id, [])
     ]
 
 

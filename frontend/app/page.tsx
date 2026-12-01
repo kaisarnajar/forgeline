@@ -4,6 +4,7 @@
 // as it streams in. Only the current message is sent; previous messages are not.
 
 import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import InspectTurn, { Turn } from "./InspectTurn";
 
 type ChatMessage = {
   // info = a note from Forgeline itself; tool = the model used a tool
@@ -16,13 +17,6 @@ type ChatMessage = {
 type ModelList = {
   current: string;
   models: string[];
-};
-
-// One model call, as returned by the backend's /inspect (a list, oldest first).
-type ModelCall = {
-  time: string;
-  request: { messages: { role: string; content: string }[] };
-  response: unknown; // the streamed chunks merged into one response; null until one arrives
 };
 
 // A short line for the chat when the model uses a tool, e.g. "Used read_file: backend/main.py".
@@ -40,7 +34,7 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [calls, setCalls] = useState<ModelCall[] | null>(null); // null = not loaded yet
+  const [turns, setTurns] = useState<Turn[] | null>(null); // for Inspect; null = not loaded yet
   const [inspectOpen, setInspectOpen] = useState(false);
   // Which call is expanded in the panel: null = the newest one, -1 = none.
   const [selected, setSelected] = useState<number | null>(null);
@@ -86,7 +80,7 @@ export default function ChatPage() {
 
   async function refreshInspect() {
     const response = await fetch(`/inspect?session_id=${sessionId}`);
-    setCalls(await response.json());
+    setTurns(await response.json());
   }
 
   function openInspect() {
@@ -95,14 +89,14 @@ export default function ChatPage() {
     refreshInspect();
   }
 
-  const expanded = selected ?? (calls ? calls.length - 1 : -1);
+  const expanded = selected ?? (turns ? turns.length - 1 : -1);
 
   // Start a fresh chat, like refreshing the page. Not while a reply is streaming.
   function clearChat() {
     if (loading) return;
     setSessionId(crypto.randomUUID());
     setMessages([]);
-    setCalls([]);
+    setTurns([]);
   }
 
   // Slash commands typed in the chat box. Handled here, never sent to the model.
@@ -257,14 +251,14 @@ export default function ChatPage() {
         <button type="button" onClick={() => setInspectOpen(false)}>
           Close
         </button>
-        {!calls ? (
+        {!turns ? (
           <p>Loading...</p>
-        ) : calls.length === 0 ? (
-          <p>No model calls yet.</p>
+        ) : turns.length === 0 ? (
+          <p>No messages yet.</p>
         ) : (
-          // Newest call first; click one to show or hide its request and response.
+          // Newest message first; click one to show or hide what happened.
           <ol className="inspect-list">
-            {calls.map((call, i) => (
+            {turns.map((turn, i) => (
               <li key={i}>
                 <button
                   type="button"
@@ -272,24 +266,11 @@ export default function ChatPage() {
                   onClick={() => setSelected(i === expanded ? -1 : i)}
                 >
                   <span className="inspect-item-title">
-                    #{i + 1} {call.request.messages.findLast((m) => m.role === "user")?.content}
+                    #{i + 1} {turn.user}
                   </span>
-                  <span>{call.time}</span>
+                  <span>{turn.time}</span>
                 </button>
-                {i === expanded && (
-                  <>
-                    <h3 className="inspect-request">Request sent to the model</h3>
-                    <pre className="inspect-request">{JSON.stringify(call.request, null, 2)}</pre>
-                    <h3 className="inspect-response">Response from the model</h3>
-                    {call.response === null ? (
-                      <p>Waiting for the model...</p>
-                    ) : (
-                      <pre className="inspect-response">
-                        {JSON.stringify(call.response, null, 2)}
-                      </pre>
-                    )}
-                  </>
-                )}
+                {i === expanded && <InspectTurn turn={turn} />}
               </li>
             )).reverse()}
           </ol>

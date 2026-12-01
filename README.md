@@ -35,6 +35,10 @@ client.py (terminal)       -->
   tokens, Forgeline asks the model for a short summary of the chat. From then
   on the summary is sent instead of the earlier messages, so the chat fits in
   the model's context. The summary call shows in Inspect.
+- **Micro compact.** While the agent works through tool calls, only the 3
+  newest tool results are kept in full. Older ones (unless already short) are
+  replaced by a 1–2 sentence summary written by the model, so reading a few
+  big files doesn't fill the context.
 - **Streaming replies.** Answers appear piece by piece as the model writes them.
 - **Works with any OpenAI-compatible model.** Local Ollama by default; Groq,
   OpenRouter and others through environment variables.

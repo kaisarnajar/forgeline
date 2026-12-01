@@ -6,6 +6,7 @@ and lists and switches Ollama models at /models and /model.
 
 import json
 import os
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
@@ -57,6 +58,22 @@ Plain text only. Start directly with the summary."""
 # results (like a whole file) are the biggest part of the context, and the
 # summary only needs the gist.
 MAX_SUMMARY_TOOL_CHARS = 500
+
+# Micro compact: during one message's agent loop, only the newest tool results
+# are kept in full. Older ones are replaced by a short summary written by the
+# model, since a few whole files would otherwise fill the context.
+KEEP_TOOL_RESULTS = 3
+# Tool results shorter than this (like errors or "Edited file") are kept as
+# they are: a summary wouldn't be much shorter.
+MIN_COMPACT_CHARS = 300
+
+TOOL_SUMMARY_PROMPT = """\
+You shorten the result of a tool that an AI coding agent ran, so the agent \
+can keep working with less context.
+
+Summarize the result in 1-2 sentences. Keep what the agent may still need: \
+file names, line numbers, names of functions and variables, key values and \
+errors. Plain text only. Start directly with the summary."""
 
 # What happened in each chat session, for /inspect: one "turn" per user
 # message, oldest first, each with the model calls (steps) of its agent loop.
@@ -113,6 +130,55 @@ def summarize(conversation: list[dict], steps: list[dict]) -> str:
     return summary.strip()
 
 
+def micro_compact(messages: list[dict], compacted: set[str], steps: list[dict]) -> Iterator[str]:
+    """Replace every tool result older than the newest KEEP_TOOL_RESULTS with a
+    short summary from the model, and yield the name of each tool compacted.
+
+    `compacted` holds the tool call ids already handled, so each result is
+    summarized at most once. Messages are replaced, not changed in place,
+    because Inspect keeps the earlier requests, which share these dicts.
+    """
+    positions = [i for i, m in enumerate(messages) if m["role"] == "tool"]
+    for i in positions[:-KEEP_TOOL_RESULTS]:
+        message = messages[i]
+        if message["tool_call_id"] in compacted:
+            continue
+        compacted.add(message["tool_call_id"])
+        if len(message["content"]) < MIN_COMPACT_CHARS:
+            continue
+        call = find_tool_call(messages, message["tool_call_id"])
+        summary = summarize_tool_result(call, message["content"], steps)
+        if summary:
+            content = f"(Older tool result, summarized to save space) {summary}"
+            messages[i] = {**message, "content": content}
+            yield call["name"]
+
+
+def find_tool_call(messages: list[dict], call_id: str) -> dict:
+    """The name and arguments of the tool call with this id."""
+    for message in messages:
+        for call in message.get("tool_calls", []):
+            if call["id"] == call_id:
+                return call["function"]
+    return {"name": "unknown tool", "arguments": ""}
+
+
+def summarize_tool_result(call: dict, result: str, steps: list[dict]) -> str:
+    """A 1-2 sentence summary of one tool result, or "" if the model couldn't be
+    asked (the full result is then kept). Recorded in `steps` for Inspect."""
+    request = [
+        {"role": "system", "content": TOOL_SUMMARY_PROMPT},
+        {"role": "user", "content": f"Tool: {call['name']} {call['arguments']}\n\nResult:\n{result}"},
+    ]
+    try:
+        summary = "".join(piece for kind, piece in stream_model(request, steps, []) if kind == "text")
+    except httpx.HTTPError:
+        return ""
+    finally:
+        steps[-1]["purpose"] = "tool_summary"
+    return summary.strip()
+
+
 def compressed_size(system_prompt: dict, summary: str) -> int | None:
     """How many tokens the chat takes up after compression: the system prompt,
     the tools and the summary, sent the way the browser will send it next time
@@ -151,7 +217,8 @@ def chat(request: ChatRequest) -> StreamingResponse:
     model's reasoning), {"text": "..."} (the next piece of the answer),
     {"tool": {"name": ..., "arguments": ...}} (the model used a tool),
     {"usage": {"prompt_tokens": ..., "completion_tokens": ..., "total_tokens": ...}}
-    (token counts after each model call), {"summary": "..."} (the chat passed
+    (token counts after each model call), {"compacted": "read_file"} (an older
+    tool result was replaced by a summary), {"summary": "..."} (the chat passed
     COMPRESS_AT tokens and was summarized; send this instead of the earlier
     messages from now on), or {"error": "..."} (something failed). The stream ends when the reply
     is complete.
@@ -167,6 +234,8 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
     def event(data: dict) -> str:
         return f"data: {json.dumps(data)}\n\n"
+
+    compacted: set[str] = set()  # tool call ids whose results micro compact has handled
 
     def events():
         try:
@@ -195,6 +264,12 @@ def chat(request: ChatRequest) -> StreamingResponse:
                                     "prompt_tokens": tokens, "completion_tokens": 0, "total_tokens": tokens,
                                 }})
                     return
+
+                # Micro compact: summarize tool results older than the newest few.
+                # Done now, before this round's tools run, so every result being
+                # summarized is one the model has already seen in full.
+                for name in micro_compact(messages, compacted, turn["steps"]):
+                    yield event({"compacted": name})
 
                 # Remember what the model asked for, then run each tool and add its result.
                 messages.append({"role": "assistant", "content": text, "tool_calls": tool_calls})
@@ -230,7 +305,7 @@ def inspect(session_id: str = "default") -> list[dict]:
                 {
                     "request": step["request"],
                     "response": combine_chunks(step["response"]),
-                    "purpose": step.get("purpose", "agent"),  # "agent" or "summary"
+                    "purpose": step.get("purpose", "agent"),  # "agent", "summary" or "tool_summary"
                 }
                 for step in turn["steps"]
             ],

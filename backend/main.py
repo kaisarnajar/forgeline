@@ -48,17 +48,24 @@ SUMMARY_PROMPT = """\
 You compress a conversation between a user and Forgeline, an AI coding agent, \
 so the conversation can continue with less context.
 
-Write one short summary, under 200 words, that keeps what's needed to continue:
-- what the user wants and any instructions they gave
-- important facts: names, file paths, decisions, code details
-- what has been done so far, and what is still open
+Write the summary in exactly this format:
 
-If the conversation starts with an earlier summary, your summary replaces it, \
-so carry over everything important from it, not just the newest messages.
-State facts the user gave about themselves or their project plainly, like \
-"The user's name is ..." or "The project uses ...".
+Facts from the user:
+- one line per fact the user gave: about themselves, their project or their \
+preferences (names, languages, tools, file paths, decisions, instructions)
 
-Plain text only, no headings. Start directly with the summary."""
+Done so far:
+- one short line per thing that was asked and done
+
+Still open:
+- what is unfinished, or "nothing"
+
+Rules:
+- If the conversation starts with an earlier summary, copy every line of its \
+"Facts from the user" into yours, then add any new facts. Never drop a fact.
+- Keep the user's exact words for names and values.
+- Under 200 words. Plain text, no other headings. Start directly with \
+"Facts from the user:"."""
 
 # Longest tool result put into the conversation sent for summarizing. Tool
 # results (like a whole file) are the biggest part of the context, and the

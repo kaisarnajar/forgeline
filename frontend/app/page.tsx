@@ -104,7 +104,9 @@ export default function ChatPage() {
   // the ↓ number, so it counts up live and is exact when the reply ends.
   const [replyTokens, setReplyTokens] = useState(0);
   const [streamedTokens, setStreamedTokens] = useState(0);
-  const [tokenPanel, setTokenPanel] = useState<TokenPanel | null>(null); // null = closed
+  // The token breakdown: its data (kept after closing, so it can fade out) and whether it's open.
+  const [tokenPanel, setTokenPanel] = useState<TokenPanel | null>(null);
+  const [tokenPanelOpen, setTokenPanelOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -173,7 +175,7 @@ export default function ChatPage() {
     setMessages([]);
     setTurns([]);
     setUsage(null);
-    setTokenPanel(null);
+    setTokenPanelOpen(false);
   }
 
   // /tokens: say how many tokens the current chat takes up.
@@ -181,9 +183,10 @@ export default function ChatPage() {
   // the latest model call's tokens went. The backend measures each part, which
   // takes a moment, so the panel shows "Counting..." first.
   async function showTokens() {
-    if (tokenPanel) return setTokenPanel(null); // a second click closes it
+    if (tokenPanelOpen) return setTokenPanelOpen(false); // a second click closes it
     if (!usage) return addMessage("info", "No tokens yet: send a message first.");
     setTokenPanel({});
+    setTokenPanelOpen(true);
     const response = await fetch(`/tokens?session_id=${sessionId}`);
     const data = await response.json();
     setTokenPanel(response.ok ? data : { error: data.detail });
@@ -288,7 +291,7 @@ export default function ChatPage() {
     setLoading(true);
     setStreamedTokens(0);
     setReplyTokens(0);
-    setTokenPanel(null); // its numbers are about to change
+    setTokenPanelOpen(false); // its numbers are about to change
     setMessages((prev) => [...prev, { role: "user", text }]);
 
     try {
@@ -422,51 +425,54 @@ export default function ChatPage() {
           (everything sent plus the reply) is shown next to it once known, since the
           model only reports it at the end. Click it (or /tokens) for the breakdown. */}
       <div id="status-line">
-        {tokenPanel && (
-          <div className="token-panel">
-            <div className="token-panel-title">
-              <strong>Tokens in the latest model call</strong>
-              {tokenPanel.total !== undefined && <span>{tokenPanel.total.toLocaleString()}</span>}
-            </div>
-            {tokenPanel.error ? (
-              <p>Error: {tokenPanel.error}</p>
-            ) : !tokenPanel.parts ? (
-              <p>Counting...</p>
-            ) : (
-              <>
-                {/* One colored segment per part, as wide as its share of the total. */}
-                <div className="token-bar">
-                  {tokenPanel.parts.map(
-                    (part) =>
-                      part.tokens > 0 && (
-                        <span
-                          key={part.label}
-                          title={`${part.label}: ${part.tokens.toLocaleString()}`}
-                          style={{ flexGrow: part.tokens, background: partColor(part.label) }}
-                        />
-                      ),
-                  )}
-                </div>
-                <table>
-                  <tbody>
-                    {tokenPanel.parts.map((part) => (
-                      <tr key={part.label}>
-                        <td>
-                          <span className="token-dot" style={{ background: partColor(part.label) }} />
-                          {part.label}
-                        </td>
-                        <td className="number">{part.tokens.toLocaleString()}</td>
-                        <td className="number share">
-                          {Math.round((100 * part.tokens) / (tokenPanel.total || 1))}%
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
-            )}
-          </div>
-        )}
+        {/* Always on the page, so it can fade in and out; the "open" class shows it. */}
+        <div className={`token-panel ${tokenPanelOpen ? "open" : ""}`}>
+          {tokenPanel && (
+            <>
+              <div className="token-panel-title">
+                <strong>Tokens in the latest model call</strong>
+                {tokenPanel.total !== undefined && <span>{tokenPanel.total.toLocaleString()}</span>}
+              </div>
+              {tokenPanel.error ? (
+                <p>Error: {tokenPanel.error}</p>
+              ) : !tokenPanel.parts ? (
+                <p>Counting...</p>
+              ) : (
+                <>
+                  {/* One colored segment per part, as wide as its share of the total. */}
+                  <div className="token-bar">
+                    {tokenPanel.parts.map(
+                      (part) =>
+                        part.tokens > 0 && (
+                          <span
+                            key={part.label}
+                            title={`${part.label}: ${part.tokens.toLocaleString()}`}
+                            style={{ flexGrow: part.tokens, background: partColor(part.label) }}
+                          />
+                        ),
+                    )}
+                  </div>
+                  <table>
+                    <tbody>
+                      {tokenPanel.parts.map((part) => (
+                        <tr key={part.label}>
+                          <td>
+                            <span className="token-dot" style={{ background: partColor(part.label) }} />
+                            {part.label}
+                          </td>
+                          <td className="number">{part.tokens.toLocaleString()}</td>
+                          <td className="number share">
+                            {Math.round((100 * part.tokens) / (tokenPanel.total || 1))}%
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
+            </>
+          )}
+        </div>
         {loading ? (
           <span className="status-text">
             Working… ↓ {(replyTokens + streamedTokens).toLocaleString()} tokens

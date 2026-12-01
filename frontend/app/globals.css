@@ -115,6 +115,7 @@ header {
 @media (prefers-reduced-motion: reduce) {
   .inspect-panel,
   .inspect-backdrop,
+  .token-panel,
   button {
     transition: none;
   }
@@ -328,6 +329,22 @@ button.status-text:hover {
   border: 1px solid var(--muted);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+
+  /* Hidden until opened: it fades in while rising slightly from the token count,
+     and fades out the same way when closed. */
+  opacity: 0;
+  transform: translateY(8px) scale(0.97);
+  transform-origin: bottom left;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+}
+
+.token-panel.open {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .token-panel table {

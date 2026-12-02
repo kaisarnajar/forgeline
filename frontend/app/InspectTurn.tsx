@@ -1,7 +1,3 @@
-// One user message in the Inspect panel, shown as a timeline of its agent loop:
-// what you sent, each model call, the tools the model asked for and their results,
-// and the final answer. The raw JSON of each model call is one click away.
-
 import { Fragment, ReactNode } from "react";
 
 type ToolCall = { id: string; function: { name: string; arguments: string } };
@@ -9,7 +5,7 @@ type ToolCall = { id: string; function: { name: string; arguments: string } };
 type Message = {
   role: string;
   content: string;
-  tool_call_id?: string; // on "tool" messages: which tool call this is the result of
+  tool_call_id?: string;
 };
 
 type ModelResponse = {
@@ -18,21 +14,18 @@ type ModelResponse = {
   usage?: { prompt_tokens: number } | null;
 };
 
-// One model call of the agent loop, as returned by /inspect.
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
   purpose: "agent" | "summary"; // summary = context compression after the answer
 };
 
-// One user message and everything its agent loop did, as returned by /inspect.
 export type Turn = {
   time: string;
   user: string;
   steps: Step[];
 };
 
-// One box in the timeline. "kind" picks its color.
 function Entry({ kind, title, children }: { kind: string; title: string; children?: ReactNode }) {
   return (
     <li className={`timeline-entry ${kind}`}>
@@ -52,9 +45,9 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
       {turn.steps.map((step, i) => {
         const message = step.response?.choices?.[0]?.message;
         const tokens = step.response?.usage?.prompt_tokens;
-        // Tool results go to the model in the next call, as "tool" messages.
+        // Tool results arrive in the next call's request, as "tool" messages.
         const nextMessages = turn.steps[i + 1]?.request.messages ?? [];
-        // Agent calls are numbered on their own, after the summary call if there is one.
+        // Agent calls are numbered on their own, skipping the summary call.
         const callNumber = turn.steps.slice(0, i + 1).filter((s) => s.purpose === "agent").length;
         const rawJson = (
           <details>

@@ -1,5 +1,4 @@
-"""Forgeline client: sends one message to the backend and prints the reply
-as it streams in.
+"""Send one message to the backend and print the reply as it streams in.
 
 Usage: python client.py "your message"
 """
@@ -21,8 +20,7 @@ with httpx.stream(
     timeout=300,
 ) as response:
     response.raise_for_status()
-    # Each event is a "data: {json}" line with "reasoning", "text" or "error".
-    # Only the answer ("text") is printed; a thinking model's reasoning is skipped.
+    # Only the answer ("text") is printed; reasoning and other events are skipped.
     for line in response.iter_lines():
         if not line.startswith("data: "):
             continue

@@ -1,23 +1,18 @@
-// Renders the model's answers as Markdown: headings, lists, tables, inline code
-// and code blocks (with the language and a Copy button). react-markdown builds
-// React elements and ignores raw HTML, so a reply can't inject markup.
+// react-markdown builds React elements and ignores raw HTML, so a reply can't inject markup.
 
 import { ReactElement, ReactNode, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-// A fenced code block: a small header with the language and a Copy button.
 function CodeBlock({ language, code }: { language: string; code: string }) {
   const [label, setLabel] = useState("Copy");
 
-  // Copy the code, and say how it went for a moment. The browser can refuse
-  // clipboard access (e.g. without permission), so a failure is shown too.
   async function copy() {
     try {
       await navigator.clipboard.writeText(code);
       setLabel("Copied");
     } catch {
-      setLabel("Can't copy");
+      setLabel("Can't copy"); // the browser can refuse clipboard access
     }
     setTimeout(() => setLabel("Copy"), 1500);
   }

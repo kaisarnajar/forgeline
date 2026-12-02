@@ -1,8 +1,4 @@
-"""Tools the model can call during the agent loop.
-
-To add a tool: write its function, write its schema (how it's described to
-the model), and register both in setup_tools() at the bottom.
-"""
+"""Tools the model can call. To add one: write it, give it a schema, register it in setup_tools()."""
 
 import json
 import os
@@ -13,26 +9,18 @@ from collections.abc import Callable, Iterator
 from fnmatch import fnmatch
 from pathlib import Path
 
-# The sandbox: the only folder the agent's tools can reach. Defaults to the
-# workspace/ folder in this project, so the agent can't change Forgeline itself.
+# The sandbox: the only folder the tools can reach, so the agent can't change Forgeline itself.
 WORKSPACE = Path(
     os.getenv("FORGELINE_WORKSPACE", Path(__file__).parent.parent / "workspace")
 ).resolve()
 WORKSPACE.mkdir(parents=True, exist_ok=True)
 
-# Longest file content or command output sent back to the model, so one
-# result can't fill the context.
-MAX_FILE_CHARS = 6000
-# Most file names (list_files) or matching lines (search_files) returned at once.
+MAX_FILE_CHARS = 6000  # so one tool result can't fill the context
 MAX_RESULTS = 200
-# Folders that list_files and search_files skip: version control, installed
-# packages and build output, which are huge and rarely what the user means.
 SKIPPED_FOLDERS = {".git", "node_modules", ".venv", "__pycache__", ".next"}
-# search_files skips files bigger than this (in bytes), like logs or data dumps.
-MAX_SEARCH_FILE_SIZE = 1_000_000
+MAX_SEARCH_FILE_SIZE = 1_000_000  # bytes; skips logs and data dumps
 
-# run_command safety rules. Only these programs can run. For each one, the
-# set lists the only allowed first arguments (None = any arguments).
+# Allowed programs, each with its only allowed first arguments (None = any).
 ALLOWED_COMMANDS = {
     "ls": None,
     "pwd": None,
@@ -44,14 +32,13 @@ ALLOWED_COMMANDS = {
     "find": None,
     "echo": None,
     "date": None,
-    "git": {"status", "log", "diff", "show"},  # read-only git commands
+    "git": {"status", "log", "diff", "show"},
     "python3": {"--version"},  # not "python3 script.py": that could do anything
     "node": {"--version"},
     "npm": {"--version", "list", "ls"},
 }
 # Arguments that would let an allowed program change files or run other programs.
 BLOCKED_ARGUMENTS = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls"}
-# Shell features for chaining commands, redirecting output or running sub-commands.
 SHELL_CHARACTERS = set(";&|<>`$\n")
 COMMAND_TIMEOUT = 15  # seconds
 
@@ -60,21 +47,14 @@ COMMAND_TIMEOUT = 15  # seconds
 
 
 def cut_off(text: str) -> str:
-    """Shorten text to MAX_FILE_CHARS, saying so if it was cut."""
     if len(text) <= MAX_FILE_CHARS:
         return text
     return text[:MAX_FILE_CHARS] + f"\n... (cut off: {len(text)} characters in total)"
 
 
 def safe_path(path: str) -> Path:
-    """The full path for a path relative to the workspace.
-
-    This is the sandbox check: every file tool goes through it. resolve()
-    follows "..", absolute paths and symlinks, so ../../etc/passwd, /etc or a
-    link pointing outside all end up outside WORKSPACE and are refused.
-
-    Raises ValueError if the path leaves the workspace.
-    """
+    """The sandbox check for every file tool; raises ValueError outside the workspace."""
+    # resolve() follows "..", absolute paths and symlinks, so all escapes land outside WORKSPACE.
     target = (WORKSPACE / path).resolve()
     if not target.is_relative_to(WORKSPACE):
         raise ValueError(
@@ -84,8 +64,7 @@ def safe_path(path: str) -> Path:
 
 
 def writable_path(path: str) -> Path:
-    """Like safe_path, but also refuses the .git folder, where a changed file
-    could break the repository or run code (git hooks)."""
+    """Like safe_path, but also refuses .git, where a change could break the repo or run hooks."""
     target = safe_path(path)
     if ".git" in target.relative_to(WORKSPACE).parts:
         raise ValueError(f"{path} is inside .git, which cannot be changed.")
@@ -101,8 +80,7 @@ def walk_files(folder: Path) -> Iterator[Path]:
 
 
 def matches_glob(relative_path: str, pattern: str) -> bool:
-    """Whether a path matches a glob pattern. "*" also matches across folders,
-    so "*.py" finds Python files anywhere; "**/" at the start is optional."""
+    """fnmatch, where "*" also crosses folders and a leading "**/" is optional."""
     return fnmatch(relative_path, pattern) or (
         pattern.startswith("**/") and fnmatch(relative_path, pattern[3:])
     )
@@ -112,7 +90,6 @@ def matches_glob(relative_path: str, pattern: str) -> bool:
 
 
 def read_file(path: str, offset: int = 1, limit: int = 2000) -> str:
-    """Return lines of a file, each with its line number, or an error message."""
     try:
         target = safe_path(path)
     except ValueError as error:
@@ -133,7 +110,6 @@ def read_file(path: str, offset: int = 1, limit: int = 2000) -> str:
 
 
 def write_file(path: str, content: str) -> str:
-    """Create or replace a file with the given content."""
     try:
         target = writable_path(path)
     except ValueError as error:
@@ -144,7 +120,6 @@ def write_file(path: str, content: str) -> str:
 
 
 def edit_file(path: str, old_string: str, new_string: str) -> str:
-    """Replace one exact piece of text in a file."""
     try:
         target = writable_path(path)
     except ValueError as error:
@@ -168,7 +143,6 @@ def edit_file(path: str, old_string: str, new_string: str) -> str:
 
 
 def list_files(pattern: str, path: str = "") -> str:
-    """List files whose path matches a glob pattern, like **/*.py."""
     try:
         folder = safe_path(path)
     except ValueError as error:
@@ -190,7 +164,6 @@ def list_files(pattern: str, path: str = "") -> str:
 
 
 def search_files(pattern: str, path: str = "", file_pattern: str = "") -> str:
-    """Find lines matching a regular expression, as path:line: text."""
     try:
         folder = safe_path(path)
     except ValueError as error:
@@ -211,7 +184,7 @@ def search_files(pattern: str, path: str = "", file_pattern: str = "") -> str:
         try:
             lines = file.read_text(encoding="utf-8").splitlines()
         except (UnicodeDecodeError, OSError):
-            continue  # binary or unreadable file
+            continue  # binary or unreadable
         for number, line in enumerate(lines, start=1):
             if regex.search(line):
                 matches.append(f"{file.relative_to(WORKSPACE)}:{number}: {line.strip()[:200]}")
@@ -221,8 +194,6 @@ def search_files(pattern: str, path: str = "", file_pattern: str = "") -> str:
 
 
 def run_command(command: str) -> str:
-    """Run one simple, allowed command in the workspace and return its output,
-    or an error message explaining why it was refused."""
     if any(character in command for character in SHELL_CHARACTERS):
         return "Error: ; & | < > ` $ are not allowed. Run one simple command at a time."
     try:
@@ -245,11 +216,10 @@ def run_command(command: str) -> str:
         if arg.startswith(("/", "~")) or ".." in arg:
             return f"Error: {arg} points outside the workspace."
 
-    # Stop git from looking above the workspace for a repository. Otherwise git
-    # commands run in workspace/ would see Forgeline's own repository.
+    # Stops git in workspace/ from finding Forgeline's own repository above it.
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORKSPACE.parent)}
     try:
-        # No shell: the command runs exactly as split above, nothing else.
+        # No shell: the command runs exactly as split above.
         result = subprocess.run(
             args, cwd=WORKSPACE, env=env, capture_output=True, text=True, timeout=COMMAND_TIMEOUT
         )
@@ -262,21 +232,14 @@ def run_command(command: str) -> str:
 
 
 # ---- Skills ----
-#
-# A skill is a file skills/<name>/SKILL.md in the workspace: front-matter
-# (name and description) between --- lines, then the full instructions.
-# Only the front-matter goes into the system prompt on every request; the
-# model loads the full instructions with load_skill when a task needs them,
-# so long instructions don't cost tokens on every message.
+# A skill is skills/<name>/SKILL.md: front-matter between --- lines, then instructions.
+# Only the front-matter goes in the system prompt; load_skill fetches the rest on demand.
 
 SKILLS_FOLDER = "skills"  # relative to the workspace
 
 
 def parse_skill(text: str) -> tuple[dict, str]:
-    """Split a SKILL.md into its front-matter (as a dict) and its instructions.
-
-    The front-matter is simple "key: value" lines between two --- lines.
-    """
+    """Split a SKILL.md into its "key: value" front-matter and its instructions."""
     if not text.startswith("---"):
         return {}, text.strip()
     _, front_matter, instructions = text.split("---", 2)
@@ -289,10 +252,7 @@ def parse_skill(text: str) -> tuple[dict, str]:
 
 
 def find_skills() -> dict[str, dict]:
-    """Every skill in the workspace, by name: its description and instructions.
-
-    Read on every call, so adding or editing a skill works without a restart.
-    """
+    """Every skill by name; read on every call so edits apply without a restart."""
     try:
         folder = safe_path(SKILLS_FOLDER)
     except ValueError:
@@ -303,7 +263,7 @@ def find_skills() -> dict[str, dict]:
             # safe_path again: a skill folder could be a symlink pointing outside.
             text = safe_path(str(file.relative_to(WORKSPACE))).read_text(encoding="utf-8")
         except (ValueError, OSError, UnicodeDecodeError):
-            continue  # outside the workspace, unreadable or not text
+            continue
         fields, instructions = parse_skill(text)
         name = fields.get("name") or file.parent.name
         skills[name] = {"description": fields.get("description", ""), "instructions": instructions}
@@ -311,8 +271,7 @@ def find_skills() -> dict[str, dict]:
 
 
 def skills_prompt() -> str:
-    """The Skills section of the system prompt: each skill's name and
-    description only. Empty if the workspace has no skills."""
+    """The system prompt's Skills section (names and descriptions), or "" if none."""
     skills = find_skills()
     if not skills:
         return ""
@@ -327,7 +286,6 @@ def skills_prompt() -> str:
 
 
 def load_skill(skill: str) -> str:
-    """Return a skill's full instructions, or an error message."""
     skills = find_skills()
     if skill not in skills:
         available = ", ".join(skills) or "none"
@@ -335,7 +293,7 @@ def load_skill(skill: str) -> str:
     return cut_off(skills[skill]["instructions"]) or "(this skill has no instructions)"
 
 
-# ---- Tool schemas: how each tool is described to the model ----
+# ---- Tool schemas ----
 
 
 def schema(name: str, description: str, properties: dict, required: list[str]) -> dict:
@@ -419,8 +377,7 @@ LOAD_SKILL_SCHEMA = schema(
     "load_skill",
     "Load the full instructions of a skill listed in the Skills section of the system prompt. "
     "Call it before a task that matches the skill's description.",
-    # Called "skill", not "name": Ollama mistakes {"name": ...} arguments for a
-    # tool call of their own and drops the call.
+    # "skill", not "name": Ollama mistakes {"name": ...} arguments for a tool call and drops it.
     {"skill": {"type": "string", "description": "The skill's name, e.g. python-tests"}},
     ["skill"],
 )
@@ -430,21 +387,18 @@ LOAD_SKILL_SCHEMA = schema(
 
 
 class ToolRegistry:
-    """The tools the model can use: their schemas (sent to the model) and
-    the functions that run them."""
+    """Tool schemas (sent to the model) and the functions that run them."""
 
     def __init__(self) -> None:
         self.schemas: list[dict] = []
         self.handlers: dict[str, Callable[..., str]] = {}
 
     def register(self, schema: dict, handler: Callable[..., str]) -> None:
-        """Add a tool: its schema, and the function that runs it."""
         self.schemas.append(schema)
         self.handlers[schema["function"]["name"]] = handler
 
     def run(self, name: str, arguments: str) -> str:
-        """Run a tool the model asked for. Problems come back as an error message
-        for the model to read, instead of crashing the loop."""
+        """Run a tool; problems come back as an error message for the model, not a crash."""
         handler = self.handlers.get(name)
         if handler is None:
             return f"Error: there is no tool called {name}."
@@ -455,7 +409,6 @@ class ToolRegistry:
 
 
 def setup_tools() -> ToolRegistry:
-    """Register all available tools."""
     registry = ToolRegistry()
     registry.register(READ_FILE_SCHEMA, read_file)
     registry.register(WRITE_FILE_SCHEMA, write_file)

@@ -12,8 +12,7 @@
   --shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  /* Inspect timeline: blue = you, orange = tool call, purple = tool result,
-     green = final answer. */
+  /* Inspect timeline: blue you, orange tool call, purple result, green answer. */
   --request: #2563eb;
   --request-bg: #eff6ff;
   --tool-call: #c2410c;
@@ -22,7 +21,7 @@
   --tool-result-bg: #faf5ff;
   --response: #15803d;
   --response-bg: #f0fdf4;
-  /* Token breakdown: the other parts (the rest reuse the Inspect colors above). */
+  /* Token breakdown parts not covered by the Inspect colors above. */
   --part-system: #64748b;
   --part-tools: #0d9488;
   --part-answers: #4f46e5;
@@ -72,8 +71,7 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  /* Line the title and Inspect button up with the 800px chat column below,
-     while the bottom border still spans the full width. */
+  /* Aligns content with the 800px chat column; the border stays full width. */
   padding: 10px max(16px, calc((100% - 800px) / 2 + 16px));
   font-weight: 600;
   border-bottom: 1px solid var(--border);
@@ -92,7 +90,7 @@ header {
   min-width: 0;
 }
 
-/* The "F" logo: a small rounded square with a gradient. */
+/* The "F" logo. */
 .brand-mark {
   display: inline-grid;
   place-items: center;
@@ -148,7 +146,6 @@ button.ghost:hover {
   filter: none;
 }
 
-/* Inspect panel's title row: heading on the left, close button on the right. */
 .inspect-header {
   display: flex;
   justify-content: space-between;
@@ -175,7 +172,6 @@ button.ghost:hover {
   border-left: 1px solid var(--border);
   box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
   z-index: 2; /* above the page and the backdrop */
-
   /* Hidden off-screen to the right until opened. */
   transform: translateX(100%);
   visibility: hidden;
@@ -241,7 +237,7 @@ button.ghost:hover {
 .inspect-item-title {
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis; /* long messages end with "..." */
+  text-overflow: ellipsis;
 }
 
 .inspect-panel pre {
@@ -402,7 +398,7 @@ button.ghost:hover {
   color: var(--text-subtle);
 }
 
-/* Example prompts: a grid of cards, two per row (one on narrow screens). */
+/* Example prompt cards: two per row, one on narrow screens. */
 .examples {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -535,7 +531,7 @@ button.code-copy:hover {
 .code-block pre {
   margin: 0;
   padding: 12px 14px;
-  overflow-x: auto; /* long lines scroll instead of wrapping */
+  overflow-x: auto;
   font-family: var(--font-mono);
   font-size: 0.86rem;
   line-height: 1.5;
@@ -548,7 +544,7 @@ button.code-copy:hover {
   border-left: 2px solid currentColor;
   font-size: 0.85rem;
   opacity: 0.65;
-  white-space: pre-wrap; /* keep the reasoning's line breaks */
+  white-space: pre-wrap;
 }
 
 .reasoning summary {
@@ -556,7 +552,7 @@ button.code-copy:hover {
   font-style: italic;
 }
 
-/* Notes from Forgeline itself, like "Now using qwen3.5:4b": a small centered pill. */
+/* Notes from Forgeline itself ("Now using ..."): a small centered pill. */
 .message.info {
   align-self: center;
   padding: 4px 12px;
@@ -567,8 +563,7 @@ button.code-copy:hover {
   text-align: center;
 }
 
-/* A tool the model used during the agent loop, like "Used read_file: backend/main.py":
-   a quiet chip with a colored dot, the same orange as tool calls in Inspect. */
+/* Tool use ("Used read_file: ..."): a chip with the Inspect tool-call dot. */
 .message.tool {
   align-self: flex-start;
   display: flex;
@@ -638,9 +633,7 @@ button.status-text:hover {
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-
-  /* Hidden until opened: it fades in while rising slightly from the token count,
-     and fades out the same way when closed. */
+  /* Hidden until opened; fades in while rising slightly. */
   opacity: 0;
   transform: translateY(8px) scale(0.97);
   transform-origin: bottom left;
@@ -669,14 +662,13 @@ button.status-text:hover {
 .token-panel .number {
   padding-left: 12px;
   text-align: right;
-  font-variant-numeric: tabular-nums; /* digits line up in the column */
+  font-variant-numeric: tabular-nums;
 }
 
 .token-panel .share {
   opacity: 0.6;
 }
 
-/* Title row: the heading on the left, the total on the right. */
 .token-panel-title {
   display: flex;
   justify-content: space-between;
@@ -719,7 +711,7 @@ button.status-text:hover {
   padding: 4px 16px 12px;
 }
 
-/* The chat box and send button in one rounded card, with a ring while typing. */
+/* Chat box and send button in one card, with a focus ring while typing. */
 .composer {
   display: flex;
   align-items: flex-end; /* keep the send button at the bottom as the box grows */
@@ -744,8 +736,7 @@ button.status-text:hover {
   text-align: center;
 }
 
-/* Round send button with an arrow. "busy" (replying, or nothing typed) only dims it,
-   so Enter keeps working for commands like /inspect while a reply streams. */
+/* "busy" only dims, so Enter still sends commands like /inspect mid-reply. */
 button.send-button {
   display: grid;
   place-items: center;

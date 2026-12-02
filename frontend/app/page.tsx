@@ -1,13 +1,9 @@
 "use client";
 
-// Forgeline chat page: sends each message to the backend and shows the reply
-// as it streams in. The whole chat so far is sent, so the model remembers earlier messages.
-
 import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import InspectTurn, { Turn } from "./InspectTurn";
 import Markdown from "./Markdown";
 
-// Clickable starting points on the empty chat's welcome screen.
 const EXAMPLE_PROMPTS = [
   "What files are in the workspace?",
   "Create a Python script that counts the words in a text file",
@@ -16,34 +12,27 @@ const EXAMPLE_PROMPTS = [
 ];
 
 type ChatMessage = {
-  // info = a note from Forgeline itself; tool = the model used a tool
   role: "user" | "assistant" | "error" | "info" | "tool";
   text: string;
-  reasoning?: string; // a thinking model's reasoning, shown above its answer
-  // On the "info" note added when the chat was compressed: the summary that
-  // replaces every message before this note.
-  summary?: string;
+  reasoning?: string;
+  summary?: string; // on a compaction note: replaces every message before it
 };
 
-// The backend's /models answer: downloaded Ollama models and the one in use.
 type ModelList = {
   current: string;
   models: string[];
 };
 
-// Token counts from the model's latest call: what was sent (prompt) and what it wrote back.
 type Usage = {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
 };
 
-// How close to the bottom (in pixels) the chat counts as "at the bottom", so
-// it keeps following new text. Small, so even a short scroll up stops it.
+// Small, so even a short scroll up stops the auto-scroll.
 const AT_BOTTOM_PX = 16;
 
-// The color of each part in the token breakdown. Parts that also appear in
-// Inspect use the same color there (blue = you, orange = tool calls, ...).
+// Parts that also appear in Inspect use the same color there.
 const PART_COLORS: Record<string, string> = {
   "System prompt": "var(--part-system)",
   "Tool definitions": "var(--part-tools)",
@@ -59,34 +48,31 @@ function partColor(label: string) {
   return PART_COLORS[label] ?? "var(--part-system)";
 }
 
-// The token breakdown panel: {} while counting, then the backend's /tokens answer
-// (each part of the latest model call and its tokens), or an error.
+// {} while counting, then the /tokens answer or an error.
 type TokenPanel = {
   parts?: { label: string; tokens: number }[];
   total?: number;
   error?: string;
-  usage?: Usage; // the model call these counts are for, to know when they're out of date
+  usage?: Usage; // the call these counts are for, to tell when they're stale
 };
 
-// A short line for the chat when the model uses a tool, e.g. "Used read_file: backend/main.py".
-// Only one argument is shown: the path, pattern, command or skill name if there
-// is one (the model may list them in any order), never e.g. a whole file's content.
+// Show only one argument (path/pattern/command/skill), never e.g. a whole file's content.
 function describeTool(tool: { name: string; arguments: string }) {
   try {
     const args = JSON.parse(tool.arguments);
     const shown = args.path ?? args.pattern ?? args.command ?? args.skill ?? Object.values(args)[0];
     return `Used ${tool.name}: ${shown}`;
   } catch {
-    return `Used ${tool.name}`; // arguments weren't valid JSON
+    return `Used ${tool.name}`;
   }
 }
 
-// The chat as the model sees it: the user's messages and the model's answers.
-// Errors, notes from Forgeline and tool lines are only for the screen, and a
-// reply's reasoning is left out, so they aren't sent.
-// Once the chat has been compressed, the latest summary is sent in place of
-// every message before it, followed by the messages since. (The backend's
-// auto_compact sends the summary with the same wording, so keep them in sync.)
+function errorText(error: unknown) {
+  return `Error: ${error instanceof Error ? error.message : String(error)}`;
+}
+
+// Only user/assistant text is sent; the latest summary replaces everything before it.
+// The summary wording must match the backend's auto_compact.
 function toHistory(messages: ChatMessage[]) {
   const last = messages.findLastIndex((m) => m.summary);
   const summary =
@@ -101,49 +87,41 @@ function toHistory(messages: ChatMessage[]) {
 }
 
 export default function ChatPage() {
-  // A new id on every page load (and on Clear), so each starts a fresh chat and Inspect list.
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [turns, setTurns] = useState<Turn[] | null>(null); // for Inspect; null = not loaded yet
+  const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [inspectOpen, setInspectOpen] = useState(false);
-  // Which call is expanded in the panel: null = the newest one, -1 = none.
+  // Expanded Inspect call: null = the newest one, -1 = none.
   const [selected, setSelected] = useState<number | null>(null);
   const [modelList, setModelList] = useState<ModelList | null>(null); // null = picker closed
   const [currentModel, setCurrentModel] = useState(""); // shown in the header; "" = unknown
-  const [modelHighlighted, setModelHighlighted] = useState(0); // index into modelList.models
+  const [modelHighlighted, setModelHighlighted] = useState(0);
   const modelPickerRef = useRef<HTMLUListElement>(null);
-  // The latest call's token counts. Its total is how many tokens the chat takes up
-  // right now, since every call sends the whole chat. null = no reply yet.
+  // Every call sends the whole chat, so the latest total is the chat's size.
   const [usage, setUsage] = useState<Usage | null>(null);
-  // What the model has written for the latest reply, counted in two parts:
-  // replyTokens is the exact count for its finished agent steps (each step reports
-  // its completion_tokens when it ends); streamedTokens counts the pieces of the
-  // step still streaming (Ollama sends about one token per piece). Their sum is
-  // the ↓ number, so it counts up live and is exact when the reply ends.
+  // Reply tokens = exact count of finished steps + estimate of the streaming step (~1 per piece).
   const [replyTokens, setReplyTokens] = useState(0);
   const [streamedTokens, setStreamedTokens] = useState(0);
-  // The token breakdown: its data (kept after closing, so it can fade out) and whether it's open.
+  // Kept after closing so the panel can fade out.
   const [tokenPanel, setTokenPanel] = useState<TokenPanel | null>(null);
   const [tokenPanelOpen, setTokenPanelOpen] = useState(false);
-  const statusLineRef = useRef<HTMLDivElement>(null); // holds the token panel and the count that opens it
+  const statusLineRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLElement>(null);
-  // Whether the chat is scrolled to the bottom, so new text should keep it there.
   // A ref, not state: it changes on every scroll and nothing needs to re-render.
   const atBottomRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Grow the chat box with its text (up to the CSS max-height), and shrink it back after sending.
+  // Grow the chat box with its text (up to the CSS max-height).
   useEffect(() => {
     const box = inputRef.current;
     if (!box) return;
     box.style.height = "auto"; // reset first, so it can shrink
-    box.style.height = `${box.scrollHeight}px`; // no border of its own: the composer card has it
+    box.style.height = `${box.scrollHeight}px`;
   }, [input]);
 
-  // The model in use, for the header badge. If the backend can't list models
-  // (e.g. it isn't using Ollama), the badge just stays hidden.
+  // If the backend can't list models (e.g. not Ollama), the badge stays hidden.
   useEffect(() => {
     fetch("/models")
       .then((response) => (response.ok ? response.json() : null))
@@ -155,25 +133,22 @@ export default function ChatPage() {
     setMessages((prev) => [...prev, { role, text }]);
   }
 
-  // /model: show the downloaded models to pick from.
   async function openModelPicker() {
     const response = await fetch("/models");
     const data = await response.json();
     if (!response.ok) return addMessage("error", `Error: ${data.detail}`);
     setModelList(data);
     setCurrentModel(data.current);
-    setModelHighlighted(Math.max(0, data.models.indexOf(data.current))); // start on the current model
-    inputRef.current?.focus(); // arrow keys and Enter work from the chat box, also when opened from the header
+    setModelHighlighted(Math.max(0, data.models.indexOf(data.current)));
+    inputRef.current?.focus(); // the picker is driven by keys in the chat box
   }
 
-  // Close the model picker without choosing, and put the cursor back in the chat box.
   function closeModelPicker() {
     setModelList(null);
     inputRef.current?.focus();
   }
 
-  // Switch to the chosen model. This can take a few seconds while Ollama loads it,
-  // so it uses the "loading" state to hold off new messages until it's done.
+  // Loading a model can take seconds, so "loading" holds off new messages meanwhile.
   async function chooseModel(name: string) {
     const current = modelList?.current;
     setModelList(null);
@@ -192,7 +167,7 @@ export default function ChatPage() {
       addMessage("info", `Now using ${data.current}`);
       setCurrentModel(data.current);
     } catch (error) {
-      addMessage("error", `Error: ${error instanceof Error ? error.message : String(error)}`);
+      addMessage("error", errorText(error));
     } finally {
       setLoading(false);
     }
@@ -204,23 +179,19 @@ export default function ChatPage() {
   }
 
   function openInspect() {
-    setInspectOpen(true); // slide in right away; the data fills in when it arrives
+    setInspectOpen(true);
     setSelected(null);
     refreshInspect();
   }
 
   const expanded = selected ?? (turns ? turns.length - 1 : -1);
 
-  // /compact: summarize the whole chat now, like auto-compact does once it's too
-  // big. The note it adds carries the summary, so toHistory sends the summary
-  // instead of every message before it from then on.
   async function compactChat() {
     const history = toHistory(messages);
     if (history.length === 0) return addMessage("info", "Nothing to compact yet: send a message first.");
 
     setLoading(true);
-    setTokenPanelOpen(false); // its numbers are about to change
-    // Shown only while compacting: replaced by the result (or an error) when it's done.
+    setTokenPanelOpen(false);
     const progress: ChatMessage = { role: "info", text: "Compacting the chat..." };
     const replaceProgress = (result: ChatMessage) =>
       setMessages((prev) => [...prev.filter((m) => m !== progress), result]);
@@ -236,18 +207,16 @@ export default function ChatPage() {
       const note = "Compacted: the earlier messages were summarized to save space.";
       replaceProgress({ role: "info", text: note, summary: data.summary });
       if (data.tokens) {
-        // The chat is now just the system prompt, tools and summary; no reply yet.
         setUsage({ prompt_tokens: data.tokens, completion_tokens: 0, total_tokens: data.tokens });
         setReplyTokens(0);
       }
     } catch (error) {
-      replaceProgress({ role: "error", text: `Error: ${error instanceof Error ? error.message : String(error)}` });
+      replaceProgress({ role: "error", text: errorText(error) });
     } finally {
       setLoading(false);
     }
   }
 
-  // Start a fresh chat, like refreshing the page. Not while a reply is streaming.
   function clearChat() {
     if (loading) return;
     setSessionId(crypto.randomUUID());
@@ -258,27 +227,20 @@ export default function ChatPage() {
     atBottomRef.current = true;
   }
 
-  // /tokens: say how many tokens the current chat takes up.
-  // /tokens, or a click on the token line: open (or close) the breakdown of where
-  // the latest model call's tokens went. The backend measures each part, which
-  // takes a moment, so the panel shows "Counting..." first.
-  // The counts are kept, so opening it again for the same reply is instant;
-  // they're counted again only after a new model call (usage changes).
   async function showTokens() {
-    if (tokenPanelOpen) return setTokenPanelOpen(false); // a second click closes it
+    if (tokenPanelOpen) return setTokenPanelOpen(false);
     if (!usage) return addMessage("info", "No tokens yet: send a message first.");
     setTokenPanelOpen(true);
-    if (tokenPanel?.parts && tokenPanel.usage === usage) return; // already counted
+    if (tokenPanel?.parts && tokenPanel.usage === usage) return; // counted for this call already
     setTokenPanel({});
     const countedFor = usage;
     const response = await fetch(`/tokens?session_id=${sessionId}`);
     const data = await response.json();
-    // Errors aren't kept (no usage on them), so the next open tries again.
+    // Errors carry no usage, so the next open tries again.
     setTokenPanel(response.ok ? { ...data, usage: countedFor } : { error: data.detail });
   }
 
-  // Slash commands typed in the chat box. Handled here, never sent to the model.
-  // To add a command, add it to this list; suggestions pick it up automatically.
+  // Handled here, never sent to the model.
   const commands = [
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
@@ -287,21 +249,18 @@ export default function ChatPage() {
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
   ];
 
-  // While typing "/..." (no space yet), suggest the commands that start with it.
   const suggestions =
     input.startsWith("/") && !input.includes(" ")
       ? commands.filter((command) => command.name.startsWith(input))
       : [];
-  const [highlighted, setHighlighted] = useState(0); // index into suggestions
+  const [highlighted, setHighlighted] = useState(0);
 
   function runCommand(command: (typeof commands)[number]) {
-    if (command.disabled) return; // e.g. /clear while a reply streams; keep the text
+    if (command.disabled) return; // keep the text
     setInput("");
     command.run();
   }
 
-  // Enter sends and Shift+Enter starts a new line. While suggestions or the model
-  // picker show, arrow keys move through them and Enter picks; Tab completes a command.
   function onInputKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (modelList && modelList.models.length > 0) {
       const count = modelList.models.length;
@@ -318,7 +277,7 @@ export default function ChatPage() {
       }
     }
     if (suggestions.length === 0) {
-      // isComposing: Enter that confirms a word in an input method (e.g. Japanese) shouldn't send.
+      // isComposing: Enter that confirms an input-method word (e.g. Japanese) shouldn't send.
       if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
         event.preventDefault();
         event.currentTarget.form?.requestSubmit();
@@ -339,8 +298,7 @@ export default function ChatPage() {
     }
   }
 
-  // While the panel is open and a reply is streaming, refresh it twice a second.
-  // One last refresh when streaming ends picks up the final chunk (token usage).
+  // A last refresh when streaming ends picks up the final chunk (token usage).
   useEffect(() => {
     if (!inspectOpen || !loading) return;
     const timer = setInterval(refreshInspect, 500);
@@ -350,8 +308,6 @@ export default function ChatPage() {
     };
   }, [inspectOpen, loading]);
 
-  // Add a streamed piece to the reply's answer ("text") or reasoning,
-  // starting a new reply if needed.
   function appendToReply(kind: "text" | "reasoning", piece: string) {
     setMessages((prev) => {
       const last = prev[prev.length - 1];
@@ -361,16 +317,14 @@ export default function ChatPage() {
     });
   }
 
-  // Close the token breakdown like a popover: on Escape, or on a click anywhere
-  // outside it. Clicks on the token count are left alone: it toggles the panel itself.
+  // Close on Escape or an outside click; the token count toggles the panel itself.
   useEffect(() => {
     if (!tokenPanelOpen) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") setTokenPanelOpen(false);
     }
     function onPointerDown(event: PointerEvent) {
-      // The status line spans the full width, so check for the panel and the count
-      // themselves: a click on the empty rest of that line closes the panel too.
+      // The status line is full width, so its empty rest counts as outside.
       const target = event.target as Element;
       const onPanelOrCount = statusLineRef.current?.contains(target) && target.closest(".token-panel, .status-text");
       if (!onPanelOrCount) setTokenPanelOpen(false);
@@ -383,8 +337,6 @@ export default function ChatPage() {
     };
   }, [tokenPanelOpen]);
 
-  // Close the model picker like a dropdown menu: on Escape (wherever the focus is)
-  // or on a click anywhere outside it.
   useEffect(() => {
     if (!modelList) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -401,7 +353,6 @@ export default function ChatPage() {
     };
   }, [modelList]);
 
-  // Close the Inspect panel with the Escape key.
   useEffect(() => {
     if (!inspectOpen) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -411,14 +362,12 @@ export default function ChatPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [inspectOpen]);
 
-  // Keep the newest message in view, but only while the user is at the bottom:
-  // if they scroll up to read, new text doesn't pull them back down.
+  // Auto-scroll only while the user is at the bottom, so scrolling up to read isn't interrupted.
   useEffect(() => {
     const list = messagesRef.current;
     if (list && atBottomRef.current) list.scrollTop = list.scrollHeight;
   }, [messages, loading]);
 
-  // Follow new text again once the user scrolls back to the bottom.
   function onMessagesScroll() {
     const list = messagesRef.current;
     if (!list) return;
@@ -438,14 +387,12 @@ export default function ChatPage() {
     sendMessage(text);
   }
 
-  // Send a message to the model and stream its reply into the chat. Used by the
-  // chat box and by the example prompts on the welcome screen.
   async function sendMessage(text: string) {
     setLoading(true);
     setStreamedTokens(0);
     setReplyTokens(0);
-    setTokenPanelOpen(false); // its numbers are about to change
-    atBottomRef.current = true; // sending jumps to the bottom, so the reply is in view
+    setTokenPanelOpen(false);
+    atBottomRef.current = true;
     setMessages((prev) => [...prev, { role: "user", text }]);
 
     try {
@@ -459,7 +406,7 @@ export default function ChatPage() {
       });
       if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 
-      // Read the Server-Sent Events: "data: {json}" blocks separated by a blank line.
+      // SSE: "data: {json}" blocks separated by a blank line.
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -468,7 +415,7 @@ export default function ChatPage() {
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const events = buffer.split("\n\n");
-        buffer = events.pop() ?? ""; // the last part may be incomplete; keep it
+        buffer = events.pop() ?? ""; // may be incomplete
         for (const event of events) {
           const data = JSON.parse(event.replace(/^data: /, ""));
           if (data.error) throw new Error(data.error);
@@ -477,16 +424,13 @@ export default function ChatPage() {
           if (data.text) appendToReply("text", data.text);
           if (data.reasoning || data.text) setStreamedTokens((n) => n + 1);
           if (data.usage) {
-            // A step ended: swap its estimate for the exact count (including tool calls,
-            // which cost tokens but arrive in one piece).
+            // Step ended: exact count replaces the estimate (tool calls arrive in one piece).
             setUsage(data.usage);
             setReplyTokens((n) => n + data.usage.completion_tokens);
             setStreamedTokens(0);
           }
           if (data.summary) {
-            // Auto-compact ran before this message reached the model: the summary
-            // replaces everything before the message just sent, so the note goes
-            // right before it (toHistory sends the summary, then what follows).
+            // Auto-compact ran: the summary note goes before the message just sent.
             const note = "The chat got long, so the earlier messages were summarized to save space.";
             setMessages((prev) => {
               const sent = prev.findLastIndex((m) => m.role === "user");
@@ -496,8 +440,7 @@ export default function ChatPage() {
         }
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setMessages((prev) => [...prev, { role: "error", text: `Error: ${message}` }]);
+      addMessage("error", errorText(error));
     } finally {
       setLoading(false);
     }
@@ -511,7 +454,6 @@ export default function ChatPage() {
             F
           </span>
           Forgeline
-          {/* The model in use; clicking it opens the model picker, like /model. */}
           {currentModel && (
             <button
               type="button"
@@ -534,13 +476,12 @@ export default function ChatPage() {
         </div>
       </header>
 
-      {/* Clicking anywhere outside the panel (on this backdrop) closes it. */}
       <div
         className={`inspect-backdrop ${inspectOpen ? "open" : ""}`}
         onClick={() => setInspectOpen(false)}
       />
 
-      {/* Always rendered so it can slide out; the "open" class shows it. */}
+      {/* Always rendered so it can slide out. */}
       <aside className={`inspect-panel ${inspectOpen ? "open" : ""}`}>
         <div className="inspect-header">
           <h2>Inspect</h2>
@@ -553,7 +494,6 @@ export default function ChatPage() {
         ) : turns.length === 0 ? (
           <p>No messages yet.</p>
         ) : (
-          // Newest message first; click one to show or hide what happened.
           <ol className="inspect-list">
             {turns.map((turn, i) => (
               <li key={i}>
@@ -575,7 +515,6 @@ export default function ChatPage() {
       </aside>
 
       <main id="messages" ref={messagesRef} onScroll={onMessagesScroll}>
-        {/* Welcome screen while the chat is empty: example prompts send right away. */}
         {messages.length === 0 && !loading && (
           <div className="welcome">
             <span className="brand-mark large" aria-hidden="true">
@@ -596,18 +535,15 @@ export default function ChatPage() {
         )}
         {messages.map((message, i) => (
           <div key={i} className={`message ${message.role}`}>
-            {/* Open while the model is still thinking; folds up once the answer starts. */}
             {message.reasoning && (
               <details className="reasoning" open={!message.text}>
                 <summary>{message.text ? "Thought process" : "Thinking..."}</summary>
                 {message.reasoning}
               </details>
             )}
-            {/* The model's answers are Markdown; everything else is plain text. */}
             {message.role === "assistant" ? <Markdown text={message.text} /> : message.text}
           </div>
         ))}
-        {/* Until the first piece of the reply arrives */}
         {loading && ["user", "tool"].includes(messages[messages.length - 1]?.role) && (
           <div className="message assistant thinking" aria-label="Thinking">
             <span />
@@ -617,12 +553,8 @@ export default function ChatPage() {
         )}
       </main>
 
-      {/* Token counts, just above the chat box. ↓ is what the model wrote: it
-          counts up while a reply streams and stays when it's done. The chat total
-          (everything sent plus the reply) is shown next to it once known, since the
-          model only reports it at the end. Click it (or /tokens) for the breakdown. */}
       <div id="status-line" ref={statusLineRef}>
-        {/* Always on the page, so it can fade in and out; the "open" class shows it. */}
+        {/* Always rendered so it can fade out. */}
         <div className={`token-panel ${tokenPanelOpen ? "open" : ""}`}>
           {tokenPanel && (
             <>
@@ -636,7 +568,6 @@ export default function ChatPage() {
                 <p>Counting...</p>
               ) : (
                 <>
-                  {/* One colored segment per part, as wide as its share of the total. */}
                   <div className="token-bar">
                     {tokenPanel.parts.map(
                       (part) =>
@@ -718,7 +649,6 @@ export default function ChatPage() {
             ))}
           </ul>
         )}
-        {/* The chat box and the send button, in one card. */}
         <div className="composer">
           <textarea
             id="chat-input"
@@ -734,8 +664,7 @@ export default function ChatPage() {
             autoComplete="off"
             autoFocus
           />
-          {/* Not disabled while loading, so Enter still works for /inspect.
-              send() ignores normal messages until the reply is done; "busy" only dims it. */}
+          {/* Never disabled, so Enter still works for /inspect during a reply; "busy" only dims it. */}
           <button
             type="submit"
             className={`send-button ${loading || !input.trim() ? "busy" : ""}`}

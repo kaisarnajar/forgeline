@@ -29,6 +29,10 @@ type Usage = {
   total_tokens: number;
 };
 
+// How close to the bottom (in pixels) the chat counts as "at the bottom", so
+// it keeps following new text. Small, so even a short scroll up stops it.
+const AT_BOTTOM_PX = 16;
+
 // The color of each part in the token breakdown. Parts that also appear in
 // Inspect use the same color there (blue = you, orange = tool calls, ...).
 const PART_COLORS: Record<string, string> = {
@@ -109,7 +113,10 @@ export default function ChatPage() {
   // The token breakdown: its data (kept after closing, so it can fade out) and whether it's open.
   const [tokenPanel, setTokenPanel] = useState<TokenPanel | null>(null);
   const [tokenPanelOpen, setTokenPanelOpen] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLElement>(null);
+  // Whether the chat is scrolled to the bottom, so new text should keep it there.
+  // A ref, not state: it changes on every scroll and nothing needs to re-render.
+  const atBottomRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // Grow the chat box with its text (up to the CSS max-height), and shrink it back after sending.
@@ -185,6 +192,7 @@ export default function ChatPage() {
     setTurns([]);
     setUsage(null);
     setTokenPanelOpen(false);
+    atBottomRef.current = true;
   }
 
   // /tokens: say how many tokens the current chat takes up.
@@ -312,10 +320,19 @@ export default function ChatPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [inspectOpen]);
 
-  // Keep the newest message in view.
+  // Keep the newest message in view, but only while the user is at the bottom:
+  // if they scroll up to read, new text doesn't pull them back down.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView();
+    const list = messagesRef.current;
+    if (list && atBottomRef.current) list.scrollTop = list.scrollHeight;
   }, [messages, loading]);
+
+  // Follow new text again once the user scrolls back to the bottom.
+  function onMessagesScroll() {
+    const list = messagesRef.current;
+    if (!list) return;
+    atBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < AT_BOTTOM_PX;
+  }
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -332,6 +349,7 @@ export default function ChatPage() {
     setStreamedTokens(0);
     setReplyTokens(0);
     setTokenPanelOpen(false); // its numbers are about to change
+    atBottomRef.current = true; // sending jumps to the bottom, so the reply is in view
     setMessages((prev) => [...prev, { role: "user", text }]);
 
     try {
@@ -440,7 +458,7 @@ export default function ChatPage() {
         )}
       </aside>
 
-      <main id="messages">
+      <main id="messages" ref={messagesRef} onScroll={onMessagesScroll}>
         {messages.map((message, i) => (
           <div key={i} className={`message ${message.role}`}>
             {/* Open while the model is still thinking; folds up once the answer starts. */}
@@ -457,7 +475,6 @@ export default function ChatPage() {
         {loading && ["user", "tool"].includes(messages[messages.length - 1]?.role) && (
           <div className="message assistant">Thinking...</div>
         )}
-        <div ref={bottomRef} />
       </main>
 
       {/* Token counts, just above the chat box. ↓ is what the model wrote: it

@@ -56,6 +56,7 @@ type TokenPanel = {
   parts?: { label: string; tokens: number }[];
   total?: number;
   error?: string;
+  usage?: Usage; // the model call these counts are for, to know when they're out of date
 };
 
 // A short line for the chat when the model uses a tool, e.g. "Used read_file: backend/main.py".
@@ -199,14 +200,19 @@ export default function ChatPage() {
   // /tokens, or a click on the token line: open (or close) the breakdown of where
   // the latest model call's tokens went. The backend measures each part, which
   // takes a moment, so the panel shows "Counting..." first.
+  // The counts are kept, so opening it again for the same reply is instant;
+  // they're counted again only after a new model call (usage changes).
   async function showTokens() {
     if (tokenPanelOpen) return setTokenPanelOpen(false); // a second click closes it
     if (!usage) return addMessage("info", "No tokens yet: send a message first.");
-    setTokenPanel({});
     setTokenPanelOpen(true);
+    if (tokenPanel?.parts && tokenPanel.usage === usage) return; // already counted
+    setTokenPanel({});
+    const countedFor = usage;
     const response = await fetch(`/tokens?session_id=${sessionId}`);
     const data = await response.json();
-    setTokenPanel(response.ok ? data : { error: data.detail });
+    // Errors aren't kept (no usage on them), so the next open tries again.
+    setTokenPanel(response.ok ? { ...data, usage: countedFor } : { error: data.detail });
   }
 
   // Slash commands typed in the chat box. Handled here, never sent to the model.

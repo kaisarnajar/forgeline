@@ -94,6 +94,8 @@ export default function ChatPage() {
   // Which call is expanded in the panel: null = the newest one, -1 = none.
   const [selected, setSelected] = useState<number | null>(null);
   const [modelList, setModelList] = useState<ModelList | null>(null); // null = picker closed
+  const [modelHighlighted, setModelHighlighted] = useState(0); // index into modelList.models
+  const modelPickerRef = useRef<HTMLUListElement>(null);
   // The latest call's token counts. Its total is how many tokens the chat takes up
   // right now, since every call sends the whole chat. null = no reply yet.
   const [usage, setUsage] = useState<Usage | null>(null);
@@ -128,6 +130,13 @@ export default function ChatPage() {
     const data = await response.json();
     if (!response.ok) return addMessage("error", `Error: ${data.detail}`);
     setModelList(data);
+    setModelHighlighted(Math.max(0, data.models.indexOf(data.current))); // start on the current model
+  }
+
+  // Close the model picker without choosing, and put the cursor back in the chat box.
+  function closeModelPicker() {
+    setModelList(null);
+    inputRef.current?.focus();
   }
 
   // Switch to the chosen model. This can take a few seconds while Ollama loads it,
@@ -214,10 +223,23 @@ export default function ChatPage() {
     command.run();
   }
 
-  // Enter sends and Shift+Enter starts a new line. While suggestions show,
-  // arrow keys move through them, Tab completes and Enter runs.
+  // Enter sends and Shift+Enter starts a new line. While suggestions or the model
+  // picker show, arrow keys move through them and Enter picks; Tab completes a command.
   function onInputKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
-    if (modelList && event.key === "Escape") return setModelList(null); // close the model picker
+    if (modelList && modelList.models.length > 0) {
+      const count = modelList.models.length;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        setModelHighlighted((modelHighlighted + step + count) % count);
+        return;
+      }
+      if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        chooseModel(modelList.models[modelHighlighted]);
+        return;
+      }
+    }
     if (suggestions.length === 0) {
       // isComposing: Enter that confirms a word in an input method (e.g. Japanese) shouldn't send.
       if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -261,6 +283,24 @@ export default function ChatPage() {
       return last === reply ? [...prev.slice(0, -1), updated] : [...prev, updated];
     });
   }
+
+  // Close the model picker like a dropdown menu: on Escape (wherever the focus is)
+  // or on a click anywhere outside it.
+  useEffect(() => {
+    if (!modelList) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") closeModelPicker();
+    }
+    function onPointerDown(event: PointerEvent) {
+      if (!modelPickerRef.current?.contains(event.target as Node)) closeModelPicker();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [modelList]);
 
   // Close the Inspect panel with the Escape key.
   useEffect(() => {
@@ -488,13 +528,14 @@ export default function ChatPage() {
 
       <form id="chat-form" onSubmit={send}>
         {modelList && (
-          <ul className="command-suggestions">
-            {modelList.models.map((name) => (
+          <ul className="command-suggestions" ref={modelPickerRef}>
+            {modelList.models.map((name, i) => (
               <li key={name}>
                 <button
                   type="button"
-                  className={name === modelList.current ? "active" : ""}
+                  className={i === modelHighlighted ? "active" : ""}
                   onClick={() => chooseModel(name)}
+                  onMouseEnter={() => setModelHighlighted(i)}
                 >
                   {name === modelList.current ? "● " : "○ "}
                   {name}

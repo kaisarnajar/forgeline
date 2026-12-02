@@ -586,6 +586,121 @@ button.code-copy:hover {
   flex-shrink: 0;
 }
 
+/* /plan: the task list card. */
+.message.plan {
+  align-self: stretch;
+  max-width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.plan-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.plan-title span {
+  color: var(--text-subtle);
+  font-size: 0.85rem;
+}
+
+.plan-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plan-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--text-subtle);
+  transition: color 0.2s;
+}
+
+.plan-task.running {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plan-task.done {
+  color: var(--text);
+}
+
+/* Status icon: empty circle (pending), spinning ring (running), ✓ (done), ✕ (failed). */
+.plan-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  box-sizing: border-box;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.plan-task.running .plan-icon {
+  border-color: var(--accent);
+  border-top-color: transparent;
+  animation: spin 0.8s linear infinite;
+}
+
+.plan-task.done .plan-icon {
+  border-color: var(--response);
+  background: var(--response);
+  color: #ffffff;
+}
+
+.plan-task.failed .plan-icon {
+  border-color: var(--error);
+  background: var(--error);
+  color: #ffffff;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.plan-task code,
+.message.section code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* A step header like "Step 1 of 3: ...", as a divider line. */
+.message.section {
+  align-self: stretch;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--text-subtle);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.message.section::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
 /* Errors: a red card, so they stand out from normal replies. */
 .message.error {
   align-self: stretch;

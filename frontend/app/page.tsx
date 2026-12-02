@@ -12,11 +12,43 @@ const EXAMPLE_PROMPTS = [
 ];
 
 type ChatMessage = {
-  role: "user" | "assistant" | "error" | "info" | "tool";
+  // plan = the /plan task list; section = a step header like "Step 1 of 3: ..."
+  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "section";
   text: string;
   reasoning?: string;
   summary?: string; // on a compaction note: replaces every message before it
+  tasks?: Task[]; // on a plan message
 };
+
+type Task = { text: string; status: "pending" | "running" | "done" | "failed" };
+
+// Shows `backticks` in plan steps as inline code (they aren't rendered as Markdown).
+function withInlineCode(text: string) {
+  return text.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+}
+
+// The /plan task list: a spinner on the running task, ✓ or ✕ once done.
+function PlanCard({ tasks }: { tasks: Task[] }) {
+  const done = tasks.filter((task) => task.status === "done").length;
+  return (
+    <>
+      <div className="plan-title">
+        <strong>Plan</strong>
+        <span>
+          {done} of {tasks.length} done
+        </span>
+      </div>
+      <ol className="plan-tasks">
+        {tasks.map((task, i) => (
+          <li key={i} className={`plan-task ${task.status}`}>
+            <span className="plan-icon">{task.status === "done" ? "✓" : task.status === "failed" ? "✕" : ""}</span>
+            <span>{withInlineCode(task.text)}</span>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
 
 type ModelList = {
   current: string;
@@ -247,6 +279,7 @@ export default function ChatPage() {
     { name: "/model", description: "Choose which Ollama model to use", run: openModelPicker, disabled: loading },
     { name: "/tokens", description: "Show where the chat's tokens go", run: showTokens },
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
+    { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
   ];
 
   const suggestions =
@@ -374,6 +407,15 @@ export default function ChatPage() {
     atBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < AT_BOTTOM_PX;
   }
 
+  // Update one task's status in the latest plan card.
+  function setTaskStatus(index: number, status: Task["status"]) {
+    setMessages((prev) => {
+      const at = prev.findLastIndex((m) => m.role === "plan");
+      const tasks = prev[at].tasks!.map((task, i) => (i === index ? { ...task, status } : task));
+      return prev.map((m, i) => (i === at ? { ...m, tasks } : m));
+    });
+  }
+
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
@@ -384,10 +426,12 @@ export default function ChatPage() {
     }
     if (!text || loading) return;
     setInput("");
-    sendMessage(text);
+    // "/plan <task>" plans the task first, then does it step by step.
+    if (text.startsWith("/plan ")) sendMessage(text.slice(6).trim(), true);
+    else sendMessage(text);
   }
 
-  async function sendMessage(text: string) {
+  async function sendMessage(text: string, plan = false) {
     setLoading(true);
     setStreamedTokens(0);
     setReplyTokens(0);
@@ -402,6 +446,7 @@ export default function ChatPage() {
         body: JSON.stringify({
           messages: toHistory([...messages, { role: "user", text }]),
           session_id: sessionId,
+          plan,
         }),
       });
       if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
@@ -419,6 +464,12 @@ export default function ChatPage() {
         for (const event of events) {
           const data = JSON.parse(event.replace(/^data: /, ""));
           if (data.error) throw new Error(data.error);
+          if (data.plan) {
+            const tasks = data.plan.map((text: string) => ({ text, status: "pending" }));
+            setMessages((prev) => [...prev, { role: "plan", text: "", tasks }]);
+          }
+          if (data.task) setTaskStatus(data.task.index, data.task.status);
+          if (data.section) addMessage("section", data.section);
           if (data.tool) addMessage("tool", describeTool(data.tool));
           if (data.reasoning) appendToReply("reasoning", data.reasoning);
           if (data.text) appendToReply("text", data.text);
@@ -541,10 +592,18 @@ export default function ChatPage() {
                 {message.reasoning}
               </details>
             )}
-            {message.role === "assistant" ? <Markdown text={message.text} /> : message.text}
+            {message.role === "assistant" ? (
+              <Markdown text={message.text} />
+            ) : message.tasks ? (
+              <PlanCard tasks={message.tasks} />
+            ) : message.role === "section" ? (
+              <span>{withInlineCode(message.text)}</span>
+            ) : (
+              message.text
+            )}
           </div>
         ))}
-        {loading && ["user", "tool"].includes(messages[messages.length - 1]?.role) && (
+        {loading && ["user", "tool", "plan", "section"].includes(messages[messages.length - 1]?.role) && (
           <div className="message assistant thinking" aria-label="Thinking">
             <span />
             <span />

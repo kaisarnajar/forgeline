@@ -1,7 +1,10 @@
-"""Forgeline backend: the agent loop at /chat, plus /compact, /inspect, /tokens, /models and /model."""
+"""Forgeline backend: the agent loop (and plan and execute) at /chat, plus /compact, /inspect,
+/tokens, /models and /model."""
 
 import json
 import os
+import re
+from collections.abc import Generator
 from datetime import datetime
 from pathlib import Path
 
@@ -53,6 +56,30 @@ Rules:
 
 MAX_SUMMARY_TOOL_CHARS = 500  # tool results are the bulk of the context; the summary needs the gist
 
+# Plan and execute (/plan): the planner's instructions, and the request for the final report.
+MAX_TASKS = 6
+PLAN_PROMPT = """\
+You plan work for Forgeline, an AI coding agent that can read, write, edit, list and \
+search files in a workspace and run safe commands.
+
+Split the user's latest request into 2 to 6 small, concrete steps that can be done one \
+after another. Each step should be one clear action, like "Create calc.py with an add \
+function".
+
+Reply with only a numbered list, one step per line, and nothing else:
+1. ...
+2. ..."""
+PLAN_LINE = re.compile(r"\s*\d+[.)]\s+(.+)")  # "1. Do this" or "1) Do this"
+STEP_RULES = (
+    "Use your tools to actually do it, for example write_file to create a file. "
+    "Don't say something is done unless a tool did it. "
+    "When it's done, say in one or two sentences what you did."
+)
+REPORT_PROMPT = (
+    "All steps have run. Briefly tell me what was done, as a short list. Base it only on what "
+    "the steps actually did with their tools, and say plainly if anything failed or is missing."
+)
+
 # For /inspect: per session id, one turn per user message with its model calls. In memory only.
 sessions: dict[str, list[dict]] = {}
 
@@ -65,6 +92,7 @@ class Message(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[Message]
     session_id: str = "default"
+    plan: bool = False  # /plan: plan the request first, then do it step by step
 
 
 def build_system_prompt() -> str:
@@ -141,9 +169,110 @@ def describe_message(message: dict) -> str:
     return "\n".join(lines)
 
 
+def event(data: dict) -> str:
+    return f"data: {json.dumps(data)}\n\n"
+
+
+def agent_loop(messages: list[dict], steps: list[dict]) -> Generator[dict, None, str]:
+    """Call the model, run the tools it asks for, repeat until it answers; returns the answer."""
+    for _ in range(MAX_STEPS):
+        text, tool_calls = "", []
+        for kind, piece in stream_model(messages, steps, tools.schemas):
+            if kind == "tool_calls":
+                tool_calls = piece
+            else:
+                text += piece if kind == "text" else ""
+                yield {kind: piece}
+
+        if not tool_calls:
+            return text
+
+        messages.append({"role": "assistant", "content": text, "tool_calls": tool_calls})
+        for call in tool_calls:
+            name, arguments = call["function"]["name"], call["function"]["arguments"]
+            yield {"tool": {"name": name, "arguments": arguments}}
+            result = tools.run(name, arguments)
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+
+    yield {"error": f"Stopped after {MAX_STEPS} steps without a final answer."}
+    return ""
+
+
+def make_plan(messages: list[dict], steps: list[dict]) -> list[str]:
+    """Ask the model to split the request into steps; the call is recorded for Inspect."""
+    request = [{"role": "system", "content": PLAN_PROMPT}, *messages[1:]]  # no tools: just the plan
+    try:
+        text = "".join(piece for kind, piece in stream_model(request, steps, []) if kind == "text")
+    finally:
+        steps[-1]["purpose"] = "plan"
+    return [match.group(1).strip() for line in text.splitlines() if (match := PLAN_LINE.match(line))][:MAX_TASKS]
+
+
+def describe_call(call: dict) -> str:
+    """A tool call in a few words, like "write_file calc/convert.py" (never a file's content)."""
+    name = call["function"]["name"]
+    try:
+        args = json.loads(call["function"]["arguments"] or "{}")
+    except json.JSONDecodeError:
+        return name
+    shown = next((args[key] for key in ("path", "pattern", "command", "skill") if key in args), "")
+    return f"{name} {shown}".strip()
+
+
+def run_task(messages: list[dict], steps: list[dict]) -> Generator[dict, None, str]:
+    """agent_loop, but hitting MAX_STEPS fails just this task instead of ending the reply."""
+    loop = agent_loop(messages, steps)
+    while True:
+        try:
+            data = next(loop)
+        except StopIteration as done:
+            return done.value
+        if "error" not in data:
+            yield data
+
+
+def plan_and_execute(messages: list[dict], steps: list[dict]) -> Generator[dict, None, None]:
+    """Plan the request, run each task with the agent loop, then report what was done."""
+    tasks = make_plan(messages, steps)
+    if not tasks:  # the model gave no usable plan: answer normally instead
+        yield from agent_loop(messages, steps)
+        return
+    yield {"plan": tasks}
+
+    plan = "\n".join(f"{n}. {task}" for n, task in enumerate(tasks, start=1))
+    request, history = messages[-1]["content"], messages[:-1]
+    done: list[str] = []  # written by us, not the model: what each step did and which tools it used
+
+    # Each step gets a fresh conversation: earlier steps go in as "Done so far", not as assistant
+    # replies, because the model copied those ("I created X") instead of calling tools.
+    for i, task in enumerate(tasks):
+        progress = "\n".join(done) or "Nothing yet."
+        instructions = (
+            f"{request}\n\nWe're doing this in steps:\n{plan}\n\nDone so far:\n{progress}\n\n"
+            f"Do only step {i + 1} now: {task}\n{STEP_RULES}"
+        )
+        conversation = history + [{"role": "user", "content": instructions}]
+
+        yield {"section": f"Step {i + 1} of {len(tasks)}: {task}"}
+        yield {"task": {"index": i, "status": "running"}}
+        result = yield from run_task(conversation, steps)
+        yield {"task": {"index": i, "status": "done" if result else "failed"}}
+
+        used = [describe_call(call) for m in conversation for call in m.get("tool_calls", [])]
+        done.append(f"{i + 1}. {result or 'Not finished.'} (tools used: {', '.join(used) or 'none'})")
+
+    progress = "\n".join(done)
+    report = f"{request}\n\nWe did this in steps. What each step did:\n{progress}\n\n{REPORT_PROMPT}"
+    yield {"section": "Summary"}
+    yield from agent_loop(history + [{"role": "user", "content": report}], steps)
+
+
 @app.post("/chat")
 def chat(request: ChatRequest) -> StreamingResponse:
-    """Run the agent loop, streaming summary/reasoning/text/tool/usage/error events as SSE."""
+    """Run the agent loop (or plan and execute), streaming its events as SSE.
+
+    Events: summary, reasoning, text, tool, usage, error; with /plan also plan, section, task.
+    """
     system_prompt = {"role": "system", "content": build_system_prompt()}
     messages = [system_prompt] + [m.model_dump() for m in request.messages]
     turn = {
@@ -153,35 +282,14 @@ def chat(request: ChatRequest) -> StreamingResponse:
     }
     sessions.setdefault(request.session_id, []).append(turn)
 
-    def event(data: dict) -> str:
-        return f"data: {json.dumps(data)}\n\n"
-
     def events():
         try:
             summary = auto_compact(messages, turn["steps"])
             if summary:
                 yield event({"summary": summary})
-
-            for _ in range(MAX_STEPS):
-                text, tool_calls = "", []
-                for kind, piece in stream_model(messages, turn["steps"], tools.schemas):
-                    if kind == "tool_calls":
-                        tool_calls = piece
-                    else:
-                        text += piece if kind == "text" else ""
-                        yield event({kind: piece})
-
-                if not tool_calls:
-                    return
-
-                messages.append({"role": "assistant", "content": text, "tool_calls": tool_calls})
-                for call in tool_calls:
-                    name, arguments = call["function"]["name"], call["function"]["arguments"]
-                    yield event({"tool": {"name": name, "arguments": arguments}})
-                    result = tools.run(name, arguments)
-                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
-
-            yield event({"error": f"Stopped after {MAX_STEPS} steps without a final answer."})
+            loop = plan_and_execute if request.plan else agent_loop
+            for data in loop(messages, turn["steps"]):
+                yield event(data)
         except httpx.HTTPError as error:
             yield event({"error": f"Model request failed: {error}"})
 

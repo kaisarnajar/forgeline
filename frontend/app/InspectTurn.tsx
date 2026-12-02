@@ -17,7 +17,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary"; // summary = context compression after the answer
+  purpose: "agent" | "summary" | "plan"; // summary = context compression; plan = /plan's planning call
 };
 
 export type Turn = {
@@ -58,6 +58,26 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
             <pre>{JSON.stringify(step.response, null, 2)}</pre>
           </details>
         );
+
+        if (step.purpose === "plan") {
+          return (
+            <Fragment key={i}>
+              <Entry kind="model" title={`Planning call${tokens ? ` · ${tokens} prompt tokens` : ""}`}>
+                <p>You used /plan, so your request was sent to the model to be split into steps.</p>
+                {rawJson}
+              </Entry>
+              {step.response?.errors ? (
+                <Entry kind="error" title="Error">
+                  <pre>{JSON.stringify(step.response.errors, null, 2)}</pre>
+                </Entry>
+              ) : (
+                <Entry kind="answer" title="Plan">
+                  <pre>{message?.content || "(still writing...)"}</pre>
+                </Entry>
+              )}
+            </Fragment>
+          );
+        }
 
         if (step.purpose === "summary") {
           return (

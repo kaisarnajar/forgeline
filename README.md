@@ -48,6 +48,12 @@ client.py (terminal)       -->
   the workspace has an `agent.md` file, it's added to the system prompt on
   every request. Use it for your project's conventions, commands and rules.
   Edits apply to the next message.
+- **Plan and execute.** For big tasks, type `/plan <task>`. The model first splits
+  the task into 2–6 steps, shown as a checklist in the chat. Each step then runs
+  through the agent loop in turn, with a spinner on the step in progress and a ✓
+  when it's done. When all steps are finished, the model sums up what was done.
+  Each step sees the earlier steps' results but not their tool output, to keep
+  the context small. The planning call shows in Inspect.
 - **Skills.** Instructions for specific tasks that would be too long to send
   every time. Each is a `skills/<name>/SKILL.md` file in the workspace: front-matter
   (`name` and `description` between `---` lines), then the full instructions.
@@ -66,6 +72,7 @@ client.py (terminal)       -->
   | `/clear` | Clears the chat and starts fresh |
   | `/model` | Lists the models Ollama has downloaded and switches between them |
   | `/compact` | Summarizes the whole chat now, whatever its size; the summary is sent instead of the earlier messages from then on |
+  | `/plan <task>` | Plans a big task first, then does it step by step (see Plan and execute below) |
   | `/tokens` | Shows where the chat's tokens go: system prompt, tool definitions, messages, tool calls, tool results and the reply (also opens by clicking the token count above the chat box) |
 
 ## Screenshots

@@ -114,6 +114,7 @@ export default function ChatPage() {
   // The token breakdown: its data (kept after closing, so it can fade out) and whether it's open.
   const [tokenPanel, setTokenPanel] = useState<TokenPanel | null>(null);
   const [tokenPanelOpen, setTokenPanelOpen] = useState(false);
+  const statusLineRef = useRef<HTMLDivElement>(null); // holds the token panel and the count that opens it
   const messagesRef = useRef<HTMLElement>(null);
   // Whether the chat is scrolled to the bottom, so new text should keep it there.
   // A ref, not state: it changes on every scroll and nothing needs to re-render.
@@ -335,6 +336,28 @@ export default function ChatPage() {
     });
   }
 
+  // Close the token breakdown like a popover: on Escape, or on a click anywhere
+  // outside it. Clicks on the token count are left alone: it toggles the panel itself.
+  useEffect(() => {
+    if (!tokenPanelOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setTokenPanelOpen(false);
+    }
+    function onPointerDown(event: PointerEvent) {
+      // The status line spans the full width, so check for the panel and the count
+      // themselves: a click on the empty rest of that line closes the panel too.
+      const target = event.target as Element;
+      const onPanelOrCount = statusLineRef.current?.contains(target) && target.closest(".token-panel, .status-text");
+      if (!onPanelOrCount) setTokenPanelOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [tokenPanelOpen]);
+
   // Close the model picker like a dropdown menu: on Escape (wherever the focus is)
   // or on a click anywhere outside it.
   useEffect(() => {
@@ -524,7 +547,7 @@ export default function ChatPage() {
           counts up while a reply streams and stays when it's done. The chat total
           (everything sent plus the reply) is shown next to it once known, since the
           model only reports it at the end. Click it (or /tokens) for the breakdown. */}
-      <div id="status-line">
+      <div id="status-line" ref={statusLineRef}>
         {/* Always on the page, so it can fade in and out; the "open" class shows it. */}
         <div className={`token-panel ${tokenPanelOpen ? "open" : ""}`}>
           {tokenPanel && (

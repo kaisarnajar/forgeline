@@ -4,6 +4,14 @@
   --muted: #f3f4f6;
   --accent: #2563eb;
   --error: #dc2626;
+  --border: #e5e7eb;
+  --text-subtle: #6b7280; /* secondary text: hints, labels, tool lines */
+  --user-bg: #2563eb; /* the user's message bubbles */
+  --error-bg: #fef2f2;
+  --code-bg: #f6f8fa;
+  --shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   /* Inspect timeline: blue = you, orange = tool call, purple = tool result,
      green = final answer. */
   --request: #2563eb;
@@ -28,6 +36,12 @@
     --muted: #1f242b;
     --accent: #3b82f6;
     --error: #f87171;
+    --border: #2a3039;
+    --text-subtle: #9aa3af;
+    --user-bg: #2563eb;
+    --error-bg: #2a1416;
+    --code-bg: #0b0d11;
+    --shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
     --request: #60a5fa;
     --request-bg: #172033;
     --tool-call: #fb923c;
@@ -48,9 +62,10 @@ body {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font);
   background: var(--bg);
   color: var(--text);
+  -webkit-font-smoothing: antialiased;
 }
 
 header {
@@ -59,14 +74,91 @@ header {
   align-items: center;
   /* Line the title and Inspect button up with the 800px chat column below,
      while the bottom border still spans the full width. */
-  padding: 12px max(16px, calc((100% - 800px) / 2 + 16px));
+  padding: 10px max(16px, calc((100% - 800px) / 2 + 16px));
   font-weight: 600;
-  border-bottom: 1px solid var(--muted);
+  border-bottom: 1px solid var(--border);
 }
 
 .header-buttons {
   display: flex;
-  gap: 8px;
+  gap: 4px;
+}
+
+/* Logo and name on the left of the header. */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The "F" logo: a small rounded square with a gradient. */
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+.brand-mark.large {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 1.6rem;
+}
+
+/* The model in use, next to the name; opens the model picker. */
+.model-badge {
+  max-width: 220px;
+  overflow: hidden;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.model-badge:hover {
+  color: var(--text);
+}
+
+/* Quiet buttons (header, panel close): text until hovered. */
+button.ghost {
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--text-subtle);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+button.ghost:hover {
+  background: var(--muted);
+  color: var(--text);
+  filter: none;
+}
+
+/* Inspect panel's title row: heading on the left, close button on the right. */
+.inspect-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.inspect-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
 }
 
 /* Inspect panel: slides over the right side and shows raw JSON. */
@@ -80,7 +172,7 @@ header {
   padding: 16px;
   box-sizing: border-box;
   background: var(--bg);
-  border-left: 1px solid var(--muted);
+  border-left: 1px solid var(--border);
   box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
   z-index: 2; /* above the page and the backdrop */
 
@@ -233,29 +325,220 @@ header {
 #messages {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  padding: 24px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .message {
-  max-width: 75%;
-  padding: 10px 14px;
+  max-width: 80%;
+  line-height: 1.55;
+  overflow-wrap: anywhere; /* long paths and URLs wrap instead of overflowing */
+}
+
+/* The user's messages: bubbles on the right. */
+.message.user {
+  align-self: flex-end;
+  padding: 10px 16px;
+  border-radius: 18px 18px 4px 18px;
+  background: var(--user-bg);
+  color: #ffffff;
+  white-space: pre-wrap; /* keep the line breaks they typed */
+}
+
+/* The model's answers: no bubble, full width, like a document. */
+.message.assistant {
+  align-self: stretch;
+  max-width: 100%;
+}
+
+/* Animated dots until the first piece of a reply arrives. */
+.message.thinking {
+  display: flex;
+  gap: 5px;
+  padding: 8px 0;
+}
+
+.message.thinking span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-subtle);
+  animation: thinking 1.2s infinite ease-in-out;
+}
+
+.message.thinking span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.message.thinking span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes thinking {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+/* Welcome screen on an empty chat. */
+.welcome {
+  margin: auto 0; /* centered vertically in the chat area */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.welcome h1 {
+  margin: 10px 0 0;
+  font-size: 1.6rem;
+}
+
+.welcome p {
+  max-width: 440px;
+  margin: 0;
+  color: var(--text-subtle);
+}
+
+/* Example prompts: a grid of cards, two per row (one on narrow screens). */
+.examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 560px;
+  margin-top: 20px;
+}
+
+button.example {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  white-space: pre-wrap; /* keep line breaks and code indentation */
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.9rem;
+  text-align: left;
   line-height: 1.4;
 }
 
-.message.user {
-  align-self: flex-end;
-  background: var(--accent);
-  color: #ffffff;
+button.example:hover {
+  background: var(--muted);
+  filter: none;
 }
 
-.message.assistant {
-  align-self: flex-start;
+/* The model's answers rendered as Markdown. */
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol {
+  margin: 0 0 10px;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 22px;
+}
+
+.markdown li + li {
+  margin-top: 4px;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  margin: 18px 0 8px;
+  line-height: 1.3;
+}
+
+.markdown h1 { font-size: 1.3rem; }
+.markdown h2 { font-size: 1.15rem; }
+.markdown h3 { font-size: 1rem; }
+
+.markdown a {
+  color: var(--accent);
+}
+
+/* `inline code` */
+.markdown :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 5px;
   background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.markdown blockquote {
+  margin: 0 0 10px;
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+  color: var(--text-subtle);
+}
+
+.markdown table {
+  margin: 0 0 10px;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.markdown th,
+.markdown td {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.markdown th {
+  background: var(--muted);
+}
+
+/* Code blocks: a header with the language and a Copy button, then the code. */
+.code-block {
+  margin: 0 0 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--code-bg);
+}
+
+.code-block-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-subtle);
+  font-size: 0.78rem;
+}
+
+button.code-copy {
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--text-subtle);
+  font-size: 0.78rem;
+}
+
+button.code-copy:hover {
+  background: var(--muted);
+  color: var(--text);
+  filter: none;
+}
+
+.code-block pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto; /* long lines scroll instead of wrapping */
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  line-height: 1.5;
 }
 
 /* A thinking model's reasoning, shown dimmed above its answer. */
@@ -265,6 +548,7 @@ header {
   border-left: 2px solid currentColor;
   font-size: 0.85rem;
   opacity: 0.65;
+  white-space: pre-wrap; /* keep the reasoning's line breaks */
 }
 
 .reasoning summary {
@@ -272,26 +556,51 @@ header {
   font-style: italic;
 }
 
-/* Notes from Forgeline itself, like "Now using qwen3.5:4b". */
+/* Notes from Forgeline itself, like "Now using qwen3.5:4b": a small centered pill. */
 .message.info {
   align-self: center;
-  padding: 4px 10px;
-  font-size: 0.85rem;
-  opacity: 0.7;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-size: 0.8rem;
+  text-align: center;
 }
 
-/* A tool the model used during the agent loop, like "Used read_file: backend/main.py". */
+/* A tool the model used during the agent loop, like "Used read_file: backend/main.py":
+   a quiet chip with a colored dot, the same orange as tool calls in Inspect. */
 .message.tool {
   align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 4px 10px;
-  font-family: ui-monospace, monospace;
-  font-size: 0.8rem;
-  opacity: 0.7;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
 }
 
+.message.tool::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tool-call);
+  flex-shrink: 0;
+}
+
+/* Errors: a red card, so they stand out from normal replies. */
 .message.error {
-  align-self: flex-start;
+  align-self: stretch;
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);
+  border-radius: 10px;
+  background: var(--error-bg);
   color: var(--error);
+  font-size: 0.9rem;
 }
 
 /* Token count just above the chat box, small and quiet like a status bar. */
@@ -326,7 +635,7 @@ button.status-text:hover {
   padding: 10px 12px;
   box-sizing: border-box;
   background: var(--bg);
-  border: 1px solid var(--muted);
+  border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
 
@@ -404,19 +713,54 @@ button.status-text:hover {
   border-radius: 50%;
 }
 
+/* The bottom of the page: the composer card, then a hint line. */
 #chat-form {
+  position: relative; /* command suggestions and the model picker open above it */
+  padding: 4px 16px 12px;
+}
+
+/* The chat box and send button in one rounded card, with a ring while typing. */
+.composer {
   display: flex;
-  align-items: flex-end; /* keep Send at the bottom as the chat box grows */
+  align-items: flex-end; /* keep the send button at the bottom as the box grows */
   gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--muted);
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-/* Slash command suggestions, shown just above the input box. */
-#chat-form {
-  position: relative;
+.composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+.composer-hint {
+  margin: 6px 0 0;
+  color: var(--text-subtle);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+/* Round send button with an arrow. "busy" (replying, or nothing typed) only dims it,
+   so Enter keeps working for commands like /inspect while a reply streams. */
+button.send-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+button.send-button.busy {
+  opacity: 0.4;
+}
+
+/* Slash command suggestions and the model picker, shown just above the composer. */
 .command-suggestions {
   position: absolute;
   bottom: 100%;
@@ -426,9 +770,9 @@ button.status-text:hover {
   padding: 4px;
   list-style: none;
   background: var(--bg);
-  border: 1px solid var(--muted);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
 }
 
 .command-suggestions button {
@@ -446,16 +790,16 @@ button.status-text:hover {
 
 #chat-input {
   flex: 1;
-  box-sizing: border-box; /* so the height set in page.tsx includes padding and border */
+  box-sizing: border-box; /* so the height set in page.tsx includes the padding */
   max-height: 200px; /* grows with its text up to here, then scrolls */
-  padding: 10px;
+  padding: 7px 0;
   font: inherit;
   font-size: 1rem;
   line-height: 1.4;
   resize: none;
-  border: 1px solid var(--muted);
-  border-radius: 8px;
-  background: var(--bg);
+  border: none;
+  outline: none; /* the composer card shows the focus ring instead */
+  background: transparent;
   color: var(--text);
 }
 

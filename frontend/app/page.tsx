@@ -5,6 +5,15 @@
 
 import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import InspectTurn, { Turn } from "./InspectTurn";
+import Markdown from "./Markdown";
+
+// Clickable starting points on the empty chat's welcome screen.
+const EXAMPLE_PROMPTS = [
+  "What files are in the workspace?",
+  "Create a Python script that counts the words in a text file",
+  "Write tests for a function that reverses a string",
+  "Explain what an AI coding agent does",
+];
 
 type ChatMessage = {
   // info = a note from Forgeline itself; tool = the model used a tool
@@ -102,6 +111,7 @@ export default function ChatPage() {
   // Which call is expanded in the panel: null = the newest one, -1 = none.
   const [selected, setSelected] = useState<number | null>(null);
   const [modelList, setModelList] = useState<ModelList | null>(null); // null = picker closed
+  const [currentModel, setCurrentModel] = useState(""); // shown in the header; "" = unknown
   const [modelHighlighted, setModelHighlighted] = useState(0); // index into modelList.models
   const modelPickerRef = useRef<HTMLUListElement>(null);
   // The latest call's token counts. Its total is how many tokens the chat takes up
@@ -129,8 +139,17 @@ export default function ChatPage() {
     const box = inputRef.current;
     if (!box) return;
     box.style.height = "auto"; // reset first, so it can shrink
-    box.style.height = `${box.scrollHeight + 2}px`; // + 2 for the top and bottom border
+    box.style.height = `${box.scrollHeight}px`; // no border of its own: the composer card has it
   }, [input]);
+
+  // The model in use, for the header badge. If the backend can't list models
+  // (e.g. it isn't using Ollama), the badge just stays hidden.
+  useEffect(() => {
+    fetch("/models")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => data && setCurrentModel(data.current))
+      .catch(() => {});
+  }, []);
 
   function addMessage(role: ChatMessage["role"], text: string) {
     setMessages((prev) => [...prev, { role, text }]);
@@ -142,7 +161,9 @@ export default function ChatPage() {
     const data = await response.json();
     if (!response.ok) return addMessage("error", `Error: ${data.detail}`);
     setModelList(data);
+    setCurrentModel(data.current);
     setModelHighlighted(Math.max(0, data.models.indexOf(data.current))); // start on the current model
+    inputRef.current?.focus(); // arrow keys and Enter work from the chat box, also when opened from the header
   }
 
   // Close the model picker without choosing, and put the cursor back in the chat box.
@@ -169,6 +190,7 @@ export default function ChatPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail);
       addMessage("info", `Now using ${data.current}`);
+      setCurrentModel(data.current);
     } catch (error) {
       addMessage("error", `Error: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
@@ -412,8 +434,13 @@ export default function ChatPage() {
       return;
     }
     if (!text || loading) return;
-
     setInput("");
+    sendMessage(text);
+  }
+
+  // Send a message to the model and stream its reply into the chat. Used by the
+  // chat box and by the example prompts on the welcome screen.
+  async function sendMessage(text: string) {
     setLoading(true);
     setStreamedTokens(0);
     setReplyTokens(0);
@@ -479,12 +506,29 @@ export default function ChatPage() {
   return (
     <>
       <header>
-        Forgeline
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            F
+          </span>
+          Forgeline
+          {/* The model in use; clicking it opens the model picker, like /model. */}
+          {currentModel && (
+            <button
+              type="button"
+              className="model-badge"
+              onClick={openModelPicker}
+              disabled={loading}
+              title="Change model (/model)"
+            >
+              {currentModel}
+            </button>
+          )}
+        </div>
         <div className="header-buttons">
-          <button type="button" onClick={clearChat} disabled={loading}>
-            Clear
+          <button type="button" className="ghost" onClick={clearChat} disabled={loading}>
+            New chat
           </button>
-          <button type="button" onClick={openInspect}>
+          <button type="button" className="ghost" onClick={openInspect}>
             Inspect
           </button>
         </div>
@@ -498,9 +542,12 @@ export default function ChatPage() {
 
       {/* Always rendered so it can slide out; the "open" class shows it. */}
       <aside className={`inspect-panel ${inspectOpen ? "open" : ""}`}>
-        <button type="button" onClick={() => setInspectOpen(false)}>
-          Close
-        </button>
+        <div className="inspect-header">
+          <h2>Inspect</h2>
+          <button type="button" className="ghost" onClick={() => setInspectOpen(false)} aria-label="Close">
+            ✕
+          </button>
+        </div>
         {!turns ? (
           <p>Loading...</p>
         ) : turns.length === 0 ? (
@@ -528,6 +575,25 @@ export default function ChatPage() {
       </aside>
 
       <main id="messages" ref={messagesRef} onScroll={onMessagesScroll}>
+        {/* Welcome screen while the chat is empty: example prompts send right away. */}
+        {messages.length === 0 && !loading && (
+          <div className="welcome">
+            <span className="brand-mark large" aria-hidden="true">
+              F
+            </span>
+            <h1>What are we building today?</h1>
+            <p>
+              Forgeline reads, writes and searches files in your workspace, and runs safe commands.
+            </p>
+            <div className="examples">
+              {EXAMPLE_PROMPTS.map((prompt) => (
+                <button key={prompt} type="button" className="example" onClick={() => sendMessage(prompt)}>
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {messages.map((message, i) => (
           <div key={i} className={`message ${message.role}`}>
             {/* Open while the model is still thinking; folds up once the answer starts. */}
@@ -537,12 +603,17 @@ export default function ChatPage() {
                 {message.reasoning}
               </details>
             )}
-            {message.text}
+            {/* The model's answers are Markdown; everything else is plain text. */}
+            {message.role === "assistant" ? <Markdown text={message.text} /> : message.text}
           </div>
         ))}
         {/* Until the first piece of the reply arrives */}
         {loading && ["user", "tool"].includes(messages[messages.length - 1]?.role) && (
-          <div className="message assistant">Thinking...</div>
+          <div className="message assistant thinking" aria-label="Thinking">
+            <span />
+            <span />
+            <span />
+          </div>
         )}
       </main>
 
@@ -647,23 +718,35 @@ export default function ChatPage() {
             ))}
           </ul>
         )}
-        <textarea
-          id="chat-input"
-          ref={inputRef}
-          rows={1}
-          value={input}
-          onChange={(event) => {
-            setInput(event.target.value);
-            setHighlighted(0);
-          }}
-          onKeyDown={onInputKeyDown}
-          placeholder="Ask something..."
-          autoComplete="off"
-          autoFocus
-        />
-        {/* Not disabled while loading, so Enter still works for /inspect.
-            send() ignores normal messages until the reply is done. */}
-        <button type="submit">Send</button>
+        {/* The chat box and the send button, in one card. */}
+        <div className="composer">
+          <textarea
+            id="chat-input"
+            ref={inputRef}
+            rows={1}
+            value={input}
+            onChange={(event) => {
+              setInput(event.target.value);
+              setHighlighted(0);
+            }}
+            onKeyDown={onInputKeyDown}
+            placeholder="Ask Forgeline anything..."
+            autoComplete="off"
+            autoFocus
+          />
+          {/* Not disabled while loading, so Enter still works for /inspect.
+              send() ignores normal messages until the reply is done; "busy" only dims it. */}
+          <button
+            type="submit"
+            className={`send-button ${loading || !input.trim() ? "busy" : ""}`}
+            aria-label="Send"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+        <p className="composer-hint">Enter to send · Shift+Enter for a new line · / for commands</p>
       </form>
     </>
   );

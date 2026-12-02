@@ -199,13 +199,27 @@ button.ghost:hover {
   pointer-events: auto;
 }
 
-/* Skip the animations for people who turned off motion in their OS. */
+/* New chat items fade in while rising slightly. */
+@keyframes appear {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Skip the animations for people who turned off motion in their OS (the spinner stays). */
 @media (prefers-reduced-motion: reduce) {
   .inspect-panel,
   .inspect-backdrop,
   .token-panel,
+  .plan-task,
+  .plan-icon,
   button {
     transition: none;
+  }
+
+  .message,
+  .plan-task.done .plan-icon,
+  .plan-task.failed .plan-icon {
+    animation: none;
   }
 }
 
@@ -331,6 +345,7 @@ button.ghost:hover {
   max-width: 80%;
   line-height: 1.55;
   overflow-wrap: anywhere; /* long paths and URLs wrap instead of overflowing */
+  animation: appear 0.35s ease-out; /* only new items: streaming into a reply doesn't restart it */
 }
 
 /* The user's messages: bubbles on the right. */
@@ -622,13 +637,17 @@ button.code-copy:hover {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border-radius: 8px;
   color: var(--text-subtle);
-  transition: color 0.2s;
+  transition: color 0.4s ease, background-color 0.4s ease;
 }
 
+/* The running step: a soft highlight that fades between steps (no bold, so lines don't jump). */
 .plan-task.running {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--text);
-  font-weight: 600;
 }
 
 .plan-task.done {
@@ -648,28 +667,39 @@ button.code-copy:hover {
   font-size: 0.7rem;
   font-weight: 700;
   flex-shrink: 0;
+  transition: border-color 0.4s ease, background-color 0.4s ease;
 }
 
 .plan-task.running .plan-icon {
   border-color: var(--accent);
   border-top-color: transparent;
-  animation: spin 0.8s linear infinite;
+  animation: spin 1.4s linear infinite;
+}
+
+/* ✓ and ✕ grow in gently when a step finishes. */
+.plan-task.done .plan-icon,
+.plan-task.failed .plan-icon {
+  color: #ffffff;
+  animation: pop 0.35s ease-out;
 }
 
 .plan-task.done .plan-icon {
   border-color: var(--response);
   background: var(--response);
-  color: #ffffff;
 }
 
 .plan-task.failed .plan-icon {
   border-color: var(--error);
   background: var(--error);
-  color: #ffffff;
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+@keyframes pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 
 .plan-task code,

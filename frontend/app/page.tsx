@@ -194,7 +194,11 @@ export default function ChatPage() {
 
     setLoading(true);
     setTokenPanelOpen(false); // its numbers are about to change
-    addMessage("info", "Compacting the chat...");
+    // Shown only while compacting: replaced by the result (or an error) when it's done.
+    const progress: ChatMessage = { role: "info", text: "Compacting the chat..." };
+    const replaceProgress = (result: ChatMessage) =>
+      setMessages((prev) => [...prev.filter((m) => m !== progress), result]);
+    setMessages((prev) => [...prev, progress]);
     try {
       const response = await fetch("/compact", {
         method: "POST",
@@ -204,14 +208,14 @@ export default function ChatPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail);
       const note = "Compacted: the earlier messages were summarized to save space.";
-      setMessages((prev) => [...prev, { role: "info", text: note, summary: data.summary }]);
+      replaceProgress({ role: "info", text: note, summary: data.summary });
       if (data.tokens) {
         // The chat is now just the system prompt, tools and summary; no reply yet.
         setUsage({ prompt_tokens: data.tokens, completion_tokens: 0, total_tokens: data.tokens });
         setReplyTokens(0);
       }
     } catch (error) {
-      addMessage("error", `Error: ${error instanceof Error ? error.message : String(error)}`);
+      replaceProgress({ role: "error", text: `Error: ${error instanceof Error ? error.message : String(error)}` });
     } finally {
       setLoading(false);
     }

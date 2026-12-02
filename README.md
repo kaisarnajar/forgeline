@@ -27,6 +27,7 @@ client.py (terminal)       -->
   | `list_files` | Finds files by glob pattern, like `**/*.py` |
   | `search_files` | Searches file contents with a regular expression |
   | `run_command` | Runs one simple command from an allowed list (`ls`, `grep`, `git status`, ...) |
+  | `load_skill` | Loads a skill's full instructions (see Skills below) |
 
 - **Sandbox.** The tools can only reach the [workspace/](workspace/) folder.
   Paths that try to leave it (`../`, absolute paths, symlinks) are refused,
@@ -47,6 +48,12 @@ client.py (terminal)       -->
   the workspace has an `agent.md` file, it's added to the system prompt on
   every request. Use it for your project's conventions, commands and rules.
   Edits apply to the next message.
+- **Skills.** Instructions for specific tasks that would be too long to send
+  every time. Each is a `skills/<name>/SKILL.md` file in the workspace: front-matter
+  (`name` and `description` between `---` lines), then the full instructions.
+  Only the names and descriptions go into the system prompt; the model calls
+  `load_skill` to read the full instructions when a task matches. Example:
+  [workspace/skills/python-tests/SKILL.md](workspace/skills/python-tests/SKILL.md).
 - **Thinking models.** For models that reason before answering (like
   `qwen3.5`), the reasoning streams live and folds up once the answer starts.
 - **Inspect.** Shows the exact JSON sent to the model and what it returned,
@@ -94,7 +101,9 @@ frontend/             Next.js (React + TypeScript) app
   app/InspectTurn.tsx One message's agent loop, shown as a timeline in Inspect
   app/globals.css     Styles
   next.config.ts      Forwards API calls to the backend
-workspace/            The agent's sandbox (its files are ignored by git)
+workspace/            The agent's sandbox (files the agent creates are ignored by git)
+  agent.md            Project instructions, sent with every message
+  skills/             Skills: front-matter sent every time, instructions on demand
 client.py             Terminal client for quick tests
 docs/screenshots/     Screenshots used in this README
 ```

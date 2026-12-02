@@ -261,6 +261,80 @@ def run_command(command: str) -> str:
     return f"Exit code {result.returncode}\n{cut_off(output)}"
 
 
+# ---- Skills ----
+#
+# A skill is a file skills/<name>/SKILL.md in the workspace: front-matter
+# (name and description) between --- lines, then the full instructions.
+# Only the front-matter goes into the system prompt on every request; the
+# model loads the full instructions with load_skill when a task needs them,
+# so long instructions don't cost tokens on every message.
+
+SKILLS_FOLDER = "skills"  # relative to the workspace
+
+
+def parse_skill(text: str) -> tuple[dict, str]:
+    """Split a SKILL.md into its front-matter (as a dict) and its instructions.
+
+    The front-matter is simple "key: value" lines between two --- lines.
+    """
+    if not text.startswith("---"):
+        return {}, text.strip()
+    _, front_matter, instructions = text.split("---", 2)
+    fields = {}
+    for line in front_matter.strip().splitlines():
+        key, colon, value = line.partition(":")
+        if colon:
+            fields[key.strip()] = value.strip().strip("\"'")
+    return fields, instructions.strip()
+
+
+def find_skills() -> dict[str, dict]:
+    """Every skill in the workspace, by name: its description and instructions.
+
+    Read on every call, so adding or editing a skill works without a restart.
+    """
+    try:
+        folder = safe_path(SKILLS_FOLDER)
+    except ValueError:
+        return {}  # skills/ is a symlink pointing outside the workspace
+    skills = {}
+    for file in sorted(folder.glob("*/SKILL.md")):
+        try:
+            # safe_path again: a skill folder could be a symlink pointing outside.
+            text = safe_path(str(file.relative_to(WORKSPACE))).read_text(encoding="utf-8")
+        except (ValueError, OSError, UnicodeDecodeError):
+            continue  # outside the workspace, unreadable or not text
+        fields, instructions = parse_skill(text)
+        name = fields.get("name") or file.parent.name
+        skills[name] = {"description": fields.get("description", ""), "instructions": instructions}
+    return skills
+
+
+def skills_prompt() -> str:
+    """The Skills section of the system prompt: each skill's name and
+    description only. Empty if the workspace has no skills."""
+    skills = find_skills()
+    if not skills:
+        return ""
+    lines = "\n".join(f"- {name}: {skill['description']}" for name, skill in skills.items())
+    return (
+        "Skills:\n"
+        "Skills hold detailed instructions for specific tasks. Only their names and "
+        "descriptions are listed here. When a task matches a skill, call load_skill "
+        "with its name first, then follow its instructions.\n"
+        f"{lines}"
+    )
+
+
+def load_skill(skill: str) -> str:
+    """Return a skill's full instructions, or an error message."""
+    skills = find_skills()
+    if skill not in skills:
+        available = ", ".join(skills) or "none"
+        return f"Error: there is no skill called {skill}. Available skills: {available}."
+    return cut_off(skills[skill]["instructions"]) or "(this skill has no instructions)"
+
+
 # ---- Tool schemas: how each tool is described to the model ----
 
 
@@ -341,6 +415,16 @@ RUN_COMMAND_SCHEMA = schema(
     ["command"],
 )
 
+LOAD_SKILL_SCHEMA = schema(
+    "load_skill",
+    "Load the full instructions of a skill listed in the Skills section of the system prompt. "
+    "Call it before a task that matches the skill's description.",
+    # Called "skill", not "name": Ollama mistakes {"name": ...} arguments for a
+    # tool call of their own and drops the call.
+    {"skill": {"type": "string", "description": "The skill's name, e.g. python-tests"}},
+    ["skill"],
+)
+
 
 # ---- Registry ----
 
@@ -379,4 +463,5 @@ def setup_tools() -> ToolRegistry:
     registry.register(LIST_FILES_SCHEMA, list_files)
     registry.register(SEARCH_FILES_SCHEMA, search_files)
     registry.register(RUN_COMMAND_SCHEMA, run_command)
+    registry.register(LOAD_SKILL_SCHEMA, load_skill)
     return registry

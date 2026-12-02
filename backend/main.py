@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from backend import model
 from backend.model import combine_chunks, count_tokens, list_models, stream_model, switch_model
-from backend.tools import cut_off, safe_path, setup_tools
+from backend.tools import cut_off, safe_path, setup_tools, skills_prompt
 
 app = FastAPI(title="Forgeline")
 
@@ -91,8 +91,12 @@ class ChatRequest(BaseModel):
 
 
 def build_system_prompt() -> str:
-    """The system prompt, followed by the workspace's agent.md if it has one."""
+    """The system prompt, then the workspace's skills (names and descriptions
+    only), then its agent.md if it has one."""
     prompt = SYSTEM_PROMPT_FILE.read_text().strip()
+    skills = skills_prompt()
+    if skills:
+        prompt = f"{prompt}\n\n{skills}"
     try:
         # safe_path: a symlink pointing outside the workspace is refused, like in the tools.
         instructions = safe_path(AGENT_FILE).read_text(encoding="utf-8").strip()

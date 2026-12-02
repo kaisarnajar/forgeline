@@ -60,10 +60,13 @@ type TokenPanel = {
 };
 
 // A short line for the chat when the model uses a tool, e.g. "Used read_file: backend/main.py".
-// Only the first argument is shown (usually the path or pattern), not e.g. a whole file's content.
+// Only one argument is shown: the path, pattern, command or skill name if there
+// is one (the model may list them in any order), never e.g. a whole file's content.
 function describeTool(tool: { name: string; arguments: string }) {
   try {
-    return `Used ${tool.name}: ${Object.values(JSON.parse(tool.arguments))[0]}`;
+    const args = JSON.parse(tool.arguments);
+    const shown = args.path ?? args.pattern ?? args.command ?? args.skill ?? Object.values(args)[0];
+    return `Used ${tool.name}: ${shown}`;
   } catch {
     return `Used ${tool.name}`; // arguments weren't valid JSON
   }

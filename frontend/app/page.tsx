@@ -185,6 +185,38 @@ export default function ChatPage() {
 
   const expanded = selected ?? (turns ? turns.length - 1 : -1);
 
+  // /compact: summarize the whole chat now, like auto-compact does once it's too
+  // big. The note it adds carries the summary, so toHistory sends the summary
+  // instead of every message before it from then on.
+  async function compactChat() {
+    const history = toHistory(messages);
+    if (history.length === 0) return addMessage("info", "Nothing to compact yet: send a message first.");
+
+    setLoading(true);
+    setTokenPanelOpen(false); // its numbers are about to change
+    addMessage("info", "Compacting the chat...");
+    try {
+      const response = await fetch("/compact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: history, session_id: sessionId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail);
+      const note = "Compacted: the earlier messages were summarized to save space.";
+      setMessages((prev) => [...prev, { role: "info", text: note, summary: data.summary }]);
+      if (data.tokens) {
+        // The chat is now just the system prompt, tools and summary; no reply yet.
+        setUsage({ prompt_tokens: data.tokens, completion_tokens: 0, total_tokens: data.tokens });
+        setReplyTokens(0);
+      }
+    } catch (error) {
+      addMessage("error", `Error: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // Start a fresh chat, like refreshing the page. Not while a reply is streaming.
   function clearChat() {
     if (loading) return;
@@ -222,6 +254,7 @@ export default function ChatPage() {
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
     { name: "/model", description: "Choose which Ollama model to use", run: openModelPicker, disabled: loading },
     { name: "/tokens", description: "Show where the chat's tokens go", run: showTokens },
+    { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
   ];
 
   // While typing "/..." (no space yet), suggest the commands that start with it.

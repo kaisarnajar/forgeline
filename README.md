@@ -58,6 +58,7 @@ client.py (terminal)       -->
   | `/inspect` | Opens the Inspect panel |
   | `/clear` | Clears the chat and starts fresh |
   | `/model` | Lists the models Ollama has downloaded and switches between them |
+  | `/compact` | Summarizes the whole chat now, whatever its size; the summary is sent instead of the earlier messages from then on |
   | `/tokens` | Shows where the chat's tokens go: system prompt, tool definitions, messages, tool calls, tool results and the reply (also opens by clicking the token count above the chat box) |
 
 ## Screenshots

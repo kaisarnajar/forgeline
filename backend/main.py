@@ -148,8 +148,14 @@ def auto_compact(messages: list[dict], steps: list[dict]) -> str:
     except (httpx.HTTPError, KeyError):
         return ""
     if summary:
-        messages[1:-1] = [{"role": "system", "content": f"Summary of the conversation so far: {summary}"}]
+        messages[1:-1] = [summary_message(summary)]
     return summary
+
+
+def summary_message(summary: str) -> dict:
+    """The message that stands in for the earlier messages once they're summarized.
+    Worded like toHistory in page.tsx, which sends it from then on."""
+    return {"role": "system", "content": f"Summary of the conversation so far: {summary}"}
 
 
 def describe_message(message: dict) -> str:
@@ -237,6 +243,41 @@ def chat(request: ChatRequest) -> StreamingResponse:
     )
 
 
+@app.post("/compact")
+def compact(request: ChatRequest) -> dict:
+    """/compact: summarize the whole chat now, whatever its size (auto-compact
+    only does this above COMPRESS_AT). The browser sends the summary instead of
+    the earlier messages from then on.
+
+    Shows in Inspect as a "/compact" turn with its summary call. Returns the
+    summary and how many tokens the chat takes up after compacting (system
+    prompt, tools and summary), or None for the tokens if they couldn't be counted.
+    """
+    conversation = [m.model_dump() for m in request.messages]
+    if not conversation:
+        raise HTTPException(status_code=400, detail="Nothing to compact yet: send a message first.")
+    turn = {"time": datetime.now().strftime("%H:%M:%S"), "user": "/compact", "steps": []}
+    sessions.setdefault(request.session_id, []).append(turn)
+
+    try:
+        summary = summarize(conversation, turn["steps"])
+    except httpx.HTTPError as error:
+        raise HTTPException(status_code=502, detail=f"Could not compact: {error}")
+    if not summary:
+        raise HTTPException(status_code=502, detail="Could not compact: the model wrote an empty summary.")
+
+    # What the next request will start with, kept so /tokens describes the compacted chat.
+    turn["context"] = {
+        "messages": [{"role": "system", "content": build_system_prompt()}, summary_message(summary)],
+        "tools": tools.schemas,
+    }
+    try:
+        tokens = count_tokens(turn["context"]["messages"], tools.schemas)
+    except (httpx.HTTPError, KeyError):
+        tokens = None  # only the token count is affected
+    return {"summary": summary, "tokens": tokens}
+
+
 @app.get("/inspect")
 def inspect(session_id: str = "default") -> list[dict]:
     """Every user message in this chat session, oldest first, with each model
@@ -273,7 +314,8 @@ def token_category(message: dict) -> str:
 @app.get("/tokens")
 def token_breakdown(session_id: str = "default") -> dict:
     """Where the tokens of this chat's latest model call go: the system prompt,
-    the tool definitions, each kind of message, and the reply.
+    the tool definitions, each kind of message, and the reply. After /compact,
+    it's the compacted chat instead: system prompt, tools and summary.
 
     The model only reports totals, so each part is measured: the messages are
     counted one more at a time (without tools), and each gets the tokens it added.
@@ -283,20 +325,25 @@ def token_breakdown(session_id: str = "default") -> dict:
     small model call per message, but Ollama reuses the work for the part it has
     already seen, so it's quick. The parts add up to the total.
     """
-    steps = [
-        step
-        for turn in sessions.get(session_id, [])
-        for step in turn["steps"]
-        if step.get("purpose", "agent") == "agent"
-    ]
-    if not steps:
+    # The latest agent call, or the compacted chat if /compact ran after it.
+    request, step = None, None  # step stays None for the compacted chat: no reply in it
+    for turn in sessions.get(session_id, []):
+        for turn_step in turn["steps"]:
+            if turn_step.get("purpose", "agent") == "agent":
+                request, step = turn_step["request"], turn_step
+        if "context" in turn:  # /compact: no model call to describe yet, just the smaller chat
+            request, step = turn["context"], None
+    if request is None:
         raise HTTPException(status_code=404, detail="No model calls in this chat yet.")
-    response = combine_chunks(steps[-1]["response"])
-    if not response or not response.get("usage"):
-        raise HTTPException(status_code=409, detail="The latest reply hasn't finished yet.")
+    reply_tokens = None
+    if step is not None:  # an agent call: its reply counts too
+        response = combine_chunks(step["response"])
+        if not response or not response.get("usage"):
+            raise HTTPException(status_code=409, detail="The latest reply hasn't finished yet.")
+        reply_tokens = response["usage"]["completion_tokens"]
 
-    messages = steps[-1]["request"]["messages"]
-    schemas = steps[-1]["request"].get("tools", [])
+    messages = request["messages"]
+    schemas = request.get("tools", [])
     parts: dict[str, int] = {}
     try:
         previous = count_tokens(messages[:1], [])
@@ -310,7 +357,8 @@ def token_breakdown(session_id: str = "default") -> dict:
         parts["Tool definitions"] = count_tokens(messages, schemas) - previous
     except (httpx.HTTPError, KeyError) as error:
         raise HTTPException(status_code=502, detail=f"Could not count tokens: {error}")
-    parts["Reply"] = response["usage"]["completion_tokens"]
+    if reply_tokens is not None:
+        parts["Reply"] = reply_tokens
 
     return {
         "parts": [{"label": label, "tokens": tokens} for label, tokens in parts.items()],

@@ -71,8 +71,10 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
             <Fragment key={i}>
               <Entry kind="model" title={`Summary call${tokens ? ` · ${tokens} prompt tokens` : ""}`}>
                 <p>
-                  The chat was over the token limit, so before sending your message, the
-                  earlier messages were sent to the model to be summarized.
+                  {turn.user === "/compact"
+                    ? "You ran /compact, so the whole chat was sent to the model to be summarized."
+                    : "The chat was over the token limit, so before sending your message, the " +
+                      "earlier messages were sent to the model to be summarized."}
                 </p>
                 {rawJson}
               </Entry>

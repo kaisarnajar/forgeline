@@ -158,28 +158,31 @@ button.ghost:hover {
   font-size: 1.1rem;
 }
 
-/* Inspect panel: slides over the right side and shows raw JSON. */
+/* Inspect: a large centered window (list of calls on the left, details on the right). */
 .inspect-panel {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(600px, 100%);
-  overflow-y: auto;
+  inset: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
   padding: 16px;
   box-sizing: border-box;
   background: var(--bg);
-  border-left: 1px solid var(--border);
-  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
   z-index: 2; /* above the page and the backdrop */
-  /* Hidden off-screen to the right until opened. */
-  transform: translateX(100%);
+  /* Hidden until opened: fades in while growing slightly. */
+  opacity: 0;
+  transform: scale(0.97);
   visibility: hidden;
-  transition: transform 0.25s ease, visibility 0.25s;
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
 }
 
 .inspect-panel.open {
-  transform: translateX(0);
+  opacity: 1;
+  transform: none;
   visibility: visible;
 }
 
@@ -223,35 +226,178 @@ button.ghost:hover {
   }
 }
 
-/* List of model calls in the Inspect panel. */
-.inspect-list {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.inspector {
+  flex: 1;
+  min-height: 0; /* lets both columns scroll on their own */
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: 16px;
 }
 
-.inspect-item {
-  width: 100%;
+.inspector-list,
+.inspector-detail {
+  overflow-y: auto;
+}
+
+.inspector-list {
+  padding-right: 12px;
+  border-right: 1px solid var(--border);
+}
+
+.inspector-turn {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  text-align: left;
-  font-size: 0.9rem;
-  background: var(--muted);
-  color: var(--text);
-  border: 1px solid transparent;
+  gap: 8px;
+  margin: 12px 0 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
-.inspect-item.open {
-  border-color: var(--accent);
+.inspector-list section:first-child .inspector-turn {
+  margin-top: 0;
 }
 
-.inspect-item-title {
+.inspector-turn span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.inspector-turn time {
+  color: var(--text-subtle);
+  font-weight: 400;
+  flex-shrink: 0;
+}
+
+/* One row per model call; the dot's color says who made it. */
+.inspector-call {
+  --dot: var(--request);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.inspector-call:hover {
+  background: var(--muted);
+}
+
+.inspector-call.active {
+  background: var(--request-bg);
+  border-color: var(--accent);
+}
+
+.inspector-call.plan { --dot: var(--response); }
+.inspector-call.summary { --dot: var(--part-summary); }
+.inspector-call.sub { --dot: var(--tool-result); }
+
+.inspector-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+  flex-shrink: 0;
+}
+
+.inspector-call-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.inspector-outcome {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.inspector-tokens {
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-detail h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.inspector-detail h3 span {
+  color: var(--text-subtle);
+  font-weight: 400;
+}
+
+.inspect-about {
+  margin: 0 0 12px;
+  color: var(--text-subtle);
+  font-size: 0.9rem;
+}
+
+.inspect-reasoning {
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+}
+
+.inspector-detail .timeline-entry,
+.inspect-tool {
+  margin-bottom: 8px;
+}
+
+.inspect-tool .timeline-entry + .timeline-entry {
+  margin-top: 4px;
+}
+
+/* Request / Response tabs above the JSON tree. */
+.inspector-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.inspector-tabs button {
+  padding: 6px 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--text-subtle);
+  font-size: 0.85rem;
+}
+
+.inspector-tabs button.active {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Narrow screens: the list on top, the details below. */
+@media (max-width: 700px) {
+  .inspect-panel {
+    inset: 8px;
+  }
+
+  .inspector {
+    grid-template-columns: 1fr;
+    grid-template-rows: 35% 1fr;
+  }
+
+  .inspector-list {
+    padding-right: 0;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
 }
 
 .inspect-panel pre {
@@ -263,16 +409,7 @@ button.ghost:hover {
   word-break: break-word;
 }
 
-/* Inspect timeline: one colored box per step of the agent loop. */
-.timeline {
-  list-style: none;
-  margin: 12px 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
+/* Inspect details: one colored box per part of a call. */
 .timeline-entry {
   --color: var(--text);
   padding: 8px 12px;

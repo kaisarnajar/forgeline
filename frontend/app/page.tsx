@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
-import InspectTurn, { Turn } from "./InspectTurn";
+import Inspector, { Selection, Turn } from "./Inspector";
 import Markdown from "./Markdown";
 
 const EXAMPLE_PROMPTS = [
@@ -125,8 +125,8 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false);
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [inspectOpen, setInspectOpen] = useState(false);
-  // Expanded Inspect call: null = the newest one, -1 = none.
-  const [selected, setSelected] = useState<number | null>(null);
+  // The call shown in Inspect: null = follow the newest one.
+  const [selected, setSelected] = useState<Selection | null>(null);
   const [modelList, setModelList] = useState<ModelList | null>(null); // null = picker closed
   const [currentModel, setCurrentModel] = useState(""); // shown in the header; "" = unknown
   const [modelHighlighted, setModelHighlighted] = useState(0);
@@ -216,8 +216,6 @@ export default function ChatPage() {
     refreshInspect();
   }
 
-  const expanded = selected ?? (turns ? turns.length - 1 : -1);
-
   async function compactChat() {
     const history = toHistory(messages);
     if (history.length === 0) return addMessage("info", "Nothing to compact yet: send a message first.");
@@ -254,6 +252,7 @@ export default function ChatPage() {
     setSessionId(crypto.randomUUID());
     setMessages([]);
     setTurns([]);
+    setSelected(null);
     setUsage(null);
     setTokenPanelOpen(false);
     atBottomRef.current = true;
@@ -551,23 +550,7 @@ export default function ChatPage() {
         ) : turns.length === 0 ? (
           <p>No messages yet.</p>
         ) : (
-          <ol className="inspect-list">
-            {turns.map((turn, i) => (
-              <li key={i}>
-                <button
-                  type="button"
-                  className={`inspect-item ${i === expanded ? "open" : ""}`}
-                  onClick={() => setSelected(i === expanded ? -1 : i)}
-                >
-                  <span className="inspect-item-title">
-                    #{i + 1} {turn.user}
-                  </span>
-                  <span>{turn.time}</span>
-                </button>
-                {i === expanded && <InspectTurn turn={turn} />}
-              </li>
-            )).reverse()}
-          </ol>
+          <Inspector turns={turns} selected={selected} onSelect={setSelected} />
         )}
       </aside>
 

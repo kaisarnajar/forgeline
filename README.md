@@ -73,8 +73,11 @@ client.py (terminal)       -->
   [workspace/skills/python-tests/SKILL.md](workspace/skills/python-tests/SKILL.md).
 - **Thinking models.** For models that reason before answering (like
   `qwen3.5`), the reasoning streams live and folds up once the answer starts.
-- **Inspect.** Shows the exact JSON sent to the model and what it returned,
-  for every message in the current chat.
+- **Inspect.** A DevTools-style window for every message in the current chat:
+  all model calls listed on the left (planning, main agent, sub agents, with
+  token counts and what each returned), and the chosen call on the right, with
+  its tool calls and results, and the exact request and response as a foldable
+  JSON tree.
 - **Slash commands** typed in the chat box, with suggestions as you type:
 
   | Command | What it does |
@@ -116,7 +119,8 @@ backend/
 frontend/             Next.js (React + TypeScript) app
   app/layout.tsx      Page shell
   app/page.tsx        Chat page, Inspect panel and slash commands
-  app/InspectTurn.tsx One message's agent loop, shown as a timeline in Inspect
+  app/Inspector.tsx   Inspect: the list of model calls and the chosen call's details
+  app/JsonTree.tsx    A foldable JSON tree, used in Inspect
   app/globals.css     Styles
   next.config.ts      Forwards API calls to the backend
 workspace/            The agent's sandbox (files the agent creates are ignored by git)

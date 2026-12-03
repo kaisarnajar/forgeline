@@ -16,6 +16,16 @@ from pydantic import BaseModel
 
 from backend import model
 from backend.model import combine_chunks, count_tokens, list_models, stream_model, switch_model
+from backend.prompts import (
+    HARD_NAG_TEXT,
+    NO_PLAN_RULE,
+    PLAN_PROMPT,
+    REPORT_PROMPT,
+    SOFT_NAG_TEXT,
+    STEP_RULES,
+    SUBAGENT_RULES,
+    SUMMARY_PROMPT,
+)
 from backend.tools import cut_off, safe_path, setup_tools, skills_prompt
 
 app = FastAPI(title="Forgeline")
@@ -26,15 +36,6 @@ tools = setup_tools()
 # one the model gets no tools, so it must answer, and the loop always ends.
 SOFT_NAG = 8  # tool calls
 HARD_NAG = 16
-SOFT_NAG_TEXT = (
-    "Reminder: you have used {calls} tool calls so far. Check whether you already have what you "
-    "need. If you do, answer now; if not, carry on, but only with calls that are really needed."
-)
-HARD_NAG_TEXT = (
-    "Stop: you have used {calls} tool calls, which is too many. Don't call any more tools. Reply "
-    "now with a short summary: what you did, what is still missing, and why the task can't be "
-    "finished this way."
-)
 
 # Sub agents: only the main agent gets this tool; each sub agent runs with the normal tools.
 MAX_SUBAGENTS = 4
@@ -62,11 +63,6 @@ SUBAGENTS_SCHEMA = {
     },
 }
 MAIN_SCHEMAS = tools.schemas + [SUBAGENTS_SCHEMA]
-SUBAGENT_RULES = (
-    "You are a sub agent: do only this task, using your tools. Don't say something is done "
-    "unless a tool did it. Your final reply goes to the main agent, so say in one or two "
-    "sentences what you did or found."
-)
 
 # Read on every request, so edits apply to the next message without a restart.
 SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
@@ -74,61 +70,11 @@ AGENT_FILE = "agent.md"  # the user's project instructions, relative to the work
 
 # Summarize earlier messages above this many tokens; below the 8K context to leave room for the reply.
 COMPRESS_AT = int(os.getenv("FORGELINE_COMPRESS_AT", "6000"))
-
-SUMMARY_PROMPT = """\
-You compress a conversation between a user and Forgeline, an AI coding agent, \
-so the conversation can continue with less context.
-
-Write the summary in exactly this format:
-
-Facts from the user:
-- one line per fact the user gave: about themselves, their project or their \
-preferences (names, languages, tools, file paths, decisions, instructions)
-
-Done so far:
-- one short line per thing that was asked and done
-
-Still open:
-- what is unfinished, or "nothing"
-
-Rules:
-- If the conversation starts with an earlier summary, copy every line of its \
-"Facts from the user" into yours, then add any new facts. Never drop a fact.
-- Keep the user's exact words for names and values.
-- Under 200 words. Plain text, no other headings. Start directly with \
-"Facts from the user:"."""
-
 MAX_SUMMARY_TOOL_CHARS = 500  # tool results are the bulk of the context; the summary needs the gist
 
-# Plan and execute (/plan): the planner's instructions, and the request for the final report.
+# Plan and execute. Without /plan the planner also decides: small requests get "NO PLAN".
 MAX_TASKS = 6
-PLAN_PROMPT = """\
-You plan work for Forgeline, an AI coding agent that can read, write, edit, list and \
-search files in a workspace and run safe commands.
-
-Split the user's latest request into 2 to 6 small, concrete steps that can be done one \
-after another. Each step should be one clear action, like "Create calc.py with an add \
-function".
-
-Reply with only a numbered list, one step per line, and nothing else:
-1. ...
-2. ..."""
-# Without /plan the planner also decides: small requests get "NO PLAN" and a normal answer.
-NO_PLAN_RULE = """
-
-But if the request is small (a question, a chat, or something a few tool calls can do), \
-or is a few independent tasks that sub agents can do in parallel, don't plan it: reply \
-with only NO PLAN."""
 PLAN_LINE = re.compile(r"\s*\d+[.)]\s+(.+)")  # "1. Do this" or "1) Do this"
-STEP_RULES = (
-    "Use your tools to actually do it, for example write_file to create a file. "
-    "Don't say something is done unless a tool did it. "
-    "When it's done, say in one or two sentences what you did."
-)
-REPORT_PROMPT = (
-    "All steps have run. Briefly tell me what was done, as a short list. Base it only on what "
-    "the steps actually did with their tools, and say plainly if anything failed or is missing."
-)
 
 # For /inspect: per session id, one turn per user message with its model calls. In memory only.
 sessions: dict[str, list[dict]] = {}

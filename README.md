@@ -122,6 +122,7 @@ backend/
   model.py            Talks to the model (and to Ollama for /model)
   tools.py            The agent's tools and the sandbox check
   system_prompt.md    The system prompt sent with every request
+  prompts.py          The other prompts: summary, planner, step rules, report, nags
 frontend/             Next.js (React + TypeScript) app
   app/layout.tsx      Page shell
   app/page.tsx        Chat page, Inspect panel and slash commands

@@ -382,6 +382,24 @@ LOAD_SKILL_SCHEMA = schema(
     ["skill"],
 )
 
+# Not registered in setup_tools(): main.py runs it, since it needs the agent loop. Only the
+# main agent gets it, so sub agents can't start sub agents of their own.
+SUBAGENTS_SCHEMA = schema(
+    "run_subagents",
+    "Run 2 to 4 independent tasks in parallel, each by a sub agent with its own tools "
+    "and a fresh context. Use it only when the tasks don't depend on each other, like "
+    "creating separate files. Each task must be self-contained, since a sub agent sees "
+    "nothing else. You get back each sub agent's final answer.",
+    {
+        "tasks": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "One complete task description per sub agent",
+        },
+    },
+    ["tasks"],
+)
+
 
 # ---- Registry ----
 

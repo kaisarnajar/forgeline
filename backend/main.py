@@ -26,7 +26,7 @@ from backend.prompts import (
     SUBAGENT_RULES,
     SUMMARY_PROMPT,
 )
-from backend.tools import cut_off, safe_path, setup_tools, skills_prompt
+from backend.tools import SUBAGENTS_SCHEMA, cut_off, safe_path, setup_tools, skills_prompt
 
 app = FastAPI(title="Forgeline")
 
@@ -37,31 +37,8 @@ tools = setup_tools()
 SOFT_NAG = 8  # tool calls
 HARD_NAG = 16
 
-# Sub agents: only the main agent gets this tool; each sub agent runs with the normal tools.
+# Sub agents: only the main agent gets run_subagents; each sub agent runs with the normal tools.
 MAX_SUBAGENTS = 4
-SUBAGENTS_SCHEMA = {
-    "type": "function",
-    "function": {
-        "name": "run_subagents",
-        "description": (
-            "Run 2 to 4 independent tasks in parallel, each by a sub agent with its own tools "
-            "and a fresh context. Use it only when the tasks don't depend on each other, like "
-            "creating separate files. Each task must be self-contained, since a sub agent sees "
-            "nothing else. You get back each sub agent's final answer."
-        ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "tasks": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "One complete task description per sub agent",
-                },
-            },
-            "required": ["tasks"],
-        },
-    },
-}
 MAIN_SCHEMAS = tools.schemas + [SUBAGENTS_SCHEMA]
 
 # Read on every request, so edits apply to the next message without a restart.

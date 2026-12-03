@@ -150,7 +150,17 @@ backend/
   system_prompt.md    The base system prompt sent with every request
 frontend/             Next.js (React + TypeScript) app
   app/layout.tsx      Page shell
-  app/page.tsx        Chat page, Inspect panel and slash commands
+  app/page.tsx        The chat page: its state, sending messages, slash commands, keys
+  app/api.ts          Talking to the backend: requests, the /chat event stream, the history sent
+  app/types.ts        Shared types (messages, tasks, token counts)
+  app/hooks.ts        Close-on-Escape/outside-click, and auto-scroll
+  app/Header.tsx      Top bar: logo, model badge, New chat, Inspect
+  app/MessageList.tsx The chat messages and the welcome screen
+  app/PlanCard.tsx    The plan and sub agents checklists
+  app/StatusLine.tsx  The token count above the chat box and its breakdown panel
+  app/PickList.tsx    The pop-up list for slash commands and the model picker
+  app/Markdown.tsx    Renders replies as Markdown
+  app/InspectPanel.tsx The Inspect panel
   app/Inspector.tsx   Inspect: the list of model calls and the chosen call's details
   app/JsonTree.tsx    A foldable JSON tree, used in Inspect
   app/globals.css     Styles

@@ -1,0 +1,80 @@
+import { Ref } from "react";
+import Markdown from "./Markdown";
+import PlanCard, { withInlineCode } from "./PlanCard";
+import { ChatMessage } from "./types";
+
+const EXAMPLE_PROMPTS = [
+  "What files are in the workspace?",
+  "Create a Python script that counts the words in a text file",
+  "Write tests for a function that reverses a string",
+  "Explain what an AI coding agent does",
+];
+
+// Messages after which the reply hasn't started yet, so "thinking" dots are shown.
+const WAITING_AFTER = ["user", "tool", "plan", "agents", "section", "info"];
+
+type Props = {
+  messages: ChatMessage[];
+  loading: boolean;
+  onExample: (prompt: string) => void;
+  listRef: Ref<HTMLElement>;
+  onScroll: () => void;
+};
+
+// The chat: a welcome screen when empty, then every message, then "thinking" dots while waiting.
+export default function MessageList({ messages, loading, onExample, listRef, onScroll }: Props) {
+  return (
+    <main id="messages" ref={listRef} onScroll={onScroll}>
+      {messages.length === 0 && !loading && (
+        <div className="welcome">
+          <span className="brand-mark large" aria-hidden="true">
+            F
+          </span>
+          <h1>What are we building today?</h1>
+          <p>
+            Forgeline reads, writes and searches files in your workspace, and runs safe commands.
+          </p>
+          <div className="examples">
+            {EXAMPLE_PROMPTS.map((prompt) => (
+              <button key={prompt} type="button" className="example" onClick={() => onExample(prompt)}>
+                {prompt}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {messages.map((message, i) => (
+        <Message key={i} message={message} />
+      ))}
+      {loading && WAITING_AFTER.includes(messages[messages.length - 1]?.role) && (
+        <div className="message assistant thinking" aria-label="Thinking">
+          <span />
+          <span />
+          <span />
+        </div>
+      )}
+    </main>
+  );
+}
+
+function Message({ message }: { message: ChatMessage }) {
+  return (
+    <div className={`message ${message.role}`}>
+      {message.reasoning && (
+        <details className="reasoning" open={!message.text}>
+          <summary>{message.text ? "Thought process" : "Thinking..."}</summary>
+          {message.reasoning}
+        </details>
+      )}
+      {message.role === "assistant" ? (
+        <Markdown text={message.text} />
+      ) : message.tasks ? (
+        <PlanCard title={message.role === "agents" ? "Sub agents" : "Plan"} tasks={message.tasks} />
+      ) : message.role === "section" ? (
+        <span>{withInlineCode(message.text)}</span>
+      ) : (
+        message.text
+      )}
+    </div>
+  );
+}

@@ -473,6 +473,13 @@ export default function ChatPage() {
             setMessages((prev) => [...prev, { role: "agents", text: "", tasks }]);
           }
           if (data.agent) setTaskStatus("agents", data.agent.index, data.agent.status);
+          if (data.nag)
+            addMessage(
+              "info",
+              data.nag.level === "soft"
+                ? `Reminder sent to the model: ${data.nag.calls} tool calls used so far.`
+                : `Stopped the model after ${data.nag.calls} tool calls; asking it to sum up.`,
+            );
           if (data.section) addMessage("section", data.section);
           // run_subagents shows as the Sub agents card instead.
           if (data.tool && data.tool.name !== "run_subagents") addMessage("tool", describeTool(data.tool));
@@ -592,7 +599,7 @@ export default function ChatPage() {
             )}
           </div>
         ))}
-        {loading && ["user", "tool", "plan", "agents", "section"].includes(messages[messages.length - 1]?.role) && (
+        {loading && ["user", "tool", "plan", "agents", "section", "info"].includes(messages[messages.length - 1]?.role) && (
           <div className="message assistant thinking" aria-label="Thinking">
             <span />
             <span />

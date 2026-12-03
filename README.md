@@ -17,7 +17,7 @@ client.py (terminal)       -->
 ## Features
 
 - **Agent loop with tools.** The model can call tools, see their results and
-  keep going until it has an answer (up to 10 steps):
+  keep going until it has an answer (see Nags below for loops that get stuck):
 
   | Tool | What it does |
   |---|---|
@@ -30,6 +30,12 @@ client.py (terminal)       -->
   | `load_skill` | Loads a skill's full instructions (see Skills below) |
   | `run_subagents` | Hands 2–4 independent tasks to sub agents that work in parallel (see Sub agents below) |
 
+- **Nags.** If the agent loop gets stuck calling tools, Forgeline steps in. After
+  8 tool calls it adds a soft reminder for the model ("you've used 8 tool calls;
+  answer now if you have enough"). After 16 it adds a hard one ("stop, that's too
+  many") and makes one last call without tools, so the model has to sum up what it
+  did and why the task can't be finished. Both show in the chat; a plan step or
+  sub agent stopped this way is marked ✕.
 - **Sandbox.** The tools can only reach the [workspace/](workspace/) folder.
   Paths that try to leave it (`../`, absolute paths, symlinks) are refused,
   so the agent can't change Forgeline itself or anything else on your computer.

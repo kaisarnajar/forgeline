@@ -22,8 +22,19 @@ app = FastAPI(title="Forgeline")
 
 tools = setup_tools()
 
-# Most model calls per agent loop, so a model that keeps calling tools can't loop forever.
-MAX_STEPS = 10
+# Nags for an agent loop stuck in tool calls: a soft reminder, then a hard stop. After the hard
+# one the model gets no tools, so it must answer, and the loop always ends.
+SOFT_NAG = 8  # tool calls
+HARD_NAG = 16
+SOFT_NAG_TEXT = (
+    "Reminder: you have used {calls} tool calls so far. Check whether you already have what you "
+    "need. If you do, answer now; if not, carry on, but only with calls that are really needed."
+)
+HARD_NAG_TEXT = (
+    "Stop: you have used {calls} tool calls, which is too many. Don't call any more tools. Reply "
+    "now with a short summary: what you did, what is still missing, and why the task can't be "
+    "finished this way."
+)
 
 # Sub agents: only the main agent gets this tool; each sub agent runs with the normal tools.
 MAX_SUBAGENTS = 4
@@ -217,16 +228,18 @@ def agent_loop(
 ) -> Generator[dict, None, str]:
     """Call the model, run the tools it asks for, repeat until it answers; returns the answer."""
     schemas = MAIN_SCHEMAS if schemas is None else schemas
-    for _ in range(MAX_STEPS):
+    calls, nagged = 0, False  # tool calls so far, and whether the soft nag was sent
+    while True:
+        stopped = calls >= HARD_NAG  # after the hard nag: no tools, so the model must answer
         text, tool_calls = "", []
-        for kind, piece in stream_model(messages, steps, schemas):
+        for kind, piece in stream_model(messages, steps, [] if stopped else schemas):
             if kind == "tool_calls":
                 tool_calls = piece
             else:
                 text += piece if kind == "text" else ""
                 yield {kind: piece}
 
-        if not tool_calls:
+        if not tool_calls or stopped:
             return text
 
         messages.append({"role": "assistant", "content": text, "tool_calls": tool_calls})
@@ -238,26 +251,32 @@ def agent_loop(
             else:
                 result = tools.run(name, arguments)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+            calls += 1
 
-    yield {"error": f"Stopped after {MAX_STEPS} steps without a final answer."}
-    return ""
+        if calls >= HARD_NAG or (calls >= SOFT_NAG and not nagged):
+            level = "hard" if calls >= HARD_NAG else "soft"
+            nagged = True
+            yield {"nag": {"level": level, "calls": calls}}
+            reminder = HARD_NAG_TEXT if level == "hard" else SOFT_NAG_TEXT
+            messages.append({"role": "user", "content": reminder.format(calls=calls)})
 
 
-def run_subagent(task: str, number: int, steps: list[dict]) -> str:
-    """One sub agent: a fresh conversation with just its task; returns only its final answer."""
+def run_subagent(task: str, number: int, steps: list[dict]) -> tuple[str, bool]:
+    """One sub agent: a fresh conversation with just its task; returns its answer and if it finished."""
     messages = [
         {"role": "system", "content": build_system_prompt()},
         {"role": "user", "content": f"{task}\n\n{SUBAGENT_RULES}"},
     ]
     own: list[dict] = []  # its model calls, added to Inspect when it finishes
     loop = agent_loop(messages, own, tools.schemas)  # no run_subagents: sub agents can't nest
+    gave_up = False
     try:
         while True:
-            next(loop)
+            gave_up = gave_up or next(loop).get("nag", {}).get("level") == "hard"
     except StopIteration as done:
-        return done.value
+        return done.value, bool(done.value) and not gave_up
     except httpx.HTTPError:
-        return ""
+        return "", False
     finally:
         for step in own:
             step["subagent"] = number
@@ -281,8 +300,8 @@ def run_subagents(arguments: str, steps: list[dict]) -> Generator[dict, None, st
             yield {"agent": {"index": i, "status": "running"}}
         for future in as_completed(futures):
             i = futures[future]
-            results[i] = future.result()
-            yield {"agent": {"index": i, "status": "done" if results[i] else "failed"}}
+            results[i], finished = future.result()
+            yield {"agent": {"index": i, "status": "done" if finished else "failed"}}
 
     return "\n\n".join(
         f"Sub agent {i + 1} ({task}):\n{result or 'Not finished.'}"
@@ -312,16 +331,17 @@ def describe_call(call: dict) -> str:
     return f"{name} {shown}".strip()
 
 
-def run_task(messages: list[dict], steps: list[dict]) -> Generator[dict, None, str]:
-    """agent_loop, but hitting MAX_STEPS fails just this task instead of ending the reply."""
+def run_task(messages: list[dict], steps: list[dict]) -> Generator[dict, None, tuple[str, bool]]:
+    """agent_loop, plus whether it finished: after a hard nag the task counts as failed."""
     loop = agent_loop(messages, steps)
+    gave_up = False
     while True:
         try:
             data = next(loop)
         except StopIteration as done:
-            return done.value
-        if "error" not in data:
-            yield data
+            return done.value, bool(done.value) and not gave_up
+        gave_up = gave_up or data.get("nag", {}).get("level") == "hard"
+        yield data
 
 
 def plan_and_execute(messages: list[dict], steps: list[dict], forced: bool) -> Generator[dict, None, None]:
@@ -348,11 +368,12 @@ def plan_and_execute(messages: list[dict], steps: list[dict], forced: bool) -> G
 
         yield {"section": f"Step {i + 1} of {len(tasks)}: {task}"}
         yield {"task": {"index": i, "status": "running"}}
-        result = yield from run_task(conversation, steps)
-        yield {"task": {"index": i, "status": "done" if result else "failed"}}
+        result, finished = yield from run_task(conversation, steps)
+        yield {"task": {"index": i, "status": "done" if finished else "failed"}}
 
         used = [describe_call(call) for m in conversation for call in m.get("tool_calls", [])]
-        done.append(f"{i + 1}. {result or 'Not finished.'} (tools used: {', '.join(used) or 'none'})")
+        status = "" if finished else "(failed, not finished) "
+        done.append(f"{i + 1}. {status}{result or 'Not finished.'} (tools used: {', '.join(used) or 'none'})")
 
     progress = "\n".join(done)
     report = f"{request}\n\nWe did this in steps. What each step did:\n{progress}\n\n{REPORT_PROMPT}"

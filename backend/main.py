@@ -69,6 +69,11 @@ function".
 Reply with only a numbered list, one step per line, and nothing else:
 1. ...
 2. ..."""
+# Without /plan the planner also decides: small requests get "NO PLAN" and a normal answer.
+NO_PLAN_RULE = """
+
+But if the request is small (a question, a chat, or something a few tool calls can do), \
+don't plan it: reply with only NO PLAN."""
 PLAN_LINE = re.compile(r"\s*\d+[.)]\s+(.+)")  # "1. Do this" or "1) Do this"
 STEP_RULES = (
     "Use your tools to actually do it, for example write_file to create a file. "
@@ -92,7 +97,7 @@ class Message(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[Message]
     session_id: str = "default"
-    plan: bool = False  # /plan: plan the request first, then do it step by step
+    plan: bool = False  # /plan: always plan, instead of letting the planner decide
 
 
 def build_system_prompt() -> str:
@@ -198,9 +203,10 @@ def agent_loop(messages: list[dict], steps: list[dict]) -> Generator[dict, None,
     return ""
 
 
-def make_plan(messages: list[dict], steps: list[dict]) -> list[str]:
-    """Ask the model to split the request into steps; the call is recorded for Inspect."""
-    request = [{"role": "system", "content": PLAN_PROMPT}, *messages[1:]]  # no tools: just the plan
+def make_plan(messages: list[dict], steps: list[dict], forced: bool) -> list[str]:
+    """Ask the model to split the request into steps (none if it needs no plan); shown in Inspect."""
+    prompt = PLAN_PROMPT if forced else PLAN_PROMPT + NO_PLAN_RULE
+    request = [{"role": "system", "content": prompt}, *messages[1:]]  # no tools: just the plan
     try:
         text = "".join(piece for kind, piece in stream_model(request, steps, []) if kind == "text")
     finally:
@@ -231,10 +237,10 @@ def run_task(messages: list[dict], steps: list[dict]) -> Generator[dict, None, s
             yield data
 
 
-def plan_and_execute(messages: list[dict], steps: list[dict]) -> Generator[dict, None, None]:
+def plan_and_execute(messages: list[dict], steps: list[dict], forced: bool) -> Generator[dict, None, None]:
     """Plan the request, run each task with the agent loop, then report what was done."""
-    tasks = make_plan(messages, steps)
-    if not tasks:  # the model gave no usable plan: answer normally instead
+    tasks = make_plan(messages, steps, forced)
+    if not tasks:  # no plan needed (or none usable): answer normally instead
         yield from agent_loop(messages, steps)
         return
     yield {"plan": tasks}
@@ -271,7 +277,7 @@ def plan_and_execute(messages: list[dict], steps: list[dict]) -> Generator[dict,
 def chat(request: ChatRequest) -> StreamingResponse:
     """Run the agent loop (or plan and execute), streaming its events as SSE.
 
-    Events: summary, reasoning, text, tool, usage, error; with /plan also plan, section, task.
+    Events: summary, reasoning, text, tool, usage, error; when planned also plan, section, task.
     """
     system_prompt = {"role": "system", "content": build_system_prompt()}
     messages = [system_prompt] + [m.model_dump() for m in request.messages]
@@ -287,8 +293,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
             summary = auto_compact(messages, turn["steps"])
             if summary:
                 yield event({"summary": summary})
-            loop = plan_and_execute if request.plan else agent_loop
-            for data in loop(messages, turn["steps"]):
+            for data in plan_and_execute(messages, turn["steps"], request.plan):
                 yield event(data)
         except httpx.HTTPError as error:
             yield event({"error": f"Model request failed: {error}"})

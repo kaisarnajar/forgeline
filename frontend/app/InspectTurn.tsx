@@ -63,7 +63,7 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
           return (
             <Fragment key={i}>
               <Entry kind="model" title={`Planning call${tokens ? ` · ${tokens} prompt tokens` : ""}`}>
-                <p>You used /plan, so your request was sent to the model to be split into steps.</p>
+                <p>Your request was sent to the model to split into steps, or to reply NO PLAN if it is small.</p>
                 {rawJson}
               </Entry>
               {step.response?.errors ? (

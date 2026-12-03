@@ -1,4 +1,35 @@
-"""The prompt texts Forgeline sends to the model, apart from the system prompt (system_prompt.md)."""
+"""Everything Forgeline tells the model: the system prompt, and the other prompt texts."""
+
+from pathlib import Path
+
+from backend.tools import cut_off, safe_path, skills_prompt
+
+# Read on every request, so edits apply to the next message without a restart.
+SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
+AGENT_FILE = "agent.md"  # the user's project instructions, relative to the workspace
+
+
+def build_system_prompt() -> str:
+    """The system prompt, then the skills list, then agent.md if the workspace has one."""
+    prompt = SYSTEM_PROMPT_FILE.read_text().strip()
+    skills = skills_prompt()
+    if skills:
+        prompt = f"{prompt}\n\n{skills}"
+    try:
+        # safe_path refuses a symlink pointing outside the workspace, like in the tools.
+        instructions = safe_path(AGENT_FILE).read_text(encoding="utf-8").strip()
+    except (ValueError, OSError):
+        return prompt
+    if not instructions:
+        return prompt
+    return (
+        f"{prompt}\n\n"
+        "Project instructions:\n"
+        "The user wrote these in agent.md in the workspace. Follow them; "
+        "they take priority over the general guidance above.\n\n"
+        f"{cut_off(instructions)}"
+    )
+
 
 # Context compression: how to summarize the chat.
 SUMMARY_PROMPT = """\

@@ -382,7 +382,7 @@ LOAD_SKILL_SCHEMA = schema(
     ["skill"],
 )
 
-# Not registered in setup_tools(): main.py runs it, since it needs the agent loop. Only the
+# Not registered in setup_tools(): agent.py runs it, since it needs the agent loop. Only the
 # main agent gets it, so sub agents can't start sub agents of their own.
 SUBAGENTS_SCHEMA = schema(
     "run_subagents",

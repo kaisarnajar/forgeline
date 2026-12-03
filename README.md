@@ -114,15 +114,40 @@ current one and loads the new one.
 
 ![The model picker](docs/screenshots/model-picker.jpg)
 
+## How it works
+
+What happens when you send a message:
+
+```
+browser ──POST /chat──> main.py        builds the request: system prompt + the chat so far
+                          │
+                          ├─ compaction.py   too many tokens? summarize the earlier messages first
+                          │
+                          └─ plan.py         planner: does this need a plan?
+                               │
+                               ├─ no:  agent.py   agent loop: model → tools → model → ... → answer
+                               └─ yes: agent.py   one agent loop per step, then a short report
+                                         │
+                                         └─ tools.py   read/write/edit files, run commands,
+                                                       load skills, run sub agents
+browser <──events (SSE)── text, tool lines, plan steps, ... as they happen
+```
+
+Every model call goes through `model.py`, which also records it for Inspect.
+
 ## Project structure
 
 ```
 backend/
-  main.py             FastAPI app: the agent loop (/chat), /inspect, /models and /model
+  main.py             The HTTP endpoints: /chat, /compact, /inspect, /tokens, /models, /model
+  agent.py            The agent loop, the nags and sub agents
+  plan.py             Plan and execute
+  compaction.py       Context compression (auto-compact and /compact)
+  token_count.py      The /tokens breakdown
+  prompts.py          The system prompt and the other prompts (summary, planner, nags, ...)
+  tools.py            The agent's tools, the sandbox check and skills
   model.py            Talks to the model (and to Ollama for /model)
-  tools.py            The agent's tools and the sandbox check
-  system_prompt.md    The system prompt sent with every request
-  prompts.py          The other prompts: summary, planner, step rules, report, nags
+  system_prompt.md    The base system prompt sent with every request
 frontend/             Next.js (React + TypeScript) app
   app/layout.tsx      Page shell
   app/page.tsx        Chat page, Inspect panel and slash commands

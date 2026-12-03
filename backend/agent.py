@@ -1,0 +1,119 @@
+"""The agent loop (call the model, run the tools it asks for, repeat) and sub agents."""
+
+import json
+from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+import httpx
+
+from backend.model import stream_model
+from backend.prompts import HARD_NAG_TEXT, SOFT_NAG_TEXT, SUBAGENT_RULES, build_system_prompt
+from backend.tools import SUBAGENTS_SCHEMA, setup_tools
+
+tools = setup_tools()
+# The main agent also gets run_subagents; sub agents only get the normal tools, so they can't nest.
+MAIN_SCHEMAS = tools.schemas + [SUBAGENTS_SCHEMA]
+
+# Nags for a loop stuck in tool calls: a soft reminder, then a hard stop. After the hard one the
+# model gets no tools, so it must answer, and the loop always ends.
+SOFT_NAG = 8  # tool calls
+HARD_NAG = 16
+
+MAX_SUBAGENTS = 4
+
+
+def agent_loop(
+    messages: list[dict], steps: list[dict], schemas: list[dict] = MAIN_SCHEMAS
+) -> Generator[dict, None, tuple[str, bool]]:
+    """Call the model and run the tools it asks for until it answers.
+
+    Yields events for the browser as it goes. Returns (answer, finished): finished is False
+    if the answer is empty or the model was stopped by the hard nag.
+    """
+    calls, nagged = 0, False  # tool calls so far, and whether the soft nag was sent
+    while True:
+        stopped = calls >= HARD_NAG  # after the hard nag: no tools, so the model must answer
+        text, tool_calls = "", []
+        for kind, piece in stream_model(messages, steps, [] if stopped else schemas):
+            if kind == "tool_calls":
+                tool_calls = piece
+            else:
+                text += piece if kind == "text" else ""
+                yield {kind: piece}
+
+        if not tool_calls or stopped:
+            return text, bool(text) and not stopped
+
+        messages.append({"role": "assistant", "content": text, "tool_calls": tool_calls})
+        for call in tool_calls:
+            name, arguments = call["function"]["name"], call["function"]["arguments"]
+            yield {"tool": {"name": name, "arguments": arguments}}
+            if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
+                result = yield from run_subagents(arguments, steps)
+            else:
+                result = tools.run(name, arguments)
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+            calls += 1
+
+        if calls >= HARD_NAG or (calls >= SOFT_NAG and not nagged):
+            level = "hard" if calls >= HARD_NAG else "soft"
+            nagged = True
+            yield {"nag": {"level": level, "calls": calls}}
+            reminder = HARD_NAG_TEXT if level == "hard" else SOFT_NAG_TEXT
+            messages.append({"role": "user", "content": reminder.format(calls=calls)})
+
+
+def run_to_end(loop: Generator):
+    """Run a generator to the end, ignoring what it yields; returns what it returns."""
+    while True:
+        try:
+            next(loop)
+        except StopIteration as end:
+            return end.value
+
+
+def run_subagents(arguments: str, steps: list[dict]) -> Generator[dict, None, str]:
+    """The run_subagents tool: run each task in parallel in its own sub agent.
+
+    Yields events for the browser's Sub agents card; returns all their answers as one text.
+    """
+    try:
+        tasks = [str(task) for task in json.loads(arguments)["tasks"]][:MAX_SUBAGENTS]
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        return f"Error: bad arguments for run_subagents: {error}"
+    if not tasks:
+        return "Error: give at least one task."
+
+    yield {"agents": tasks}
+    results = [""] * len(tasks)
+    with ThreadPoolExecutor(len(tasks)) as pool:
+        jobs = {pool.submit(run_subagent, task, i + 1, steps): i for i, task in enumerate(tasks)}
+        for i in jobs.values():
+            yield {"agent": {"index": i, "status": "running"}}
+        for job in as_completed(jobs):  # in the order they finish
+            i = jobs[job]
+            results[i], finished = job.result()
+            yield {"agent": {"index": i, "status": "done" if finished else "failed"}}
+
+    return "\n\n".join(
+        f"Sub agent {i + 1} ({task}):\n{result or 'Not finished.'}"
+        for i, (task, result) in enumerate(zip(tasks, results))
+    )
+
+
+def run_subagent(task: str, number: int, steps: list[dict]) -> tuple[str, bool]:
+    """One sub agent: a fresh conversation with just its task. Returns (answer, finished)."""
+    messages = [
+        {"role": "system", "content": build_system_prompt()},
+        {"role": "user", "content": f"{task}\n\n{SUBAGENT_RULES}"},
+    ]
+    # Its own list, since sub agents run in parallel; added to the turn's steps when it ends.
+    own: list[dict] = []
+    try:
+        return run_to_end(agent_loop(messages, own, tools.schemas))
+    except httpx.HTTPError:
+        return "", False
+    finally:
+        for step in own:
+            step["subagent"] = number
+        steps.extend(own)

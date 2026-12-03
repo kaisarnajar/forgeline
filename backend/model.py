@@ -41,11 +41,12 @@ def switch_model(name: str) -> None:
 
 
 def stream_model(
-    messages: list[dict], calls: list[dict], tools: list[dict]
+    messages: list[dict], steps: list[dict], tools: list[dict], purpose: str | None = None
 ) -> Iterator[tuple[str, Any]]:
     """Yield ("reasoning"|"text", piece), then ("usage", {...}) and ("tool_calls", [...]).
 
-    Records the request and raw chunks in `calls` for /inspect, filled in as they arrive.
+    Records the call in `steps` for /inspect: the request, and the raw chunks as they arrive.
+    `purpose` labels calls that aren't the agent's own ("summary" or "plan").
     """
     payload = {
         "model": current_model,
@@ -55,12 +56,11 @@ def stream_model(
     }
     if tools:  # some APIs refuse an empty list
         payload["tools"] = tools
-    chunks: list[dict] = []
-    calls.append({
-        "time": datetime.now().strftime("%H:%M:%S"),
-        "request": payload,
-        "response": chunks,
-    })
+    chunks: list[dict] = []  # filled in below; Inspect reads it live while the reply streams
+    step = {"time": datetime.now().strftime("%H:%M:%S"), "request": payload, "response": chunks}
+    if purpose:
+        step["purpose"] = purpose
+    steps.append(step)
 
     try:
         with httpx.stream(

@@ -35,8 +35,8 @@ function JsonValue({ value }: { value: unknown }) {
 }
 
 // One key and its value; objects and arrays fold with a click.
-function JsonNode({ name, value, open: startOpen }: { name: string; value: unknown; open: boolean }) {
-  const [open, setOpen] = useState(startOpen);
+function JsonNode({ name, value }: { name: string; value: unknown }) {
+  const [open, setOpen] = useState(true);
   const key = <span className="json-key">{name}:</span>;
   if (value === null || typeof value !== "object") {
     return (
@@ -55,7 +55,7 @@ function JsonNode({ name, value, open: startOpen }: { name: string; value: unkno
       {open && (
         <div className="json-children">
           {entries.map(([k, v]) => (
-            <JsonNode key={k} name={k} value={v} open={false} />
+            <JsonNode key={k} name={k} value={v} />
           ))}
         </div>
       )}
@@ -63,11 +63,11 @@ function JsonNode({ name, value, open: startOpen }: { name: string; value: unkno
   );
 }
 
-// A JSON value as a foldable tree: only the first level is open to start.
+// A JSON value as a foldable tree: all open to start, folded with a click.
 export default function JsonTree({ name, value }: { name: string; value: unknown }) {
   return (
     <div className="json-tree">
-      <JsonNode name={name} value={value} open />
+      <JsonNode name={name} value={value} />
     </div>
   );
 }

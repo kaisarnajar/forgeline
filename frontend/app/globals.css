@@ -970,3 +970,56 @@ button:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
+/* Inspect's Raw JSON: a foldable tree, colored like the timeline. */
+.json-tree {
+  margin-top: 6px;
+  padding: 6px 8px 6px 1.6em; /* room for the ▸ arrows, which hang left */
+  border-radius: 6px;
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.json-row {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.json-toggle,
+.json-long {
+  cursor: pointer;
+}
+.json-toggle:hover,
+.json-long:hover {
+  background: var(--muted);
+}
+.json-arrow {
+  display: inline-block;
+  width: 1em;
+  margin-left: -1em;
+  color: var(--text-subtle);
+}
+.json-children {
+  margin-left: 6px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+.json-key { color: var(--request); }
+.json-hint { color: var(--text-subtle); }
+.json-string { color: var(--response); white-space: pre-wrap; word-break: break-word; }
+.json-number { color: var(--tool-call); }
+.json-boolean,
+.json-null { color: var(--tool-result); }
+.json-long {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+}

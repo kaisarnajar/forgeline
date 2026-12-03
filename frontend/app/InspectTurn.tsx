@@ -1,4 +1,5 @@
 import { Fragment, ReactNode } from "react";
+import JsonTree from "./JsonTree";
 
 type ToolCall = { id: string; function: { name: string; arguments: string } };
 
@@ -55,10 +56,8 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
         const rawJson = (
           <details>
             <summary>Raw JSON</summary>
-            <h4>Request</h4>
-            <pre>{JSON.stringify(step.request, null, 2)}</pre>
-            <h4>Response</h4>
-            <pre>{JSON.stringify(step.response, null, 2)}</pre>
+            <JsonTree name="request" value={step.request} />
+            <JsonTree name="response" value={step.response} />
           </details>
         );
 

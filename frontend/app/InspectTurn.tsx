@@ -17,7 +17,8 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan"; // summary = context compression; plan = /plan's planning call
+  purpose: "agent" | "summary" | "plan"; // summary = context compression; plan = the planning call
+  subagent: number | null; // which sub agent made the call; null for the main agent
 };
 
 export type Turn = {
@@ -45,10 +46,12 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
       {turn.steps.map((step, i) => {
         const message = step.response?.choices?.[0]?.message;
         const tokens = step.response?.usage?.prompt_tokens;
-        // Tool results arrive in the next call's request, as "tool" messages.
-        const nextMessages = turn.steps[i + 1]?.request.messages ?? [];
-        // Agent calls are numbered on their own, skipping the summary call.
-        const callNumber = turn.steps.slice(0, i + 1).filter((s) => s.purpose === "agent").length;
+        // Each agent (main or sub) has its own calls: numbered on their own, skipping summary/plan.
+        const sameAgent = (s: Step) => s.purpose === "agent" && s.subagent === step.subagent;
+        // Tool results arrive in the same agent's next call, as "tool" messages.
+        const nextMessages = turn.steps.slice(i + 1).find(sameAgent)?.request.messages ?? [];
+        const callNumber = turn.steps.slice(0, i + 1).filter(sameAgent).length;
+        const agent = step.subagent ? `Sub agent ${step.subagent} · ` : "";
         const rawJson = (
           <details>
             <summary>Raw JSON</summary>
@@ -110,11 +113,13 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
           <Fragment key={i}>
             <Entry
               kind="model"
-              title={`Model call ${callNumber}${tokens ? ` · ${tokens} prompt tokens` : ""}`}
+              title={`${agent}Model call ${callNumber}${tokens ? ` · ${tokens} prompt tokens` : ""}`}
             >
               <p>
                 {callNumber === 1
-                  ? "Sent the system prompt and your message."
+                  ? step.subagent
+                    ? "Sent the system prompt and its task (a fresh context)."
+                    : "Sent the system prompt and your message."
                   : "Sent everything above again, now with the tool results."}{" "}
                 ({step.request.messages.length} messages)
               </p>
@@ -150,7 +155,7 @@ export default function InspectTurn({ turn }: { turn: Turn }) {
                 );
               })
             ) : (
-              <Entry kind="answer" title="Final answer">
+              <Entry kind="answer" title={step.subagent ? `Sub agent ${step.subagent} · result (sent back to the main agent)` : "Final answer"}>
                 <pre>{message?.content || "(still writing...)"}</pre>
               </Entry>
             )}

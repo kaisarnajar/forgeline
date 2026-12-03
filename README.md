@@ -28,6 +28,7 @@ client.py (terminal)       -->
   | `search_files` | Searches file contents with a regular expression |
   | `run_command` | Runs one simple command from an allowed list (`ls`, `grep`, `git status`, ...) |
   | `load_skill` | Loads a skill's full instructions (see Skills below) |
+  | `run_subagents` | Hands 2–4 independent tasks to sub agents that work in parallel (see Sub agents below) |
 
 - **Sandbox.** The tools can only reach the [workspace/](workspace/) folder.
   Paths that try to leave it (`../`, absolute paths, symlinks) are refused,
@@ -56,6 +57,14 @@ client.py (terminal)       -->
   when it's done. When all steps are finished, the model sums up what was done.
   Each step sees the earlier steps' results but not their tool output, to keep
   the context small. The planning call shows in Inspect.
+- **Sub agents.** The main agent can hand independent tasks (like creating
+  separate files) to up to 4 sub agents with `run_subagents`. They run in
+  parallel, each with its own fresh context (just the system prompt and its
+  task) and the normal tools; sub agents can't start more sub agents. Only each
+  sub agent's final answer goes back to the main agent, which then carries on.
+  The chat shows a "Sub agents" card with a spinner per sub agent, and Inspect
+  shows each sub agent's model calls. With Ollama, the model calls run truly in
+  parallel only if `OLLAMA_NUM_PARALLEL` is above 1; otherwise they take turns.
 - **Skills.** Instructions for specific tasks that would be too long to send
   every time. Each is a `skills/<name>/SKILL.md` file in the workspace: front-matter
   (`name` and `description` between `---` lines), then the full instructions.

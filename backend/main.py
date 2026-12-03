@@ -5,6 +5,7 @@ import json
 import os
 import re
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
@@ -23,6 +24,38 @@ tools = setup_tools()
 
 # Most model calls per agent loop, so a model that keeps calling tools can't loop forever.
 MAX_STEPS = 10
+
+# Sub agents: only the main agent gets this tool; each sub agent runs with the normal tools.
+MAX_SUBAGENTS = 4
+SUBAGENTS_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "run_subagents",
+        "description": (
+            "Run 2 to 4 independent tasks in parallel, each by a sub agent with its own tools "
+            "and a fresh context. Use it only when the tasks don't depend on each other, like "
+            "creating separate files. Each task must be self-contained, since a sub agent sees "
+            "nothing else. You get back each sub agent's final answer."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "tasks": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "One complete task description per sub agent",
+                },
+            },
+            "required": ["tasks"],
+        },
+    },
+}
+MAIN_SCHEMAS = tools.schemas + [SUBAGENTS_SCHEMA]
+SUBAGENT_RULES = (
+    "You are a sub agent: do only this task, using your tools. Don't say something is done "
+    "unless a tool did it. Your final reply goes to the main agent, so say in one or two "
+    "sentences what you did or found."
+)
 
 # Read on every request, so edits apply to the next message without a restart.
 SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
@@ -73,7 +106,8 @@ Reply with only a numbered list, one step per line, and nothing else:
 NO_PLAN_RULE = """
 
 But if the request is small (a question, a chat, or something a few tool calls can do), \
-don't plan it: reply with only NO PLAN."""
+or is a few independent tasks that sub agents can do in parallel, don't plan it: reply \
+with only NO PLAN."""
 PLAN_LINE = re.compile(r"\s*\d+[.)]\s+(.+)")  # "1. Do this" or "1) Do this"
 STEP_RULES = (
     "Use your tools to actually do it, for example write_file to create a file. "
@@ -144,7 +178,7 @@ def auto_compact(messages: list[dict], steps: list[dict]) -> str:
     if len(messages) <= 2:  # just the system prompt and the new message
         return ""
     try:
-        if count_tokens(messages, tools.schemas) <= COMPRESS_AT:
+        if count_tokens(messages, MAIN_SCHEMAS) <= COMPRESS_AT:
             return ""
         summary = summarize(messages[1:-1], steps)
     except (httpx.HTTPError, KeyError):
@@ -178,11 +212,14 @@ def event(data: dict) -> str:
     return f"data: {json.dumps(data)}\n\n"
 
 
-def agent_loop(messages: list[dict], steps: list[dict]) -> Generator[dict, None, str]:
+def agent_loop(
+    messages: list[dict], steps: list[dict], schemas: list[dict] | None = None
+) -> Generator[dict, None, str]:
     """Call the model, run the tools it asks for, repeat until it answers; returns the answer."""
+    schemas = MAIN_SCHEMAS if schemas is None else schemas
     for _ in range(MAX_STEPS):
         text, tool_calls = "", []
-        for kind, piece in stream_model(messages, steps, tools.schemas):
+        for kind, piece in stream_model(messages, steps, schemas):
             if kind == "tool_calls":
                 tool_calls = piece
             else:
@@ -196,11 +233,61 @@ def agent_loop(messages: list[dict], steps: list[dict]) -> Generator[dict, None,
         for call in tool_calls:
             name, arguments = call["function"]["name"], call["function"]["arguments"]
             yield {"tool": {"name": name, "arguments": arguments}}
-            result = tools.run(name, arguments)
+            if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
+                result = yield from run_subagents(arguments, steps)
+            else:
+                result = tools.run(name, arguments)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
     yield {"error": f"Stopped after {MAX_STEPS} steps without a final answer."}
     return ""
+
+
+def run_subagent(task: str, number: int, steps: list[dict]) -> str:
+    """One sub agent: a fresh conversation with just its task; returns only its final answer."""
+    messages = [
+        {"role": "system", "content": build_system_prompt()},
+        {"role": "user", "content": f"{task}\n\n{SUBAGENT_RULES}"},
+    ]
+    own: list[dict] = []  # its model calls, added to Inspect when it finishes
+    loop = agent_loop(messages, own, tools.schemas)  # no run_subagents: sub agents can't nest
+    try:
+        while True:
+            next(loop)
+    except StopIteration as done:
+        return done.value
+    except httpx.HTTPError:
+        return ""
+    finally:
+        for step in own:
+            step["subagent"] = number
+        steps.extend(own)
+
+
+def run_subagents(arguments: str, steps: list[dict]) -> Generator[dict, None, str]:
+    """Run the tasks in parallel, each in its own sub agent; returns their final answers."""
+    try:
+        tasks = [str(task) for task in json.loads(arguments)["tasks"]][:MAX_SUBAGENTS]
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        return f"Error: bad arguments for run_subagents: {error}"
+    if not tasks:
+        return "Error: give at least one task."
+
+    yield {"agents": tasks}
+    results = [""] * len(tasks)
+    with ThreadPoolExecutor(len(tasks)) as pool:
+        futures = {pool.submit(run_subagent, task, i + 1, steps): i for i, task in enumerate(tasks)}
+        for i in futures.values():
+            yield {"agent": {"index": i, "status": "running"}}
+        for future in as_completed(futures):
+            i = futures[future]
+            results[i] = future.result()
+            yield {"agent": {"index": i, "status": "done" if results[i] else "failed"}}
+
+    return "\n\n".join(
+        f"Sub agent {i + 1} ({task}):\n{result or 'Not finished.'}"
+        for i, (task, result) in enumerate(zip(tasks, results))
+    )
 
 
 def make_plan(messages: list[dict], steps: list[dict], forced: bool) -> list[str]:
@@ -325,10 +412,10 @@ def compact(request: ChatRequest) -> dict:
     # What the next request will start with, so /tokens describes the compacted chat.
     turn["context"] = {
         "messages": [{"role": "system", "content": build_system_prompt()}, summary_message(summary)],
-        "tools": tools.schemas,
+        "tools": MAIN_SCHEMAS,
     }
     try:
-        tokens = count_tokens(turn["context"]["messages"], tools.schemas)
+        tokens = count_tokens(turn["context"]["messages"], MAIN_SCHEMAS)
     except (httpx.HTTPError, KeyError):
         tokens = None
     return {"summary": summary, "tokens": tokens}
@@ -346,6 +433,7 @@ def inspect(session_id: str = "default") -> list[dict]:
                     "request": step["request"],
                     "response": combine_chunks(step["response"]),
                     "purpose": step.get("purpose", "agent"),
+                    "subagent": step.get("subagent"),  # its number; None for the main agent
                 }
                 for step in turn["steps"]
             ],
@@ -373,7 +461,7 @@ def token_breakdown(session_id: str = "default") -> dict:
     request, step = None, None  # step stays None for the compacted chat: it has no reply
     for turn in sessions.get(session_id, []):
         for turn_step in turn["steps"]:
-            if turn_step.get("purpose", "agent") == "agent":
+            if turn_step.get("purpose", "agent") == "agent" and "subagent" not in turn_step:
                 request, step = turn_step["request"], turn_step
         if "context" in turn:
             request, step = turn["context"], None

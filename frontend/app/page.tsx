@@ -12,12 +12,12 @@ const EXAMPLE_PROMPTS = [
 ];
 
 type ChatMessage = {
-  // plan = the /plan task list; section = a step header like "Step 1 of 3: ..."
-  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "section";
+  // plan = the task list; agents = the sub agents card; section = a step header like "Step 1 of 3: ..."
+  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section";
   text: string;
   reasoning?: string;
   summary?: string; // on a compaction note: replaces every message before it
-  tasks?: Task[]; // on a plan message
+  tasks?: Task[]; // on a plan or agents message
 };
 
 type Task = { text: string; status: "pending" | "running" | "done" | "failed" };
@@ -27,13 +27,13 @@ function withInlineCode(text: string) {
   return text.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
 
-// The /plan task list: a spinner on the running task, ✓ or ✕ once done.
-function PlanCard({ tasks }: { tasks: Task[] }) {
+// A task list (the plan, or the sub agents): a spinner while running, ✓ or ✕ once done.
+function PlanCard({ title, tasks }: { title: string; tasks: Task[] }) {
   const done = tasks.filter((task) => task.status === "done").length;
   return (
     <>
       <div className="plan-title">
-        <strong>Plan</strong>
+        <strong>{title}</strong>
         <span>
           {done} of {tasks.length} done
         </span>
@@ -407,10 +407,10 @@ export default function ChatPage() {
     atBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < AT_BOTTOM_PX;
   }
 
-  // Update one task's status in the latest plan card.
-  function setTaskStatus(index: number, status: Task["status"]) {
+  // Update one task's status in the latest plan (or sub agents) card.
+  function setTaskStatus(role: "plan" | "agents", index: number, status: Task["status"]) {
     setMessages((prev) => {
-      const at = prev.findLastIndex((m) => m.role === "plan");
+      const at = prev.findLastIndex((m) => m.role === role);
       const tasks = prev[at].tasks!.map((task, i) => (i === index ? { ...task, status } : task));
       return prev.map((m, i) => (i === at ? { ...m, tasks } : m));
     });
@@ -468,9 +468,15 @@ export default function ChatPage() {
             const tasks = data.plan.map((text: string) => ({ text, status: "pending" }));
             setMessages((prev) => [...prev, { role: "plan", text: "", tasks }]);
           }
-          if (data.task) setTaskStatus(data.task.index, data.task.status);
+          if (data.task) setTaskStatus("plan", data.task.index, data.task.status);
+          if (data.agents) {
+            const tasks = data.agents.map((text: string) => ({ text, status: "pending" }));
+            setMessages((prev) => [...prev, { role: "agents", text: "", tasks }]);
+          }
+          if (data.agent) setTaskStatus("agents", data.agent.index, data.agent.status);
           if (data.section) addMessage("section", data.section);
-          if (data.tool) addMessage("tool", describeTool(data.tool));
+          // run_subagents shows as the Sub agents card instead.
+          if (data.tool && data.tool.name !== "run_subagents") addMessage("tool", describeTool(data.tool));
           if (data.reasoning) appendToReply("reasoning", data.reasoning);
           if (data.text) appendToReply("text", data.text);
           if (data.reasoning || data.text) setStreamedTokens((n) => n + 1);
@@ -595,7 +601,7 @@ export default function ChatPage() {
             {message.role === "assistant" ? (
               <Markdown text={message.text} />
             ) : message.tasks ? (
-              <PlanCard tasks={message.tasks} />
+              <PlanCard title={message.role === "agents" ? "Sub agents" : "Plan"} tasks={message.tasks} />
             ) : message.role === "section" ? (
               <span>{withInlineCode(message.text)}</span>
             ) : (
@@ -603,7 +609,7 @@ export default function ChatPage() {
             )}
           </div>
         ))}
-        {loading && ["user", "tool", "plan", "section"].includes(messages[messages.length - 1]?.role) && (
+        {loading && ["user", "tool", "plan", "agents", "section"].includes(messages[messages.length - 1]?.role) && (
           <div className="message assistant thinking" aria-label="Thinking">
             <span />
             <span />

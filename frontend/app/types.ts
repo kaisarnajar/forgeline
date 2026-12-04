@@ -4,8 +4,9 @@ export type Task = { text: string; status: "pending" | "running" | "done" | "fai
 
 export type ChatMessage = {
   // plan = the task list; agents = the sub agents card; section = a step header like "Step 1 of 3: ...";
-  // notification = a background job's results, sent to the main agent like a user message
-  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section" | "notification";
+  // notification = a background job's results, sent to the main agent like a user message;
+  // listing = a command's output, like /worktrees (never sent to the model)
+  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section" | "notification" | "listing";
   text: string;
   reasoning?: string;
   summary?: string; // on a compaction note: replaces every message before it

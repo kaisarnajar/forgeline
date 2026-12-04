@@ -41,6 +41,10 @@ ALLOWED_COMMANDS = {
 BLOCKED_ARGUMENTS = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls"}
 SHELL_CHARACTERS = set(";&|<>`$\n")
 COMMAND_TIMEOUT = 15  # seconds
+# Stops git in workspace/ from finding Forgeline's own repository above it.
+GIT_ENV = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORKSPACE.parent)}
+WORKTREES_FOLDER = "worktrees"  # inside each repo: worktrees/<branch>
+BRANCH_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 # ---- Helpers ----
@@ -216,12 +220,10 @@ def run_command(command: str) -> str:
         if arg.startswith(("/", "~")) or ".." in arg:
             return f"Error: {arg} points outside the workspace."
 
-    # Stops git in workspace/ from finding Forgeline's own repository above it.
-    env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORKSPACE.parent)}
     try:
         # No shell: the command runs exactly as split above.
         result = subprocess.run(
-            args, cwd=WORKSPACE, env=env, capture_output=True, text=True, timeout=COMMAND_TIMEOUT
+            args, cwd=WORKSPACE, env=GIT_ENV, capture_output=True, text=True, timeout=COMMAND_TIMEOUT
         )
     except FileNotFoundError:
         return f"Error: {program} is not installed."
@@ -229,6 +231,72 @@ def run_command(command: str) -> str:
         return f"Error: the command took longer than {COMMAND_TIMEOUT} seconds and was stopped."
     output = (result.stdout + result.stderr) or "(no output)"
     return f"Exit code {result.returncode}\n{cut_off(output)}"
+
+
+# ---- Worktrees ----
+# A worktree is a second working folder backed by the same repo, checked out to its own
+# branch: a file written in one can't touch the other. So parallel agents can each get one.
+# Merging the winner and removing the rest is plain git, done by the user.
+
+
+def git(repo: Path, *args: str) -> str:
+    """Run git in a repo; returns its output, or raises ValueError with git's error."""
+    result = subprocess.run(
+        ["git", *args], cwd=repo, env=GIT_ENV, capture_output=True, text=True, timeout=COMMAND_TIMEOUT
+    )
+    if result.returncode != 0:
+        raise ValueError(result.stderr.strip() or f"git {args[0]} failed")
+    return result.stdout
+
+
+def git_repo(path: str) -> Path:
+    """The repo at path; raises ValueError unless it's a git repo's main folder."""
+    repo = safe_path(path)
+    if not (repo / ".git").is_dir():  # a worktree has a .git file, not a folder
+        raise ValueError(f"{path} is not a git repository. Worktrees need one first (Forgeline doesn't run git init).")
+    return repo
+
+
+def list_worktrees(repo: Path) -> str:
+    """Each of the repo's worktrees: folder (from the workspace), commit and branch."""
+    lines = []
+    for line in git(repo, "worktree", "list").splitlines():
+        folder, rest = line.split(maxsplit=1)
+        path = Path(folder).resolve()
+        shown = path.relative_to(WORKSPACE).as_posix() if path.is_relative_to(WORKSPACE) else str(path)
+        lines.append(f"{shown}  {rest}")
+    return "\n".join(lines)
+
+
+def worktree(action: str, repo: str = ".", branch: str = "") -> str:
+    try:
+        folder = git_repo(repo)
+        if action == "list":
+            return list_worktrees(folder)
+        if action != "create":
+            return "Error: action must be create or list."
+        if not BRANCH_PATTERN.fullmatch(branch):
+            return "Error: give a branch name of letters, digits, dots, dashes or underscores, e.g. exp-a."
+        git(folder, "worktree", "add", f"{WORKTREES_FOLDER}/{branch}", "-b", branch)
+    except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+        return f"Error: {error}"
+
+    # Keep the worktrees out of the main folder's git status.
+    exclude = folder / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    current = exclude.read_text(errors="replace") if exclude.exists() else ""
+    if f"/{WORKTREES_FOLDER}/" not in current:
+        with exclude.open("a") as file:
+            file.write(f"\n/{WORKTREES_FOLDER}/\n")
+    path = (folder / WORKTREES_FOLDER / branch).relative_to(WORKSPACE).as_posix()
+    return f"Created {path} on the new branch {branch}. Work there; the main folder is untouched.\n\n{list_worktrees(folder)}"
+
+
+def all_worktrees() -> str:
+    """Every repo in the workspace (itself, or a folder one level down) with its worktrees."""
+    repos = [WORKSPACE] + sorted(p for p in WORKSPACE.iterdir() if (p / ".git").is_dir())
+    found = [list_worktrees(repo) for repo in repos if (repo / ".git").is_dir()]
+    return "\n\n".join(found) or "No git repositories in the workspace."
 
 
 # ---- Skills ----
@@ -373,6 +441,21 @@ RUN_COMMAND_SCHEMA = schema(
     ["command"],
 )
 
+WORKTREE_SCHEMA = schema(
+    "worktree",
+    "Git worktrees: a second working folder of a git repo, on its own branch, so work there "
+    "can't touch the main folder or other worktrees. action=create makes <repo>/worktrees/<branch> "
+    "on a new branch from the current commit; action=list shows the repo's worktrees. Use one "
+    "per approach (or per sub agent or teammate) to try things side by side. The repo must "
+    "already be a git repository.",
+    {
+        "action": {"type": "string", "enum": ["create", "list"]},
+        "repo": {"type": "string", "description": "The repo's folder, relative to the workspace. Default: the workspace itself."},
+        "branch": {"type": "string", "description": "create: the new branch, also the folder name, e.g. exp-a"},
+    },
+    ["action"],
+)
+
 LOAD_SKILL_SCHEMA = schema(
     "load_skill",
     "Load the full instructions of a skill listed in the Skills section of the system prompt. "
@@ -458,4 +541,5 @@ def setup_tools() -> ToolRegistry:
     registry.register(SEARCH_FILES_SCHEMA, search_files)
     registry.register(RUN_COMMAND_SCHEMA, run_command)
     registry.register(LOAD_SKILL_SCHEMA, load_skill)
+    registry.register(WORKTREE_SCHEMA, worktree)
     return registry

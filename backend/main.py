@@ -27,6 +27,7 @@ from backend.model import combine_chunks, count_tokens, list_models, switch_mode
 from backend.plan import plan_and_execute
 from backend.prompts import build_system_prompt
 from backend.token_count import breakdown, latest_request
+from backend.tools import all_worktrees
 
 app = FastAPI(title="Forgeline")
 
@@ -200,6 +201,15 @@ def list_jobs(session_id: str = "default") -> list[dict]:
         }
         for job in jobs.jobs.get(session_id, [])
     ]
+
+
+@app.get("/worktrees")
+def worktrees() -> dict:
+    """/worktrees: every repo in the workspace and its worktrees, one per line."""
+    try:
+        return {"text": all_worktrees()}
+    except (ValueError, OSError) as error:
+        raise HTTPException(status_code=502, detail=f"Could not list worktrees: {error}")
 
 
 @app.get("/tokens")

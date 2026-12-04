@@ -28,6 +28,7 @@ client.py (terminal)       -->
   | `search_files` | Searches file contents with a regular expression |
   | `run_command` | Runs one simple command from an allowed list (`ls`, `grep`, `git status`, ...) |
   | `load_skill` | Loads a skill's full instructions (see Skills below) |
+  | `worktree` | Creates or lists git worktrees of a repo in the workspace (see Git worktrees below) |
   | `run_subagents` | Hands 2–4 independent tasks to sub agents that work in parallel (see Sub agents below) |
   | `team` | Hires teammates and runs a list of tasks through them (see Autonomous teams below) |
 
@@ -96,6 +97,17 @@ client.py (terminal)       -->
   only to the lead. Each runs its own quiet agent loop on a background thread.
   Each chat has its own team, kept in memory; Inspect labels a teammate's calls
   with its name.
+- **Git worktrees.** A worktree is a second working folder backed by the same
+  repo, checked out to its own branch: a file written in one can't touch the
+  other. The `worktree` tool's `create` action runs `git worktree add
+  worktrees/<branch> -b <branch>` inside a repo in the workspace, so the agent (or
+  each sub agent or teammate) can try an approach in its own folder while the
+  main folder stays untouched; `list` shows them. The repo must already be a git
+  repository (Forgeline doesn't run `git init`), and `worktrees/` is added to the
+  repo's `.git/info/exclude` so it doesn't show up in the main folder's `git
+  status`. Comparing, merging the winner (`git merge exp-a`) and removing the rest
+  (`git worktree remove worktrees/exp-b`) is plain git, done by you. `/worktrees`
+  lists every repo in the workspace with its worktrees.
 - **Saved chats.** The sidebar on the left lists your chats, newest first. Click
   one to go back to it (its Inspect history comes back too), start a new one with
   "+ New chat", pin one to the Pinned section at the top with the pin icon, or
@@ -125,6 +137,7 @@ client.py (terminal)       -->
   | `/model` | Lists the models Ollama has downloaded and switches between them |
   | `/compact` | Summarizes the whole chat now, whatever its size; the summary is sent instead of the earlier messages from then on |
   | `/plan <task>` | Always plans the task first, then does it step by step (see Plan and execute above) |
+  | `/worktrees` | Lists every git repo in the workspace with its worktrees: folder, commit and branch |
   | `/tokens` | Shows where the chat's tokens go: system prompt, tool definitions, messages, tool calls, tool results and the reply (also opens by clicking the token count above the chat box) |
 
 ## Screenshots
@@ -181,7 +194,7 @@ backend/
   compaction.py       Context compression (auto-compact and /compact)
   token_count.py      The /tokens breakdown
   prompts.py          The system prompt and the other prompts (summary, planner, nags, ...)
-  tools.py            The agent's tools, the sandbox check and skills
+  tools.py            The agent's tools, the sandbox check, worktrees and skills
   model.py            Talks to the model (and to Ollama for /model)
   system_prompt.md    The base system prompt sent with every request
 frontend/             Next.js (React + TypeScript) app

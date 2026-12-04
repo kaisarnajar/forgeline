@@ -305,6 +305,13 @@ export default function ChatPage() {
     }
   }
 
+  async function showWorktrees() {
+    const response = await fetch("/worktrees");
+    const data = await response.json();
+    if (!response.ok) return addMessage("error", data.detail ?? "Could not list worktrees.");
+    addMessage("listing", data.text);
+  }
+
   // Slash commands: handled here, never sent to the model.
   const commands = [
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
@@ -313,6 +320,7 @@ export default function ChatPage() {
     { name: "/tokens", description: "Show where the chat's tokens go", run: toggleBreakdown },
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
     { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
+    { name: "/worktrees", description: "List the git worktrees in the workspace", run: showWorktrees },
   ];
   type Command = (typeof commands)[number];
 

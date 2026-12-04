@@ -1378,3 +1378,17 @@ button:disabled {
 button.danger {
   background: var(--error);
 }
+
+/* A command's output, like /worktrees: monospace lines in a box. */
+.message.listing {
+  align-self: flex-start;
+  flex-shrink: 0; /* overflow-x: auto would let the chat's flex column squash it */
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: pre;
+  overflow-x: auto;
+}

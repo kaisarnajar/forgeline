@@ -2,7 +2,7 @@
 
 Forgeline is an AI coding agent.
 
-![Forgeline answering a coding question](docs/screenshots/chat.jpg)
+![Forgeline writing a function and saving it to a file](docs/screenshots/chat.jpg)
 
 ## Status
 
@@ -101,9 +101,10 @@ client.py (terminal)       -->
 
 ![A thinking model's reasoning streaming in](docs/screenshots/thinking.jpg)
 
-**Inspect:** every request (blue) and response (green) in the current chat.
+**Inspect:** every model call in the chat on the left; the chosen call's tool call,
+result and exact request/response on the right.
 
-![The Inspect panel showing a request](docs/screenshots/inspect.jpg)
+![The Inspect window showing a write_file call](docs/screenshots/inspect.jpg)
 
 **Slash commands:** type `/` to see what's available.
 

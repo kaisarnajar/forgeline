@@ -59,6 +59,11 @@ client.py (terminal)       -->
   of the earlier messages, so the chat fits in the model's context. The summary
   call shows in Inspect.
 - **Streaming replies.** Answers appear piece by piece as the model writes them.
+- **Next-prompt suggestions.** When your latest message is an earlier one with
+  one word swapped ("fibonacci in Python" → "fibonacci in C++"), Forgeline
+  suggests the same swap on your other messages ("twoSum in C++") as chips
+  above the chat box; click one to send it. Worked out from the chat history
+  with a simple rule in the browser, with no extra model call.
 - **Stop.** While a reply runs, the send button turns into Stop. It ends the
   reply right away: the model stops writing (its connection is closed), tools
   still waiting don't start, and no further plan steps, sub agents or teammate
@@ -235,6 +240,7 @@ frontend/             Next.js (React + TypeScript) app
   app/InspectPanel.tsx The Inspect panel
   app/Inspector.tsx   Inspect: the list of model calls and the chosen call's details
   app/JsonTree.tsx    A foldable JSON tree, used in Inspect
+  app/suggest.ts      Next-prompt suggestions from the chat history
   app/globals.css     Styles
   next.config.ts      Forwards API calls to the backend
 workspace/            The agent's sandbox (files the agent creates are ignored by git)

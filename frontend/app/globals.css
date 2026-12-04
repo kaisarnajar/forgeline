@@ -1071,6 +1071,31 @@ button.send-button.busy {
   opacity: 0.4;
 }
 
+/* Next-prompt suggestions (suggest.ts): chips just above the chat box. */
+.next-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--text-subtle);
+  font-size: 0.8rem;
+}
+
+.next-prompts button {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.next-prompts button:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  filter: none;
+}
+
 /* Shown instead of Send while a reply runs. */
 button.stop-button {
   background: var(--text);

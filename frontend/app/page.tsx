@@ -15,6 +15,7 @@ import MessageList from "./MessageList";
 import PickList from "./PickList";
 import Sidebar from "./Sidebar";
 import StatusLine from "./StatusLine";
+import { suggestNext } from "./suggest";
 import { ChatMessage, ChatSummary, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
 export default function ChatPage() {
@@ -345,6 +346,10 @@ export default function ChatPage() {
   ];
   type Command = (typeof commands)[number];
 
+  // Next-prompt suggestions from what the user asked so far; shown while the chat box is empty.
+  const nextPrompts =
+    loading || input ? [] : suggestNext(messages.filter((m) => m.role === "user").map((m) => m.text));
+
   // While typing "/..." (no space yet), suggest the matching commands.
   const suggestions = input.startsWith("/") && !input.includes(" ") ? commands.filter((c) => c.name.startsWith(input)) : [];
   const [highlighted, setHighlighted] = useState(0);
@@ -541,6 +546,16 @@ export default function ChatPage() {
               </>
             )}
           />
+        )}
+        {nextPrompts.length > 0 && (
+          <div className="next-prompts">
+            <span>Try next:</span>
+            {nextPrompts.map((prompt) => (
+              <button key={prompt} type="button" onClick={() => sendMessage(prompt)}>
+                {prompt}
+              </button>
+            ))}
+          </div>
         )}
         <div className="composer">
           <textarea

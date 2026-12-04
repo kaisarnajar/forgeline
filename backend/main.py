@@ -5,6 +5,7 @@
     team.py         teams: teammates that keep their history
     jobs.py         background sub agent jobs
     safety.py       the safety check on each new message
+    stop.py         the Stop button: each reply's stop flag
     plan.py         plan and execute
     compaction.py   context compression (auto-compact and /compact)
     token_count.py  the /tokens breakdown
@@ -27,6 +28,7 @@ from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
 from backend.plan import plan_and_execute
 from backend.safety import refusal
+from backend.stop import new_flag, request_stop
 from backend.prompts import build_system_prompt
 from backend.token_count import breakdown, latest_request
 from backend.tools import all_worktrees
@@ -58,6 +60,10 @@ class SavedChat(BaseModel):
     messages: list[dict]  # as the browser shows them
 
 
+class StopRequest(BaseModel):
+    session_id: str
+
+
 class Pin(BaseModel):
     pinned: bool
 
@@ -80,6 +86,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
     messages = [{"role": "system", "content": build_system_prompt()}]
     messages += [m.model_dump() for m in request.messages]
     turn = new_turn(request.session_id, request.messages[-1].content)
+    stop = new_flag(request.session_id)
 
     def events():
         try:
@@ -92,9 +99,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 yield event({"text": refused})
                 return
             if request.notification:
-                loop = agent_loop(messages, turn["steps"], session_id=request.session_id)
+                loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop)
             else:
-                loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id)
+                loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop)
             for data in loop:
                 yield event(data)
         except httpx.HTTPError as error:
@@ -106,6 +113,12 @@ def chat(request: ChatRequest) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform"},
     )
+
+
+@app.post("/stop")
+def stop_reply(request: StopRequest) -> dict:
+    """The Stop button: end the chat's running reply (its tools, sub agents and teammates too)."""
+    return {"stopped": request_stop(request.session_id)}
 
 
 @app.post("/compact")

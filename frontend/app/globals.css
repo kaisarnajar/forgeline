@@ -1071,6 +1071,12 @@ button.send-button.busy {
   opacity: 0.4;
 }
 
+/* Shown instead of Send while a reply runs. */
+button.stop-button {
+  background: var(--text);
+  color: var(--bg);
+}
+
 /* Slash command suggestions and the model picker, shown just above the composer. */
 .command-suggestions {
   position: absolute;

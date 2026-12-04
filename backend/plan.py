@@ -2,6 +2,7 @@
 
 import json
 import re
+import threading
 from collections.abc import Generator
 
 from backend.agent import agent_loop
@@ -13,7 +14,7 @@ PLAN_LINE = re.compile(r"\s*\d+[.)]\s+(.+)")  # "1. Do this" or "1) Do this"
 
 
 def plan_and_execute(
-    messages: list[dict], steps: list[dict], forced: bool, session_id: str
+    messages: list[dict], steps: list[dict], forced: bool, session_id: str, stop: threading.Event
 ) -> Generator[dict, None, None]:
     """Answer the request: plan it and run each step, or, if no plan is needed, just answer it.
 
@@ -22,7 +23,7 @@ def plan_and_execute(
     """
     tasks = make_plan(messages, steps, forced)
     if not tasks:
-        yield from agent_loop(messages, steps, session_id=session_id)
+        yield from agent_loop(messages, steps, session_id=session_id, stop=stop)
         return
     yield {"plan": tasks}
 
@@ -33,6 +34,8 @@ def plan_and_execute(
     # Each step gets a fresh conversation: earlier steps go in as "Done so far", not as assistant
     # replies, because the model copied those ("I created X") instead of calling tools.
     for i, task in enumerate(tasks):
+        if stop.is_set():
+            return
         progress = "\n".join(done) or "Nothing yet."
         instructions = (
             f"{request}\n\nWe're doing this in steps:\n{plan}\n\nDone so far:\n{progress}\n\n"
@@ -43,17 +46,21 @@ def plan_and_execute(
         yield {"section": f"Step {i + 1} of {len(tasks)}: {task}"}
         yield {"task": {"index": i, "status": "running"}}
         # The chat's team carries over between steps; sub agents wait, since later steps need them.
-        result, finished = yield from agent_loop(conversation, steps, session_id=session_id, background=False)
+        result, finished = yield from agent_loop(
+            conversation, steps, session_id=session_id, background=False, stop=stop
+        )
         yield {"task": {"index": i, "status": "done" if finished else "failed"}}
 
         used = [describe_call(call) for m in conversation for call in m.get("tool_calls", [])]
         status = "" if finished else "(failed, not finished) "
         done.append(f"{i + 1}. {status}{result or 'Not finished.'} (tools used: {', '.join(used) or 'none'})")
 
+    if stop.is_set():
+        return
     progress = "\n".join(done)
     report = f"{request}\n\nWe did this in steps. What each step did:\n{progress}\n\n{REPORT_PROMPT}"
     yield {"section": "Summary"}
-    yield from agent_loop(history + [{"role": "user", "content": report}], steps)
+    yield from agent_loop(history + [{"role": "user", "content": report}], steps, stop=stop)
 
 
 def make_plan(messages: list[dict], steps: list[dict], forced: bool) -> list[str]:

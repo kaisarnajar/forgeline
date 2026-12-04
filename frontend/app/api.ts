@@ -15,12 +15,13 @@ export async function postJson(url: string, body: unknown) {
 }
 
 // POST to /chat and call onEvent for each Server-Sent Event as it arrives.
-// SSE is "data: {json}" blocks separated by a blank line.
-export async function streamChat(body: unknown, onEvent: (data: any) => void) {
+// SSE is "data: {json}" blocks separated by a blank line. Aborting `signal` drops the stream.
+export async function streamChat(body: unknown, onEvent: (data: any) => void, signal?: AbortSignal) {
   const response = await fetch("/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 

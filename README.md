@@ -59,6 +59,10 @@ client.py (terminal)       -->
   of the earlier messages, so the chat fits in the model's context. The summary
   call shows in Inspect.
 - **Streaming replies.** Answers appear piece by piece as the model writes them.
+- **Stop.** While a reply runs, the send button turns into Stop. It ends the
+  reply right away: the model stops writing (its connection is closed), tools
+  still waiting don't start, and no further plan steps, sub agents or teammate
+  tasks run. A tool already running finishes first.
 - **Works with any OpenAI-compatible model.** Local Ollama by default; Groq,
   OpenRouter and others through environment variables.
 - **System prompt.** Every request starts with the prompt in
@@ -206,6 +210,7 @@ backend/
   team.py             Autonomous teams: the roster, the shared task queue, the work loops
   jobs.py             Background sub agent jobs, followed by the browser at /jobs
   safety.py           The safety check on each new message
+  stop.py             The Stop button: each reply's stop flag
   plan.py             Plan and execute
   compaction.py       Context compression (auto-compact and /compact)
   token_count.py      The /tokens breakdown

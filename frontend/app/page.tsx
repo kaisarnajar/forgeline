@@ -23,6 +23,8 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false); // a reply (or a model switch, or /compact) is running
+  const [replying, setReplying] = useState(false); // a /chat reply is running, so Stop is shown
+  const replyAbort = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scroll = useAutoScroll<HTMLElement>([messages, loading]);
 
@@ -82,14 +84,33 @@ export default function ChatPage() {
     setBreakdownOpen(false);
     scroll.followAgain();
     setMessages((prev) => [...prev, sent]);
+    const abort = new AbortController();
+    replyAbort.current = abort;
+    setReplying(true);
     try {
       const history = toHistory([...messages, sent]);
-      await streamChat({ messages: history, session_id: sessionId, plan, notification }, handleEvent);
+      await streamChat({ messages: history, session_id: sessionId, plan, notification }, handleEvent, abort.signal);
     } catch (error) {
-      addMessage("error", errorText(error));
+      if (abort.signal.aborted) {
+        // The steps still spinning won't hear back, so mark them stopped (job cards update from /jobs).
+        const stopped = (tasks: Task[]) => tasks.map((t) => (t.status === "running" ? { ...t, status: "failed" as const } : t));
+        setMessages((prev) => [
+          ...prev.map((m) => (m.tasks && !m.job ? { ...m, tasks: stopped(m.tasks) } : m)),
+          { role: "info", text: "Stopped." },
+        ]);
+      } else addMessage("error", errorText(error));
     } finally {
+      replyAbort.current = null;
+      setReplying(false);
       setLoading(false);
     }
+  }
+
+  // The Stop button: the backend ends the reply (the model's writing, its tools, its sub
+  // agents); the browser stops listening right away rather than wait for that.
+  function stopReply() {
+    postJson("/stop", { session_id: sessionId }).catch(() => {});
+    replyAbort.current?.abort();
   }
 
   // One event from /chat.
@@ -536,19 +557,28 @@ export default function ChatPage() {
             autoComplete="off"
             autoFocus
           />
-          {/* Never disabled, so Enter still works for /inspect during a reply; "busy" only dims it. */}
-          <button type="submit" className={`send-button ${loading || !input.trim() ? "busy" : ""}`} aria-label="Send">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path
-                d="M12 19V5M5 12l7-7 7 7"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
+          {replying ? (
+            // Enter still submits the form during a reply, so commands like /inspect keep working.
+            <button type="button" className="send-button stop-button" onClick={stopReply} aria-label="Stop" title="Stop">
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" />
+              </svg>
+            </button>
+          ) : (
+            // Never disabled, so Enter still works for /inspect while e.g. /compact runs; "busy" only dims it.
+            <button type="submit" className={`send-button ${loading || !input.trim() ? "busy" : ""}`} aria-label="Send">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path
+                  d="M12 19V5M5 12l7-7 7 7"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
         </div>
         <p className="composer-hint">Enter to send · Shift+Enter for a new line · / for commands</p>
       </form>

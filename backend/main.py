@@ -54,6 +54,10 @@ class SavedChat(BaseModel):
     messages: list[dict]  # as the browser shows them
 
 
+class Pin(BaseModel):
+    pinned: bool
+
+
 def new_turn(session_id: str, user: str) -> dict:
     """Start recording a turn (one user message, or /compact) for /inspect."""
     turn = {"time": datetime.now().strftime("%H:%M:%S"), "user": user, "steps": []}
@@ -161,6 +165,15 @@ def get_chat(chat_id: str) -> dict:
 def save_chat(chat_id: str, chat: SavedChat) -> dict:
     """Save a chat after each reply."""
     chats.save(chat_id, chat.messages)
+    return {"ok": True}
+
+
+@app.put("/chats/{chat_id}/pin")
+def pin_chat(chat_id: str, pin: Pin) -> dict:
+    """Pin or unpin a chat."""
+    if chat_id not in chats.chats:
+        raise HTTPException(status_code=404, detail="No such chat.")
+    chats.pin(chat_id, pin.pinned)
     return {"ok": True}
 
 

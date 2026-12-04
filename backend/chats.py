@@ -19,10 +19,16 @@ def save(chat_id: str, messages: list[dict]) -> None:
         "title": title,
         "updated": datetime.now().isoformat(timespec="seconds"),
         "messages": messages,
+        "pinned": chats.get(chat_id, {}).get("pinned", False),  # saving keeps the pin
     }
 
 
+def pin(chat_id: str, pinned: bool) -> None:
+    """Pin a chat to the top of the sidebar, or unpin it."""
+    chats[chat_id]["pinned"] = pinned
+
+
 def listing() -> list[dict]:
-    """Every chat's id and title, most recently updated first."""
+    """Every chat's id, title and pin, most recently updated first."""
     newest_first = sorted(chats.values(), key=lambda chat: chat["updated"], reverse=True)
-    return [{"id": chat["id"], "title": chat["title"]} for chat in newest_first]
+    return [{"id": chat["id"], "title": chat["title"], "pinned": chat["pinned"]} for chat in newest_first]

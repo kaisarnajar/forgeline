@@ -5,7 +5,8 @@
 //   api.ts (talking to the backend), hooks.ts (dismiss and auto-scroll), types.ts
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { deleteChat, describeTool, errorText, listChats, loadChat, postJson, saveChat, streamChat, toHistory } from "./api";
+import { deleteChat, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory } from "./api";
+import ConfirmDialog from "./ConfirmDialog";
 import Header from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
 import InspectPanel from "./InspectPanel";
@@ -28,6 +29,7 @@ export default function ChatPage() {
   // Saved chats in the sidebar. The current chat is saved after each reply (when it's "unsaved").
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const unsaved = useRef(false);
+  const [toDelete, setToDelete] = useState<ChatSummary | null>(null); // asking "Delete this chat?"
 
   // Background jobs: finished reports wait here until the main agent is free.
   const [inbox, setInbox] = useState<{ job: number; report: string }[]>([]);
@@ -192,8 +194,14 @@ export default function ChatPage() {
     }
   }
 
+  async function togglePin(chat: ChatSummary) {
+    await pinChat(chat.id, !chat.pinned);
+    refreshChats();
+  }
+
+  // Called once the delete dialog is confirmed.
   async function removeChat(chat: ChatSummary) {
-    if (!window.confirm(`Delete "${chat.title}"? This can't be undone.`)) return;
+    setToDelete(null);
     await deleteChat(chat.id);
     if (chat.id === sessionId) showChat(crypto.randomUUID(), []);
     refreshChats();
@@ -426,7 +434,17 @@ export default function ChatPage() {
         disabled={loading}
         onNew={clearChat}
         onOpen={openChat}
-        onDelete={removeChat}
+        onPin={togglePin}
+        onDelete={setToDelete}
+      />
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Delete chat?"
+        message={`"${toDelete?.title ?? ""}" will be deleted. This can't be undone.`}
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => toDelete && removeChat(toDelete)}
+        onCancel={() => setToDelete(null)}
       />
       <div className="chat-area">
       <Header

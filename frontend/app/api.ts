@@ -87,6 +87,14 @@ export async function saveChat(id: string, messages: ChatMessage[]) {
   });
 }
 
+export async function pinChat(id: string, pinned: boolean) {
+  await fetch(`/chats/${id}/pin`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pinned }),
+  });
+}
+
 export async function deleteChat(id: string) {
   await fetch(`/chats/${id}`, { method: "DELETE" });
 }

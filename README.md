@@ -80,7 +80,8 @@ client.py (terminal)       -->
   the next step needs their results.
 - **Saved chats.** The sidebar on the left lists your chats, newest first. Click
   one to go back to it (its Inspect history comes back too), start a new one with
-  "+ New chat", or delete one with the bin icon. Each chat is saved after every
+  "+ New chat", pin one to the Pinned section at the top with the pin icon, or
+  delete one with the bin icon (it asks first). Each chat is saved after every
   reply. For now they're kept in the backend's memory, so they're gone when the
   backend restarts; a database comes later. Chats don't share anything: each one
   starts with no memory of the others.
@@ -171,7 +172,8 @@ frontend/             Next.js (React + TypeScript) app
   app/types.ts        Shared types (messages, tasks, token counts)
   app/hooks.ts        Close-on-Escape/outside-click, and auto-scroll
   app/Header.tsx      Top bar: logo, model badge, New chat, Inspect
-  app/Sidebar.tsx     Saved chats on the left: open, New chat, delete
+  app/Sidebar.tsx     Saved chats on the left: open, New chat, pin, delete
+  app/ConfirmDialog.tsx  Our own confirm dialog (instead of the browser's)
   app/MessageList.tsx The chat messages and the welcome screen
   app/PlanCard.tsx    The plan and sub agents checklists
   app/StatusLine.tsx  The token count above the chat box and its breakdown panel

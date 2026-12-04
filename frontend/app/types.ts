@@ -15,7 +15,7 @@ export type ChatMessage = {
 };
 
 // A saved chat in the sidebar.
-export type ChatSummary = { id: string; title: string };
+export type ChatSummary = { id: string; title: string; pinned: boolean };
 
 // A background job from /jobs.
 export type Job = {

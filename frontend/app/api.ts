@@ -56,6 +56,8 @@ export function toHistory(messages: ChatMessage[]) {
 export function describeTool(tool: { name: string; arguments: string }) {
   try {
     const args = JSON.parse(tool.arguments);
+    if (tool.name === "team") // e.g. "Team: hire sam" or "Team: run (5 tasks)"
+      return `Team: ${args.action}${args.teammate ? ` ${args.teammate}` : ""}${args.tasks ? ` (${args.tasks.length} tasks)` : ""}`;
     const shown = args.path ?? args.pattern ?? args.command ?? args.skill ?? Object.values(args)[0];
     return shown === undefined ? `Used ${tool.name}` : `Used ${tool.name}: ${shown}`;
   } catch {

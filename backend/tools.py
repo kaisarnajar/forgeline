@@ -401,27 +401,27 @@ SUBAGENTS_SCHEMA = schema(
     ["tasks"],
 )
 
-# Teams: the lead's tools. Teammates don't get them, so they can't hire or talk to each other.
-# Not "name": Ollama's tool-call parser drops calls with a "name" argument.
-TEAMMATE = {"type": "string", "description": "The teammate's name, e.g. alice"}
-TEAM_SCHEMAS = [
-    schema(
-        "hire",
-        "Add a teammate to your team. Unlike a sub agent, a teammate keeps its history across "
-        "assignments, so you can give it follow-up work that builds on what it did before.",
-        {"teammate": TEAMMATE, "role": {"type": "string", "description": "What it's for, e.g. tester"}},
-        ["teammate", "role"],
-    ),
-    schema(
-        "assign",
-        "Give a teammate a task. It starts at once, in the background; call wait for its report.",
-        {"teammate": TEAMMATE, "task": {"type": "string", "description": "The task, in full"}},
-        ["teammate", "task"],
-    ),
-    schema("wait", "Wait until every teammate has reported on its assignments; returns the reports.", {}, []),
-    schema("team_status", "List your teammates: role, working or idle, assignments done.", {}, []),
-]
-TEAM_TOOLS = {s["function"]["name"] for s in TEAM_SCHEMAS}
+# Teams: the lead's tool. Teammates don't get it, so they can't hire or talk to each other.
+# The teammate's name is "teammate", not "name": Ollama's parser drops calls with a "name" argument.
+TEAM_SCHEMA = schema(
+    "team",
+    "Run a team of teammates. action=hire adds one (give teammate and role). action=run hands "
+    "the team a list of tasks: they go into a shared queue, each free teammate takes the next "
+    "one itself, and you get every report when the queue is done. action=status lists the "
+    "team. Unlike sub agents, teammates keep their history across tasks, so later tasks can "
+    "build on earlier ones; the tasks still run in any order, by any teammate.",
+    {
+        "action": {"type": "string", "enum": ["hire", "run", "status"]},
+        "teammate": {"type": "string", "description": "hire: the new teammate's name, e.g. sam"},
+        "role": {"type": "string", "description": "hire: what it's for, e.g. python developer"},
+        "tasks": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "run: one complete task per item, e.g. Create add.py with add(a, b)",
+        },
+    },
+    ["action"],
+)
 
 
 # ---- Registry ----

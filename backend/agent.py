@@ -6,14 +6,24 @@ from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 
 import httpx
 
-from backend import jobs
+from backend import jobs, team
 from backend.model import stream_model
-from backend.prompts import HARD_NAG_TEXT, JOB_STARTED_TEXT, SOFT_NAG_TEXT, SUBAGENT_RULES, build_system_prompt
-from backend.tools import SUBAGENTS_SCHEMA, setup_tools
+from backend.prompts import (
+    HARD_NAG_TEXT,
+    JOB_STARTED_TEXT,
+    SOFT_NAG_TEXT,
+    SUBAGENT_RULES,
+    TEAMMATE_RULES,
+    build_system_prompt,
+)
+from backend.tools import SUBAGENTS_SCHEMA, TEAM_SCHEMAS, TEAM_TOOLS, setup_tools
 
 tools = setup_tools()
-# The main agent also gets run_subagents; sub agents only get the normal tools, so they can't nest.
-MAIN_SCHEMAS = tools.schemas + [SUBAGENTS_SCHEMA]
+# The main agent also gets run_subagents and the team tools; sub agents and teammates only get
+# the normal tools, so they can't nest or talk to each other.
+MAIN_SCHEMAS = tools.schemas + [SUBAGENTS_SCHEMA] + TEAM_SCHEMAS
+# Tools the agent loop runs itself, after the reply ends (they send events to the browser).
+LEAD_TOOLS = {"run_subagents"} | TEAM_TOOLS
 
 # Nags for a loop stuck in tool calls: a soft reminder, then a hard stop. After the hard one the
 # model gets no tools, so it must answer, and the loop always ends.
@@ -28,26 +38,28 @@ def agent_loop(
     steps: list[dict],
     schemas: list[dict] = MAIN_SCHEMAS,
     session_id: str | None = None,
+    background: bool = True,
 ) -> Generator[dict, None, tuple[str, bool]]:
     """Call the model and run the tools it asks for until it answers.
 
     Yields events for the browser as it goes. Returns (answer, finished): finished is False
-    if the answer is empty or the model was stopped by the hard nag. With a session_id,
-    run_subagents starts a background job instead of waiting for the sub agents.
+    if the answer is empty or the model was stopped by the hard nag. The session_id (the
+    chat's) gives the main agent its team; with it, run_subagents also starts a background job
+    instead of waiting for the sub agents, unless background is False (inside a plan).
     """
     calls, nagged = 0, False  # tool calls so far, and whether the soft nag was sent
     while True:
         stopped = calls >= HARD_NAG  # after the hard nag: no tools, so the model must answer
         text = ""
         # Each tool call as it streams in, with its result-to-be. Normal tools start at once on
-        # one worker (so they still run one at a time, in order); run_subagents waits for the
-        # reply to end, and so does every call after it, to keep the order.
+        # one worker (so they still run one at a time, in order); the lead's tools wait for the
+        # reply to end, and so does every call after them, to keep the order.
         pending: list[tuple[dict, Future | None]] = []
         with ThreadPoolExecutor(1) as worker:
             for kind, piece in stream_model(messages, steps, [] if stopped else schemas):
                 if kind == "tool_call":
                     name, arguments = piece["function"]["name"], piece["function"]["arguments"]
-                    early = not stopped and name != "run_subagents" and all(f for _, f in pending)
+                    early = not stopped and name not in LEAD_TOOLS and all(f for _, f in pending)
                     if early:
                         yield {"tool": {"name": name, "arguments": arguments}}
                     pending.append((piece, worker.submit(tools.run, name, arguments) if early else None))
@@ -65,10 +77,12 @@ def agent_loop(
                     result = started.result()
                 else:
                     yield {"tool": {"name": name, "arguments": arguments}}
-                    if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas and session_id:
+                    if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas and session_id and background:
                         result = yield from start_subagents(arguments, steps, session_id)
                     elif name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
                         result = yield from run_subagents(arguments, steps)
+                    elif name in TEAM_TOOLS and session_id:
+                        result = yield from team_tool(name, arguments, steps, session_id)
                     else:
                         result = tools.run(name, arguments)
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
@@ -155,4 +169,46 @@ def run_subagent(task: str, number: int, steps: list[dict]) -> tuple[str, bool]:
     finally:
         for step in own:
             step["subagent"] = number
+        steps.extend(own)
+
+
+def team_tool(name: str, arguments: str, steps: list[dict], session_id: str) -> Generator[dict, None, str]:
+    """The lead's team tools: hire, assign, wait and team_status (see team.py).
+
+    wait yields each report for the chat as it comes in, then returns them all to the lead.
+    """
+    try:
+        args = json.loads(arguments or "{}")
+    except json.JSONDecodeError as error:
+        return f"Error: bad arguments for {name}: {error}"
+    crew = team.teams.setdefault(session_id, team.Team())
+    if name == "hire":
+        member, role = str(args.get("teammate", "")).strip(), str(args.get("role", "")).strip()
+        rules = TEAMMATE_RULES.format(name=member, role=role)
+        history = [{"role": "system", "content": f"{build_system_prompt()}\n\n{rules}"}]
+        return crew.hire(member, role, history, run_teammate)
+    if name == "assign":
+        return crew.assign(str(args.get("teammate", "")).strip(), str(args.get("task", "")), steps)
+    if name == "team_status":
+        return crew.status()
+
+    reports = []
+    for report in crew.wait():
+        line = team.report_line(report)
+        yield {"report": line}
+        reports.append(f"[{report['name']}] {'done' if report['ok'] else 'not finished'}:\n{report['text']}")
+    return "\n\n".join(reports) or "No reports: no teammate is working on anything."
+
+
+def run_teammate(messages: list[dict], steps: list[dict], name: str) -> tuple[str, bool]:
+    """One assignment for a teammate, on its own thread: its agent loop, run quietly (its
+    events go nowhere; only the report reaches the lead). Returns (answer, finished)."""
+    own: list[dict] = []  # its calls, added to the turn that assigned the work when it ends
+    try:
+        return run_to_end(agent_loop(messages, own, tools.schemas))
+    except httpx.HTTPError:
+        return "", False
+    finally:
+        for step in own:
+            step["subagent"] = name  # Inspect labels the calls with its name
         steps.extend(own)

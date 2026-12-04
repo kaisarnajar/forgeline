@@ -42,7 +42,8 @@ def plan_and_execute(
 
         yield {"section": f"Step {i + 1} of {len(tasks)}: {task}"}
         yield {"task": {"index": i, "status": "running"}}
-        result, finished = yield from agent_loop(conversation, steps)
+        # The chat's team carries over between steps; sub agents wait, since later steps need them.
+        result, finished = yield from agent_loop(conversation, steps, session_id=session_id, background=False)
         yield {"task": {"index": i, "status": "done" if finished else "failed"}}
 
         used = [describe_call(call) for m in conversation for call in m.get("tool_calls", [])]

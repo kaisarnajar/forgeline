@@ -29,6 +29,7 @@ client.py (terminal)       -->
   | `run_command` | Runs one simple command from an allowed list (`ls`, `grep`, `git status`, ...) |
   | `load_skill` | Loads a skill's full instructions (see Skills below) |
   | `run_subagents` | Hands 2–4 independent tasks to sub agents that work in parallel (see Sub agents below) |
+  | `hire`, `assign`, `wait`, `team_status` | Run a team of teammates (see Teams below) |
 
 - **Nags.** If the agent loop gets stuck calling tools, Forgeline steps in. After
   8 tool calls it adds a soft reminder for the model ("you've used 8 tool calls;
@@ -82,6 +83,15 @@ client.py (terminal)       -->
   you at that moment, the note waits until that reply ends; it never interrupts a
   reply. Inside a plan, sub agents still finish before the next step starts, since
   the next step needs their results.
+- **Teams.** The main agent (the lead) can `hire` up to 4 named teammates, each with
+  a role, and `assign` them work. Unlike a one-shot sub agent, a teammate keeps its
+  message history across assignments, so follow-ups can build on earlier work
+  ("in the file you created last time, ..."). It's hub and spoke: teammates never
+  talk to each other, and report only to the lead through the team's mailbox. Each
+  teammate works on its own background thread, running its own quiet agent loop.
+  `wait` blocks the lead until every assignment is reported, showing each report
+  in the chat as `[alice] ✓ ...`; `team_status` lists who's working. Each chat has
+  its own team, kept in memory; Inspect labels a teammate's calls with its name.
 - **Saved chats.** The sidebar on the left lists your chats, newest first. Click
   one to go back to it (its Inspect history comes back too), start a new one with
   "+ New chat", pin one to the Pinned section at the top with the pin icon, or
@@ -160,7 +170,8 @@ Every model call goes through `model.py`, which also records it for Inspect.
 backend/
   main.py             The HTTP endpoints: /chat, /compact, /inspect, /tokens, /models, /model, /jobs, /chats
   chats.py            Saved chats for the sidebar (in memory for now)
-  agent.py            The agent loop, the nags and sub agents
+  agent.py            The agent loop, the nags, sub agents and the team tools
+  team.py             Teams: the roster, the reports mailbox, one thread per teammate
   jobs.py             Background sub agent jobs, followed by the browser at /jobs
   plan.py             Plan and execute
   compaction.py       Context compression (auto-compact and /compact)

@@ -21,7 +21,7 @@ type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
   purpose: "agent" | "summary" | "plan"; // summary = context compression; plan = the planning call
-  subagent: number | null; // which sub agent made the call; null for the main agent
+  subagent: number | string | null; // which sub agent (number) or teammate (name) made the call; null for the main agent
 };
 
 export type Turn = {
@@ -43,6 +43,12 @@ function Entry({ kind, title, children }: { kind: string; title: string; childre
 }
 
 // Name, color and one-line result of a call, for the list and the details header.
+// "Sub agent 2 · " or "alice · " (a teammate), before a call's label; "" for the main agent.
+function agentName(agent: Step["subagent"]) {
+  if (agent === null) return "";
+  return typeof agent === "string" ? `${agent} · ` : `Sub agent ${agent} · `;
+}
+
 function describe(turn: Turn, i: number) {
   const step = turn.steps[i];
   const message = step.response?.choices?.[0]?.message;
@@ -55,7 +61,7 @@ function describe(turn: Turn, i: number) {
       ? "Planning call"
       : step.purpose === "summary"
         ? "Summary call"
-        : `${step.subagent ? `Sub agent ${step.subagent} · ` : ""}Model call ${callNumber}`;
+        : `${agentName(step.subagent)}Model call ${callNumber}`;
   const outcome =
     step.response === null
       ? "waiting…"
@@ -91,7 +97,9 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
           : "The chat was over the token limit, so the earlier messages were summarized first."
         : callNumber > 1
           ? "Sent everything before again, now with the tool results."
-          : step.subagent
+          : typeof step.subagent === "string"
+            ? "Sent the teammate's history and its new assignment."
+            : step.subagent
             ? "Sent the system prompt and its task (a fresh context)."
             : "Sent the system prompt and your message.";
 

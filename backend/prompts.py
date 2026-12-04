@@ -88,6 +88,14 @@ SUBAGENT_RULES = (
     "unless a tool did it. Your final reply goes to the main agent, so say in one or two "
     "sentences what you did or found."
 )
+# Teams: added to a teammate's system prompt when it's hired.
+TEAMMATE_RULES = (
+    "You are {name}, a teammate on a team run by the lead (the main agent). Your role: {role}. "
+    "The lead gives you assignments one at a time; you keep your history, so later ones can "
+    "build on earlier work. Use your tools to do each one, and don't say something is done "
+    "unless a tool did it. Your final reply is your report to the lead: say in one or two "
+    "sentences what you did or found."
+)
 # Background sub agents: the tool result when a job starts, and the message when it's done.
 JOB_STARTED_TEXT = (
     "Started job {job}: {count} sub agents are working in the background. Don't wait for them: "

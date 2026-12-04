@@ -57,7 +57,7 @@ export function describeTool(tool: { name: string; arguments: string }) {
   try {
     const args = JSON.parse(tool.arguments);
     const shown = args.path ?? args.pattern ?? args.command ?? args.skill ?? Object.values(args)[0];
-    return `Used ${tool.name}: ${shown}`;
+    return shown === undefined ? `Used ${tool.name}` : `Used ${tool.name}: ${shown}`;
   } catch {
     return `Used ${tool.name}`;
   }

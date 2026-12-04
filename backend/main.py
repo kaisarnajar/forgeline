@@ -1,7 +1,8 @@
 """Forgeline backend: the HTTP endpoints. The work happens in the modules they call:
 
     chats.py        saved chats for the sidebar
-    agent.py        the agent loop, nags and sub agents
+    agent.py        the agent loop, nags, sub agents and the team tools
+    team.py         teams: teammates that keep their history
     jobs.py         background sub agent jobs
     plan.py         plan and execute
     compaction.py   context compression (auto-compact and /compact)
@@ -19,7 +20,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import chats, jobs, model
+from backend import chats, jobs, model, team
 from backend.agent import MAIN_SCHEMAS, agent_loop
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
@@ -179,10 +180,11 @@ def pin_chat(chat_id: str, pin: Pin) -> dict:
 
 @app.delete("/chats/{chat_id}")
 def delete_chat(chat_id: str) -> dict:
-    """Delete a chat, with its Inspect history and background jobs."""
+    """Delete a chat, with its Inspect history, background jobs and team."""
     chats.chats.pop(chat_id, None)
     sessions.pop(chat_id, None)
     jobs.jobs.pop(chat_id, None)
+    team.teams.pop(chat_id, None)  # its teammates' threads just stay idle
     return {"ok": True}
 
 

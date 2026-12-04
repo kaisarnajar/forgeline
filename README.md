@@ -116,11 +116,14 @@ client.py (terminal)       -->
   backend restarts; a database comes later. Chats don't share anything: each one
   starts with no memory of the others.
 - **Skills.** Instructions for specific tasks that would be too long to send
-  every time. Each is a `skills/<name>/SKILL.md` file in the workspace: front-matter
+  every time. Each is a `skills/<name>/SKILL.md` file: front-matter
   (`name` and `description` between `---` lines), then the full instructions.
-  Only the names and descriptions go into the system prompt; the model calls
-  `load_skill` to read the full instructions when a task matches. Example:
-  [workspace/skills/python-tests/SKILL.md](workspace/skills/python-tests/SKILL.md).
+  They come from two places: Forgeline's own `skills/` (like
+  [code-review](skills/code-review/SKILL.md)) and the workspace's `skills/` (like
+  [python-tests](workspace/skills/python-tests/SKILL.md)); a workspace skill with
+  the same name replaces Forgeline's. Only the names and descriptions go into the
+  system prompt; the model calls `load_skill` to read the full instructions when
+  a task matches.
 - **Thinking models.** For models that reason before answering (like
   `qwen3.5`), the reasoning streams live and folds up once the answer starts.
 - **Inspect.** A DevTools-style window for every message in the current chat:
@@ -219,6 +222,7 @@ frontend/             Next.js (React + TypeScript) app
 workspace/            The agent's sandbox (files the agent creates are ignored by git)
   agent.md            Project instructions, sent with every message
   skills/             Skills: front-matter sent every time, instructions on demand
+skills/               Skills that ship with Forgeline (the workspace's replace them by name)
 client.py             Terminal client for quick tests
 docs/screenshots/     Screenshots used in this README
 ```

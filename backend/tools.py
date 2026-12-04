@@ -308,6 +308,8 @@ def all_worktrees() -> str:
 # Only the front-matter goes in the system prompt; load_skill fetches the rest on demand.
 
 SKILLS_FOLDER = "skills"  # relative to the workspace
+# Skills that ship with Forgeline; a workspace skill with the same name replaces one of these.
+BUNDLED_SKILLS = Path(__file__).parent.parent / "skills"
 
 
 def parse_skill(text: str) -> tuple[dict, str]:
@@ -324,22 +326,34 @@ def parse_skill(text: str) -> tuple[dict, str]:
 
 
 def find_skills() -> dict[str, dict]:
-    """Every skill by name; read on every call so edits apply without a restart."""
+    """Every skill by name: Forgeline's own, then the workspace's, which win on the same name.
+
+    Read on every call so edits apply without a restart.
+    """
+    skills = {}
+    for file in sorted(BUNDLED_SKILLS.glob("*/SKILL.md")):
+        try:
+            add_skill(skills, file, file.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
     try:
         folder = safe_path(SKILLS_FOLDER)
     except ValueError:
-        return {}  # skills/ is a symlink pointing outside the workspace
-    skills = {}
+        return skills  # skills/ is a symlink pointing outside the workspace
     for file in sorted(folder.glob("*/SKILL.md")):
         try:
             # safe_path again: a skill folder could be a symlink pointing outside.
-            text = safe_path(str(file.relative_to(WORKSPACE))).read_text(encoding="utf-8")
+            add_skill(skills, file, safe_path(str(file.relative_to(WORKSPACE))).read_text(encoding="utf-8"))
         except (ValueError, OSError, UnicodeDecodeError):
             continue
-        fields, instructions = parse_skill(text)
-        name = fields.get("name") or file.parent.name
-        skills[name] = {"description": fields.get("description", ""), "instructions": instructions}
     return skills
+
+
+def add_skill(skills: dict[str, dict], file: Path, text: str) -> None:
+    """Add (or replace) the skill in a SKILL.md, named by its front-matter or its folder."""
+    fields, instructions = parse_skill(text)
+    name = fields.get("name") or file.parent.name
+    skills[name] = {"description": fields.get("description", ""), "instructions": instructions}
 
 
 def skills_prompt() -> str:

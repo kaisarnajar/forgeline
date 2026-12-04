@@ -20,7 +20,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan"; // summary = context compression; plan = the planning call
+  purpose: "agent" | "summary" | "plan" | "safety"; // summary = context compression; plan = the planning call; safety = the check on each new message
   subagent: number | string | null; // which sub agent (number) or teammate (name) made the call; null for the main agent
 };
 
@@ -59,6 +59,8 @@ function describe(turn: Turn, i: number) {
   const label =
     step.purpose === "plan"
       ? "Planning call"
+      : step.purpose === "safety"
+      ? "Safety check"
       : step.purpose === "summary"
         ? "Summary call"
         : `${agentName(step.subagent)}Model call ${callNumber}`;
@@ -71,6 +73,8 @@ function describe(turn: Turn, i: number) {
           ? `→ ${message.tool_calls.map((call) => call.function.name).join(", ")}`
           : step.purpose === "plan"
             ? message?.content.trim() === "NO PLAN" ? "→ no plan" : "→ plan"
+            : step.purpose === "safety"
+            ? message?.content.trim().toUpperCase().startsWith("UNSAFE") ? "→ refused" : "→ safe"
             : step.purpose === "summary"
               ? "→ summary"
               : step.subagent
@@ -91,6 +95,8 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
   const about =
     step.purpose === "plan"
       ? "Your request was sent to the model to split into steps, or to reply NO PLAN if it is small."
+      : step.purpose === "safety"
+      ? "Your message was first checked for harmful requests: SAFE carries on, UNSAFE is refused."
       : step.purpose === "summary"
         ? turn.user === "/compact"
           ? "You ran /compact, so the whole chat was sent to the model to be summarized."
@@ -130,6 +136,8 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
     const title =
       step.purpose === "plan"
         ? "Plan"
+        : step.purpose === "safety"
+        ? "Verdict"
         : step.purpose === "summary"
           ? "Summary (sent instead of the earlier messages from now on)"
           : step.subagent

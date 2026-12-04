@@ -323,6 +323,7 @@ button.ghost:hover {
 
 .inspector-call.plan { --dot: var(--response); }
 .inspector-call.summary { --dot: var(--part-summary); }
+.inspector-call.safety { --dot: var(--error); }
 .inspector-call.sub { --dot: var(--tool-result); }
 
 .inspector-dot {

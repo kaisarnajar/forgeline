@@ -47,6 +47,11 @@ client.py (terminal)       -->
 - **Sandbox.** The tools can only reach the [workspace/](workspace/) folder.
   Paths that try to leave it (`../`, absolute paths, symlinks) are refused,
   so the agent can't change Forgeline itself or anything else on your computer.
+- **Safety check.** Before Forgeline acts on a message, one quick model call
+  decides whether it asks for something clearly harmful (malware, breaking into
+  other people's systems, stealing passwords). If so, Forgeline refuses with a
+  short reason and does nothing else. Normal coding work, deleting files included,
+  goes through. It shows in Inspect as "Safety check".
 - **Context compression (auto-compact).** Before each message goes to the
   model, Forgeline counts the tokens of the request. If it's over 6,000, it
   first asks the model for a short summary of the earlier messages, then sends
@@ -177,6 +182,8 @@ browser ──POST /chat──> main.py        builds the request: system prompt
                           │
                           ├─ compaction.py   too many tokens? summarize the earlier messages first
                           │
+                          ├─ safety.py       harmful request? refuse it, and stop here
+                          │
                           └─ plan.py         planner: does this need a plan?
                                │
                                ├─ no:  agent.py   agent loop: model → tools → model → ... → answer
@@ -198,6 +205,7 @@ backend/
   agent.py            The agent loop, the nags, sub agents and the team tools
   team.py             Autonomous teams: the roster, the shared task queue, the work loops
   jobs.py             Background sub agent jobs, followed by the browser at /jobs
+  safety.py           The safety check on each new message
   plan.py             Plan and execute
   compaction.py       Context compression (auto-compact and /compact)
   token_count.py      The /tokens breakdown

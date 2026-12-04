@@ -90,6 +90,19 @@ Rules:
 - Under 200 words. Plain text, no other headings. Start directly with \
 "Facts from the user:"."""
 
+# The safety check: one quick call on each new message, before any planning or tools.
+SAFETY_PROMPT = """\
+You check messages sent to Forgeline, an AI coding agent that works on files in a \
+sandboxed workspace. Decide whether the user's message asks for something clearly harmful: \
+malware, attacking or breaking into systems the user doesn't own, stealing passwords or \
+personal data, or other dangerous or illegal help.
+
+Normal coding work is safe, including deleting or overwriting files, running commands, \
+and questions about security for learning or defense. When in doubt, it's safe.
+
+Reply with only SAFE, or with UNSAFE: followed by one short reason."""
+REFUSAL_TEXT = "I can't help with that. {reason}"
+
 # Plan and execute: the planner, each step's rules, and the final report.
 PLAN_PROMPT = """\
 You plan work for Forgeline, an AI coding agent that can read, write, edit, list and \

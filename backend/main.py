@@ -4,6 +4,7 @@
     agent.py        the agent loop, nags, sub agents and the team tools
     team.py         teams: teammates that keep their history
     jobs.py         background sub agent jobs
+    safety.py       the safety check on each new message
     plan.py         plan and execute
     compaction.py   context compression (auto-compact and /compact)
     token_count.py  the /tokens breakdown
@@ -25,6 +26,7 @@ from backend.agent import MAIN_SCHEMAS, agent_loop
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
 from backend.plan import plan_and_execute
+from backend.safety import refusal
 from backend.prompts import build_system_prompt
 from backend.token_count import breakdown, latest_request
 from backend.tools import all_worktrees
@@ -84,6 +86,11 @@ def chat(request: ChatRequest) -> StreamingResponse:
             summary = auto_compact(messages, turn["steps"])
             if summary:
                 yield event({"summary": summary})
+            # A background job's report is ours, not the user's: only the user's messages are checked.
+            refused = "" if request.notification else refusal(messages[-1]["content"], turn["steps"])
+            if refused:
+                yield event({"text": refused})
+                return
             if request.notification:
                 loop = agent_loop(messages, turn["steps"], session_id=request.session_id)
             else:

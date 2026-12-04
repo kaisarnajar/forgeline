@@ -45,6 +45,16 @@ def run(job: dict, work: Work) -> None:
     job["done"] = True
 
 
+def status(session_id: str) -> str:
+    """The check_background tool: each job of the chat, and each sub agent's status."""
+    lines = []
+    for job in jobs.get(session_id, []):
+        state = "finished" if job["done"] else "running"
+        agents = ", ".join(f"sub agent {i + 1}: {s}" for i, s in enumerate(job["status"]))
+        lines.append(f"Job {job['id']} ({state}): {agents}")
+    return "\n".join(lines) or "No background jobs in this chat."
+
+
 def report(job: dict) -> str:
     """The message that gives a finished job's results to the main agent."""
     results = "\n\n".join(

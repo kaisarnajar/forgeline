@@ -17,14 +17,14 @@ from backend.prompts import (
     TEAMMATE_RULES,
     build_system_prompt,
 )
-from backend.tools import EXPLORE_TOOLS, SUBAGENTS_SCHEMA, TEAM_SCHEMA, setup_tools
+from backend.tools import CHECK_BACKGROUND_SCHEMA, EXPLORE_TOOLS, SUBAGENTS_SCHEMA, TEAM_SCHEMA, setup_tools
 
 tools = setup_tools()
-# The main agent also gets run_subagents and team; sub agents and teammates only get the normal
-# tools, so they can't nest or talk to each other.
-MAIN_SCHEMAS = tools.schemas + [SUBAGENTS_SCHEMA, TEAM_SCHEMA]
-# Tools the agent loop runs itself, after the reply ends (they send events to the browser).
-LEAD_TOOLS = {"run_subagents", "team"}
+# The main agent also gets run_subagents, team and check_background; sub agents and teammates
+# only get the normal tools, so they can't nest or talk to each other.
+MAIN_SCHEMAS = tools.schemas + [SUBAGENTS_SCHEMA, TEAM_SCHEMA, CHECK_BACKGROUND_SCHEMA]
+# Tools the agent loop runs itself, after the reply ends (they need the chat's session).
+LEAD_TOOLS = {"run_subagents", "team", "check_background"}
 
 # Nags for a loop stuck in tool calls: a soft reminder, then a hard stop. After the hard one the
 # model gets no tools, so it must answer, and the loop always ends.
@@ -90,6 +90,8 @@ def agent_loop(
                         result = yield from run_subagents(arguments, steps)
                     elif name == "team" and session_id:
                         result = yield from team_tool(arguments, steps, session_id)
+                    elif name == "check_background" and session_id:
+                        result = jobs.status(session_id)
                     else:
                         result = run_tool(name, arguments)
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})

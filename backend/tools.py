@@ -493,6 +493,15 @@ SUBAGENTS_SCHEMA = schema(
     },
     ["tasks"],
 )
+# Run by agent.py too: it reads the chat's background jobs.
+CHECK_BACKGROUND_SCHEMA = schema(
+    "check_background",
+    "Check on the background jobs started with run_subagents: whether each sub agent is "
+    "still running, done or failed. Their results still arrive in a later message.",
+    {},
+    [],
+)
+
 # What an explore sub agent may use: nothing that writes (run_command's list is read-only).
 EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "run_command", "load_skill"}
 

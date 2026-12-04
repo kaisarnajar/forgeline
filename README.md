@@ -36,6 +36,10 @@ client.py (terminal)       -->
   many") and makes one last call without tools, so the model has to sum up what it
   did and why the task can't be finished. Both show in the chat; a plan step or
   sub agent stopped this way is marked ✕.
+- **Streamed tool execution.** When the model asks for several tools in one
+  reply, each one starts as soon as its call has streamed in, while the model is
+  still writing the next. They still run one at a time, in order. (`run_subagents`
+  waits for the reply to end, and so does any call after it.)
 - **Sandbox.** The tools can only reach the [workspace/](workspace/) folder.
   Paths that try to leave it (`../`, absolute paths, symlinks) are refused,
   so the agent can't change Forgeline itself or anything else on your computer.

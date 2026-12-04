@@ -43,7 +43,10 @@ def switch_model(name: str) -> None:
 def stream_model(
     messages: list[dict], steps: list[dict], tools: list[dict], purpose: str | None = None
 ) -> Iterator[tuple[str, Any]]:
-    """Yield ("reasoning"|"text", piece), then ("usage", {...}) and ("tool_calls", [...]).
+    """Yield ("reasoning"|"text", piece) and ("tool_call", call), then ("usage", {...}).
+
+    Each tool call is yielded as soon as it's complete, while the reply is still streaming,
+    so the agent can start running it early.
 
     Records the call in `steps` for /inspect: the request, and the raw chunks as they arrive.
     `purpose` labels calls that aren't the agent's own ("summary" or "plan").
@@ -57,6 +60,7 @@ def stream_model(
     if tools:  # some APIs refuse an empty list
         payload["tools"] = tools
     chunks: list[dict] = []  # filled in below; Inspect reads it live while the reply streams
+    sent = 0  # tool calls yielded so far
     step = {"time": datetime.now().strftime("%H:%M:%S"), "request": payload, "response": chunks}
     if purpose:
         step["purpose"] = purpose
@@ -87,6 +91,12 @@ def stream_model(
                     text = choice["delta"].get("content")
                     if text:
                         yield "text", text
+                if any(choice["delta"].get("tool_calls") for choice in chunk["choices"]):
+                    for call in collect_tool_calls(chunks)[sent:]:
+                        if not is_complete(call):
+                            break  # keep the order: later calls wait for this one
+                        sent += 1
+                        yield "tool_call", call
     except httpx.HTTPError as error:
         chunks.append({"error": str(error)})
         raise
@@ -94,9 +104,8 @@ def stream_model(
     usage = [c["usage"] for c in chunks if c.get("usage")]
     if usage:
         yield "usage", usage[-1]
-    tool_calls = collect_tool_calls(chunks)
-    if tool_calls:
-        yield "tool_calls", tool_calls
+    for call in collect_tool_calls(chunks)[sent:]:  # any left, e.g. with broken arguments
+        yield "tool_call", call
 
 
 def count_tokens(messages: list[dict], tools: list[dict]) -> int:
@@ -130,6 +139,14 @@ def collect_tool_calls(chunks: list[dict]) -> list[dict]:
                 call["function"]["name"] += function.get("name") or ""
                 call["function"]["arguments"] += function.get("arguments") or ""
     return [calls[index] for index in sorted(calls)]
+
+
+def is_complete(call: dict) -> bool:
+    """Whether a streamed tool call is whole: its arguments are a closed JSON object."""
+    try:
+        return bool(call["function"]["name"]) and isinstance(json.loads(call["function"]["arguments"]), dict)
+    except json.JSONDecodeError:
+        return False
 
 
 def get_reasoning(delta: dict) -> str | None:

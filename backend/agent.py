@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Generator
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 
 import httpx
 
@@ -38,29 +38,41 @@ def agent_loop(
     calls, nagged = 0, False  # tool calls so far, and whether the soft nag was sent
     while True:
         stopped = calls >= HARD_NAG  # after the hard nag: no tools, so the model must answer
-        text, tool_calls = "", []
-        for kind, piece in stream_model(messages, steps, [] if stopped else schemas):
-            if kind == "tool_calls":
-                tool_calls = piece
-            else:
-                text += piece if kind == "text" else ""
-                yield {kind: piece}
+        text = ""
+        # Each tool call as it streams in, with its result-to-be. Normal tools start at once on
+        # one worker (so they still run one at a time, in order); run_subagents waits for the
+        # reply to end, and so does every call after it, to keep the order.
+        pending: list[tuple[dict, Future | None]] = []
+        with ThreadPoolExecutor(1) as worker:
+            for kind, piece in stream_model(messages, steps, [] if stopped else schemas):
+                if kind == "tool_call":
+                    name, arguments = piece["function"]["name"], piece["function"]["arguments"]
+                    early = not stopped and name != "run_subagents" and all(f for _, f in pending)
+                    if early:
+                        yield {"tool": {"name": name, "arguments": arguments}}
+                    pending.append((piece, worker.submit(tools.run, name, arguments) if early else None))
+                else:
+                    text += piece if kind == "text" else ""
+                    yield {kind: piece}
 
-        if not tool_calls or stopped:
-            return text, bool(text) and not stopped
+            if not pending or stopped:
+                return text, bool(text) and not stopped
 
-        messages.append({"role": "assistant", "content": text, "tool_calls": tool_calls})
-        for call in tool_calls:
-            name, arguments = call["function"]["name"], call["function"]["arguments"]
-            yield {"tool": {"name": name, "arguments": arguments}}
-            if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas and session_id:
-                result = yield from start_subagents(arguments, steps, session_id)
-            elif name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
-                result = yield from run_subagents(arguments, steps)
-            else:
-                result = tools.run(name, arguments)
-            messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
-            calls += 1
+            messages.append({"role": "assistant", "content": text, "tool_calls": [c for c, _ in pending]})
+            for call, started in pending:
+                name, arguments = call["function"]["name"], call["function"]["arguments"]
+                if started:
+                    result = started.result()
+                else:
+                    yield {"tool": {"name": name, "arguments": arguments}}
+                    if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas and session_id:
+                        result = yield from start_subagents(arguments, steps, session_id)
+                    elif name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
+                        result = yield from run_subagents(arguments, steps)
+                    else:
+                        result = tools.run(name, arguments)
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+                calls += 1
 
         if calls >= HARD_NAG or (calls >= SOFT_NAG and not nagged):
             level = "hard" if calls >= HARD_NAG else "soft"

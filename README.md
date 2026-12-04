@@ -3,7 +3,7 @@
 Forgeline is an AI coding agent: a chat app where the model reads, writes and
 edits code in a sandboxed workspace.
 
-![Forgeline writing a function and saving it to a file](docs/screenshots/chat.jpg)
+![Forgeline writing a function and saving it to a file](docs/screenshots/chat.png)
 
 ```
 frontend (Next.js, :3000)  -->  backend (FastAPI, :8000)  -->  model (Ollama, Groq, OpenRouter, ...)
@@ -78,7 +78,9 @@ client.py (terminal)       -->
   | `/worktrees` | Lists every repo in the workspace with its worktrees |
   | `/tokens` | Shows where the chat's tokens go |
 
-![The Inspect window showing a write_file call](docs/screenshots/inspect.jpg)
+![Slash command suggestions above the chat box](docs/screenshots/commands.png)
+
+![The Inspect window showing a write_file call](docs/screenshots/inspect.png)
 
 ## How it works
 

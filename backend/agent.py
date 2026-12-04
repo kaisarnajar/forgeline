@@ -17,14 +17,23 @@ from backend.prompts import (
     TEAMMATE_RULES,
     build_system_prompt,
 )
-from backend.tools import CHECK_BACKGROUND_SCHEMA, EXPLORE_TOOLS, SUBAGENTS_SCHEMA, TEAM_SCHEMA, setup_tools
+from backend.tools import (
+    CHECK_BACKGROUND_SCHEMA,
+    EXPLORE_TOOLS,
+    SUBAGENTS_SCHEMA,
+    TEAM_SCHEMA,
+    UNLOAD_SKILL_SCHEMA,
+    setup_tools,
+)
 
 tools = setup_tools()
 # The main agent also gets run_subagents, team and check_background; sub agents and teammates
 # only get the normal tools, so they can't nest or talk to each other.
-MAIN_SCHEMAS = tools.schemas + [SUBAGENTS_SCHEMA, TEAM_SCHEMA, CHECK_BACKGROUND_SCHEMA]
-# Tools the agent loop runs itself, after the reply ends (they need the chat's session).
-LEAD_TOOLS = {"run_subagents", "team", "check_background"}
+# Every agent's tools: the registry's, plus unload_skill (the loop runs it: it edits the messages).
+AGENT_SCHEMAS = tools.schemas + [UNLOAD_SKILL_SCHEMA]
+MAIN_SCHEMAS = AGENT_SCHEMAS + [SUBAGENTS_SCHEMA, TEAM_SCHEMA, CHECK_BACKGROUND_SCHEMA]
+# Tools the agent loop runs itself, after the reply ends (they need the chat's session or messages).
+LEAD_TOOLS = {"run_subagents", "team", "check_background", "unload_skill"}
 
 # Nags for a loop stuck in tool calls: a soft reminder, then a hard stop. After the hard one the
 # model gets no tools, so it must answer, and the loop always ends.
@@ -92,6 +101,8 @@ def agent_loop(
                         result = yield from team_tool(arguments, steps, session_id)
                     elif name == "check_background" and session_id:
                         result = jobs.status(session_id)
+                    elif name == "unload_skill" and name in allowed:
+                        result = unload_skill(messages, arguments)
                     else:
                         result = run_tool(name, arguments)
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
@@ -103,6 +114,31 @@ def agent_loop(
             yield {"nag": {"level": level, "calls": calls}}
             reminder = HARD_NAG_TEXT if level == "hard" else SOFT_NAG_TEXT
             messages.append({"role": "user", "content": reminder.format(calls=calls)})
+
+
+def unload_skill(messages: list[dict], arguments: str) -> str:
+    """The unload_skill tool: replace what load_skill returned for that skill with a short note."""
+    try:
+        skill = str(json.loads(arguments or "{}")["skill"])
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return "Error: give the skill to unload, e.g. {\"skill\": \"code-review\"}."
+    note = f"(The {skill} skill was unloaded. Load it again if you need it.)"
+    unloaded = 0
+    for i, message in enumerate(messages):
+        # An assistant message's tool calls are followed by their results, in the same order.
+        for j, call in enumerate(message.get("tool_calls") or []):
+            result = messages[i + 1 + j] if i + 1 + j < len(messages) else {}
+            if call["function"]["name"] == "load_skill" and result.get("role") == "tool":
+                try:
+                    loaded = json.loads(call["function"]["arguments"] or "{}").get("skill")
+                except json.JSONDecodeError:
+                    continue
+                if loaded == skill and result["content"] != note and not result["content"].startswith("Error"):
+                    result["content"] = note
+                    unloaded += 1
+    if not unloaded:
+        return f"Error: the {skill} skill isn't loaded."
+    return f"Unloaded the {skill} skill."
 
 
 def run_to_end(loop: Generator):
@@ -171,7 +207,7 @@ def run_subagent(task: str, number: int, steps: list[dict], explore: bool = Fals
 
     An explore sub agent only gets the read-only tools.
     """
-    schemas = [s for s in tools.schemas if s["function"]["name"] in EXPLORE_TOOLS] if explore else tools.schemas
+    schemas = [s for s in AGENT_SCHEMAS if s["function"]["name"] in EXPLORE_TOOLS] if explore else AGENT_SCHEMAS
     rules = f"{SUBAGENT_RULES} {EXPLORE_RULE}" if explore else SUBAGENT_RULES
     messages = [
         {"role": "system", "content": build_system_prompt()},
@@ -230,7 +266,7 @@ def run_teammate(messages: list[dict], steps: list[dict], name: str) -> tuple[st
     events go nowhere; only the report reaches the lead). Returns (answer, finished)."""
     own: list[dict] = []  # its calls, added to the turn that assigned the work when it ends
     try:
-        return run_to_end(agent_loop(messages, own, tools.schemas))
+        return run_to_end(agent_loop(messages, own, AGENT_SCHEMAS))
     except httpx.HTTPError:
         return "", False
     finally:

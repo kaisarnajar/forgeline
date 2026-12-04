@@ -483,6 +483,15 @@ LOAD_SKILL_SCHEMA = schema(
     ["skill"],
 )
 
+# Run by agent.py: it changes the conversation, which only the agent loop has.
+UNLOAD_SKILL_SCHEMA = schema(
+    "unload_skill",
+    "Drop a loaded skill's instructions from the conversation once you're done with that task, "
+    "so they stop taking up space. You can load it again later if you need it.",
+    {"skill": {"type": "string", "description": "The skill's name, e.g. code-review"}},
+    ["skill"],
+)
+
 # Not registered in setup_tools(): agent.py runs it, since it needs the agent loop. Only the
 # main agent gets it, so sub agents can't start sub agents of their own.
 SUBAGENTS_SCHEMA = schema(
@@ -517,7 +526,7 @@ CHECK_BACKGROUND_SCHEMA = schema(
 )
 
 # What an explore sub agent may use: nothing that writes (run_command's list is read-only).
-EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "run_command", "load_skill"}
+EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "run_command", "load_skill", "unload_skill"}
 
 # Teams: the lead's tool. Teammates don't get it, so they can't hire or talk to each other.
 # The teammate's name is "teammate", not "name": Ollama's parser drops calls with a "name" argument.

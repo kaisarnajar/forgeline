@@ -28,8 +28,10 @@ client.py (terminal)       -->
   | `search_files` | Searches file contents with a regular expression |
   | `run_command` | Runs one simple command from an allowed list (`ls`, `grep`, `git status`, ...) |
   | `load_skill` | Loads a skill's full instructions (see Skills below) |
+  | `unload_skill` | Drops a loaded skill's instructions from the conversation once it's done with them |
   | `worktree` | Creates or lists git worktrees of a repo in the workspace (see Git worktrees below) |
-  | `run_subagents` | Hands 2–4 independent tasks to sub agents that work in parallel (see Sub agents below) |
+  | `run_subagents` | Hands 2–4 independent tasks to sub agents that work in parallel; `explore` ones are read-only (see Sub agents below) |
+  | `check_background` | Checks whether the background sub agents are still running |
   | `team` | Hires teammates and runs a list of tasks through them (see Autonomous teams below) |
 
 - **Nags.** If the agent loop gets stuck calling tools, Forgeline steps in. After

@@ -389,7 +389,8 @@ SUBAGENTS_SCHEMA = schema(
     "Run 2 to 4 independent tasks in parallel, each by a sub agent with its own tools "
     "and a fresh context. Use it only when the tasks don't depend on each other, like "
     "creating separate files. Each task must be self-contained, since a sub agent sees "
-    "nothing else. You get back each sub agent's final answer.",
+    "nothing else. You get their final answers, right away or, if they run in the "
+    "background, in a later message.",
     {
         "tasks": {
             "type": "array",

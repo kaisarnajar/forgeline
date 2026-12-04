@@ -6,8 +6,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import httpx
 
+from backend import jobs
 from backend.model import stream_model
-from backend.prompts import HARD_NAG_TEXT, SOFT_NAG_TEXT, SUBAGENT_RULES, build_system_prompt
+from backend.prompts import HARD_NAG_TEXT, JOB_STARTED_TEXT, SOFT_NAG_TEXT, SUBAGENT_RULES, build_system_prompt
 from backend.tools import SUBAGENTS_SCHEMA, setup_tools
 
 tools = setup_tools()
@@ -23,12 +24,16 @@ MAX_SUBAGENTS = 4
 
 
 def agent_loop(
-    messages: list[dict], steps: list[dict], schemas: list[dict] = MAIN_SCHEMAS
+    messages: list[dict],
+    steps: list[dict],
+    schemas: list[dict] = MAIN_SCHEMAS,
+    session_id: str | None = None,
 ) -> Generator[dict, None, tuple[str, bool]]:
     """Call the model and run the tools it asks for until it answers.
 
     Yields events for the browser as it goes. Returns (answer, finished): finished is False
-    if the answer is empty or the model was stopped by the hard nag.
+    if the answer is empty or the model was stopped by the hard nag. With a session_id,
+    run_subagents starts a background job instead of waiting for the sub agents.
     """
     calls, nagged = 0, False  # tool calls so far, and whether the soft nag was sent
     while True:
@@ -48,7 +53,9 @@ def agent_loop(
         for call in tool_calls:
             name, arguments = call["function"]["name"], call["function"]["arguments"]
             yield {"tool": {"name": name, "arguments": arguments}}
-            if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
+            if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas and session_id:
+                result = yield from start_subagents(arguments, steps, session_id)
+            elif name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
                 result = yield from run_subagents(arguments, steps)
             else:
                 result = tools.run(name, arguments)
@@ -72,17 +79,37 @@ def run_to_end(loop: Generator):
             return end.value
 
 
-def run_subagents(arguments: str, steps: list[dict]) -> Generator[dict, None, str]:
-    """The run_subagents tool: run each task in parallel in its own sub agent.
-
-    Yields events for the browser's Sub agents card; returns all their answers as one text.
-    """
+def parse_tasks(arguments: str) -> list[str] | str:
+    """run_subagents' tasks, or an error message for the model."""
     try:
         tasks = [str(task) for task in json.loads(arguments)["tasks"]][:MAX_SUBAGENTS]
     except (json.JSONDecodeError, KeyError, TypeError) as error:
         return f"Error: bad arguments for run_subagents: {error}"
-    if not tasks:
-        return "Error: give at least one task."
+    return tasks or "Error: give at least one task."
+
+
+def start_subagents(arguments: str, steps: list[dict], session_id: str) -> Generator[dict, None, str]:
+    """The run_subagents tool in the background: start a job and return at once.
+
+    The browser follows the job at /jobs and sends its report back when it's done.
+    """
+    tasks = parse_tasks(arguments)
+    if isinstance(tasks, str):
+        return tasks
+    job = jobs.start(session_id, tasks, lambda task, number: run_subagent(task, number, steps))
+    yield {"agents": tasks, "job": job["id"]}
+    return JOB_STARTED_TEXT.format(job=job["id"], count=len(tasks))
+
+
+def run_subagents(arguments: str, steps: list[dict]) -> Generator[dict, None, str]:
+    """The run_subagents tool, waiting: run each task in parallel in its own sub agent.
+
+    Used inside a plan, where the next step needs the results. Yields events for the
+    browser's Sub agents card; returns all their answers as one text.
+    """
+    tasks = parse_tasks(arguments)
+    if isinstance(tasks, str):
+        return tasks
 
     yield {"agents": tasks}
     results = [""] * len(tasks)

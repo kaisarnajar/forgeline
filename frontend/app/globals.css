@@ -1160,3 +1160,24 @@ button:disabled {
   font: inherit;
   text-align: left;
 }
+
+/* A background job's results, sent to the main agent: a quiet card that opens to show them. */
+.message.notification {
+  align-self: stretch;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-size: 0.85rem;
+}
+.message.notification summary {
+  cursor: pointer;
+}
+.message.notification pre {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.8rem;
+}

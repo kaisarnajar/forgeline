@@ -3,12 +3,22 @@
 export type Task = { text: string; status: "pending" | "running" | "done" | "failed" };
 
 export type ChatMessage = {
-  // plan = the task list; agents = the sub agents card; section = a step header like "Step 1 of 3: ..."
-  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section";
+  // plan = the task list; agents = the sub agents card; section = a step header like "Step 1 of 3: ...";
+  // notification = a background job's results, sent to the main agent like a user message
+  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section" | "notification";
   text: string;
   reasoning?: string;
   summary?: string; // on a compaction note: replaces every message before it
   tasks?: Task[]; // on a plan or agents message
+  job?: number; // on an agents card for a background job
+};
+
+// A background job from /jobs.
+export type Job = {
+  id: number;
+  status: Task["status"][];
+  done: boolean;
+  report: string | null; // the message for the main agent, once done
 };
 
 // Token counts the model reports at the end of each call.

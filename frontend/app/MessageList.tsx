@@ -11,7 +11,7 @@ const EXAMPLE_PROMPTS = [
 ];
 
 // Messages after which the reply hasn't started yet, so "thinking" dots are shown.
-const WAITING_AFTER = ["user", "tool", "plan", "agents", "section", "info"];
+const WAITING_AFTER = ["user", "tool", "plan", "agents", "section", "info", "notification"];
 
 type Props = {
   messages: ChatMessage[];
@@ -70,6 +70,11 @@ function Message({ message }: { message: ChatMessage }) {
         <Markdown text={message.text} />
       ) : message.tasks ? (
         <PlanCard title={message.role === "agents" ? "Sub agents" : "Plan"} tasks={message.tasks} />
+      ) : message.role === "notification" ? (
+        <details>
+          <summary>Sub agents finished: results sent to the main agent</summary>
+          <pre>{message.text}</pre>
+        </details>
       ) : message.role === "section" ? (
         <span>{withInlineCode(message.text)}</span>
       ) : (

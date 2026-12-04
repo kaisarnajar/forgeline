@@ -12,14 +12,17 @@ MAX_TASKS = 6
 PLAN_LINE = re.compile(r"\s*\d+[.)]\s+(.+)")  # "1. Do this" or "1) Do this"
 
 
-def plan_and_execute(messages: list[dict], steps: list[dict], forced: bool) -> Generator[dict, None, None]:
+def plan_and_execute(
+    messages: list[dict], steps: list[dict], forced: bool, session_id: str
+) -> Generator[dict, None, None]:
     """Answer the request: plan it and run each step, or, if no plan is needed, just answer it.
 
-    Without /plan (forced=False) the planner decides: small requests get no plan.
+    Without /plan (forced=False) the planner decides: small requests get no plan. Sub agents
+    run in the background when there's no plan; inside a plan the steps wait for them.
     """
     tasks = make_plan(messages, steps, forced)
     if not tasks:
-        yield from agent_loop(messages, steps)
+        yield from agent_loop(messages, steps, session_id=session_id)
         return
     yield {"plan": tasks}
 

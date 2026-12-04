@@ -88,6 +88,15 @@ SUBAGENT_RULES = (
     "unless a tool did it. Your final reply goes to the main agent, so say in one or two "
     "sentences what you did or found."
 )
+# Background sub agents: the tool result when a job starts, and the message when it's done.
+JOB_STARTED_TEXT = (
+    "Started job {job}: {count} sub agents are working in the background. Don't wait for them: "
+    "tell the user they're on it. Their results will come in a later message."
+)
+JOB_DONE_TEXT = (
+    "[Background job {job} finished] The sub agents' results:\n\n{results}\n\n"
+    "Act on these results now: tell the user briefly what was done, and do any follow-up work."
+)
 
 # Nags for an agent loop stuck in tool calls ({calls} is filled in).
 SOFT_NAG_TEXT = (

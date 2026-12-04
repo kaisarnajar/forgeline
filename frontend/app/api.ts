@@ -47,8 +47,8 @@ export function toHistory(messages: ChatMessage[]) {
       : [{ role: "system", content: `Summary of the conversation so far: ${messages[last].summary}` }];
   const recent = messages
     .slice(last + 1)
-    .filter((m) => (m.role === "user" || m.role === "assistant") && m.text)
-    .map((m) => ({ role: m.role, content: m.text }));
+    .filter((m) => (m.role === "user" || m.role === "assistant" || m.role === "notification") && m.text)
+    .map((m) => ({ role: m.role === "notification" ? "user" : m.role, content: m.text }));
   return [...summary, ...recent];
 }
 

@@ -1,6 +1,7 @@
 """Forgeline backend: the HTTP endpoints. The work happens in the modules they call:
 
     agent.py        the agent loop, nags and sub agents
+    jobs.py         background sub agent jobs
     plan.py         plan and execute
     compaction.py   context compression (auto-compact and /compact)
     token_count.py  the /tokens breakdown
@@ -17,8 +18,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import model
-from backend.agent import MAIN_SCHEMAS
+from backend import jobs, model
+from backend.agent import MAIN_SCHEMAS, agent_loop
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
 from backend.plan import plan_and_execute
@@ -41,6 +42,7 @@ class ChatRequest(BaseModel):
     messages: list[Message]
     session_id: str = "default"
     plan: bool = False  # /plan: always plan, instead of letting the planner decide
+    notification: bool = False  # the last message is a finished job's report: no planning
 
 
 class ModelChoice(BaseModel):
@@ -71,7 +73,11 @@ def chat(request: ChatRequest) -> StreamingResponse:
             summary = auto_compact(messages, turn["steps"])
             if summary:
                 yield event({"summary": summary})
-            for data in plan_and_execute(messages, turn["steps"], request.plan):
+            if request.notification:
+                loop = agent_loop(messages, turn["steps"], session_id=request.session_id)
+            else:
+                loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id)
+            for data in loop:
                 yield event(data)
         except httpx.HTTPError as error:
             yield event({"error": f"Model request failed: {error}"})
@@ -129,6 +135,20 @@ def inspect(session_id: str = "default") -> list[dict]:
             ],
         }
         for turn in sessions.get(session_id, [])
+    ]
+
+
+@app.get("/jobs")
+def list_jobs(session_id: str = "default") -> list[dict]:
+    """The chat's background jobs: each sub agent's status, and the report once it's done."""
+    return [
+        {
+            "id": job["id"],
+            "status": job["status"],
+            "done": job["done"],
+            "report": jobs.report(job) if job["done"] else None,
+        }
+        for job in jobs.jobs.get(session_id, [])
     ]
 
 

@@ -71,6 +71,13 @@ client.py (terminal)       -->
   The chat shows a "Sub agents" card with a spinner per sub agent, and Inspect
   shows each sub agent's model calls. With Ollama, the model calls run truly in
   parallel only if `OLLAMA_NUM_PARALLEL` is above 1; otherwise they take turns.
+- **Background sub agents.** Sub agents run in the background, so the main agent
+  doesn't wait: it says they're on it, and you can keep chatting while their card
+  updates. When they finish, their results go back to the main agent as a "Sub
+  agents finished" note, and it gets a turn to act on them. If it's busy answering
+  you at that moment, the note waits until that reply ends; it never interrupts a
+  reply. Inside a plan, sub agents still finish before the next step starts, since
+  the next step needs their results.
 - **Skills.** Instructions for specific tasks that would be too long to send
   every time. Each is a `skills/<name>/SKILL.md` file in the workspace: front-matter
   (`name` and `description` between `---` lines), then the full instructions.
@@ -140,8 +147,9 @@ Every model call goes through `model.py`, which also records it for Inspect.
 
 ```
 backend/
-  main.py             The HTTP endpoints: /chat, /compact, /inspect, /tokens, /models, /model
+  main.py             The HTTP endpoints: /chat, /compact, /inspect, /tokens, /models, /model, /jobs
   agent.py            The agent loop, the nags and sub agents
+  jobs.py             Background sub agent jobs, followed by the browser at /jobs
   plan.py             Plan and execute
   compaction.py       Context compression (auto-compact and /compact)
   token_count.py      The /tokens breakdown

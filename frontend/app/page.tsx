@@ -13,7 +13,7 @@ import { Selection, Turn } from "./Inspector";
 import MessageList from "./MessageList";
 import PickList from "./PickList";
 import StatusLine from "./StatusLine";
-import { ChatMessage, ModelList, Task, TokenBreakdown, Usage } from "./types";
+import { ChatMessage, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
 export default function ChatPage() {
   // The chat
@@ -23,6 +23,10 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false); // a reply (or a model switch, or /compact) is running
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scroll = useAutoScroll<HTMLElement>([messages, loading]);
+
+  // Background jobs: finished reports wait here until the main agent is free.
+  const [inbox, setInbox] = useState<string[]>([]);
+  const delivered = useRef(new Set<number>()); // jobs whose report is already in the inbox
 
   // Tokens: every call sends the whole chat, so the latest total is the chat's size.
   const [usage, setUsage] = useState<Usage | null>(null);
@@ -60,16 +64,18 @@ export default function ChatPage() {
     else sendMessage(text);
   }
 
-  async function sendMessage(text: string, plan = false) {
+  // notification: text is a finished job's report, sent so the main agent can act on it.
+  async function sendMessage(text: string, plan = false, notification = false) {
+    const sent: ChatMessage = { role: notification ? "notification" : "user", text };
     setLoading(true);
     setStreamedTokens(0);
     setReplyTokens(0);
     setBreakdownOpen(false);
     scroll.followAgain();
-    setMessages((prev) => [...prev, { role: "user", text }]);
+    setMessages((prev) => [...prev, sent]);
     try {
-      const history = toHistory([...messages, { role: "user", text }]);
-      await streamChat({ messages: history, session_id: sessionId, plan }, handleEvent);
+      const history = toHistory([...messages, sent]);
+      await streamChat({ messages: history, session_id: sessionId, plan, notification }, handleEvent);
     } catch (error) {
       addMessage("error", errorText(error));
     } finally {
@@ -82,7 +88,7 @@ export default function ChatPage() {
     if (data.error) throw new Error(data.error);
     if (data.plan) addTaskCard("plan", data.plan);
     if (data.task) setTaskStatus("plan", data.task.index, data.task.status);
-    if (data.agents) addTaskCard("agents", data.agents);
+    if (data.agents) addTaskCard("agents", data.agents, data.job);
     if (data.agent) setTaskStatus("agents", data.agent.index, data.agent.status);
     if (data.nag)
       addMessage(
@@ -123,10 +129,26 @@ export default function ChatPage() {
     });
   }
 
-  // A plan or sub agents card, with every task pending.
-  function addTaskCard(role: "plan" | "agents", texts: string[]) {
-    const tasks: Task[] = texts.map((text) => ({ text, status: "pending" }));
-    setMessages((prev) => [...prev, { role, text: "", tasks }]);
+  // A plan or sub agents card, with every task pending (running, for a background job).
+  function addTaskCard(role: "plan" | "agents", texts: string[], job?: number) {
+    const tasks: Task[] = texts.map((text) => ({ text, status: job ? "running" : "pending" }));
+    setMessages((prev) => [...prev, { role, text: "", tasks, job }]);
+  }
+
+  // Update the background jobs' cards, and queue the reports of jobs that just finished.
+  async function checkJobs() {
+    const response = await fetch(`/jobs?session_id=${sessionId}`);
+    if (!response.ok) return;
+    const jobs: Job[] = await response.json();
+    setMessages((prev) =>
+      prev.map((m) => {
+        const job = jobs.find((j) => j.id === m.job);
+        return job ? { ...m, tasks: m.tasks!.map((task, i) => ({ ...task, status: job.status[i] })) } : m;
+      }),
+    );
+    const finished = jobs.filter((job) => job.done && !delivered.current.has(job.id));
+    finished.forEach((job) => delivered.current.add(job.id));
+    if (finished.length) setInbox((prev) => [...prev, ...finished.map((job) => job.report!)]);
   }
 
   // Update one task's status in the latest plan (or sub agents) card.
@@ -144,6 +166,7 @@ export default function ChatPage() {
     if (loading) return;
     setSessionId(crypto.randomUUID());
     setMessages([]);
+    setInbox([]); // the old chat's jobs keep running, but their results are dropped
     setTurns([]);
     setSelected(null);
     setUsage(null);
@@ -322,6 +345,21 @@ export default function ChatPage() {
       refreshInspect();
     };
   }, [inspectOpen, loading]);
+
+  // While a background job runs, check on it every 2 seconds.
+  const jobsRunning = messages.some((m) => m.job && m.tasks!.some((task) => task.status === "running"));
+  useEffect(() => {
+    if (!jobsRunning) return;
+    const timer = setInterval(checkJobs, 2000);
+    return () => clearInterval(timer);
+  }, [jobsRunning, sessionId]);
+
+  // Deliver finished jobs' reports one at a time, only between replies: never mid-reply.
+  useEffect(() => {
+    if (loading || inbox.length === 0) return;
+    setInbox(inbox.slice(1));
+    sendMessage(inbox[0], false, true);
+  }, [inbox, loading]);
 
   useDismiss(inspectOpen, () => setInspectOpen(false)); // the backdrop handles outside clicks
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);

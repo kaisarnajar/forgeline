@@ -2,33 +2,58 @@
 
 from pathlib import Path
 
-from backend.tools import cut_off, safe_path, skills_prompt
+from backend.tools import WORKSPACE, WORKTREES_FOLDER, cut_off, safe_path, skills_prompt, walk_files
 
 # Read on every request, so edits apply to the next message without a restart.
 SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
-AGENT_FILE = "agent.md"  # the user's project instructions, relative to the workspace
+AGENT_FILE = "agent.md"  # the user's instructions: in the workspace, or in one of its folders
+USER_AGENT_FILE = Path.home() / ".forgeline" / AGENT_FILE  # the user's, for every workspace
 
 
 def build_system_prompt() -> str:
-    """The system prompt, then the skills list, then agent.md if the workspace has one."""
+    """The system prompt, then the skills list, then the user's agent.md files."""
     prompt = SYSTEM_PROMPT_FILE.read_text().strip()
     skills = skills_prompt()
     if skills:
         prompt = f"{prompt}\n\n{skills}"
-    try:
-        # safe_path refuses a symlink pointing outside the workspace, like in the tools.
-        instructions = safe_path(AGENT_FILE).read_text(encoding="utf-8").strip()
-    except (ValueError, OSError):
+    found = instruction_files()
+    if not found:
         return prompt
-    if not instructions:
-        return prompt
+    sections = "\n\n".join(f"From {where}:\n{text}" for where, text in found)
     return (
         f"{prompt}\n\n"
         "Project instructions:\n"
-        "The user wrote these in agent.md in the workspace. Follow them; "
-        "they take priority over the general guidance above.\n\n"
-        f"{cut_off(instructions)}"
+        "The user wrote these in agent.md files. Follow them; they take priority over the "
+        "general guidance above. A folder's agent.md is for work in that folder. Where they "
+        "disagree, the more specific one wins: a folder's, then the workspace's, then the "
+        "user-wide one.\n\n"
+        f"{cut_off(sections)}"
     )
+
+
+def instruction_files() -> list[tuple[str, str]]:
+    """(where, text) for every non-empty agent.md, most specific first: the workspace's
+    folders (not inside worktrees, which copy them), the workspace, then the user-wide one."""
+    paths = [
+        file.relative_to(WORKSPACE).as_posix()
+        for file in walk_files(WORKSPACE)
+        if file.name == AGENT_FILE and file.parent != WORKSPACE
+        and WORKTREES_FOLDER not in file.relative_to(WORKSPACE).parts
+    ]
+    found = []
+    for path in paths + [AGENT_FILE]:
+        try:
+            # safe_path refuses a symlink pointing outside the workspace, like in the tools.
+            text = safe_path(path).read_text(encoding="utf-8").strip()
+        except (ValueError, OSError, UnicodeDecodeError):
+            continue
+        where = f"{path} (the workspace's)" if path == AGENT_FILE else path
+        found.append((where, text))
+    try:
+        found.append((f"~/.forgeline/{AGENT_FILE} (user-wide)", USER_AGENT_FILE.read_text(encoding="utf-8").strip()))
+    except (OSError, UnicodeDecodeError):
+        pass
+    return [(where, text) for where, text in found if text]
 
 
 # Context compression: how to summarize the chat.

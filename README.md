@@ -57,10 +57,12 @@ client.py (terminal)       -->
 - **System prompt.** Every request starts with the prompt in
   [backend/system_prompt.md](backend/system_prompt.md). Edits apply to the
   next message, no restart needed.
-- **Project instructions (`agent.md`).** Like `CLAUDE.md` for Claude Code: if
-  the workspace has an `agent.md` file, it's added to the system prompt on
-  every request. Use it for your project's conventions, commands and rules.
-  Edits apply to the next message.
+- **Project instructions (`agent.md`).** Like `CLAUDE.md` for Claude Code: every
+  `agent.md` is added to the system prompt on every request, most specific
+  first: one in a project folder (like `calculator/agent.md`, for work in that
+  folder), the workspace's own, then your user-wide `~/.forgeline/agent.md` (for
+  every workspace). Where they disagree, the more specific one wins. Use them for
+  conventions, commands and rules. Edits apply to the next message.
 - **Plan and execute.** Every message first goes to a planning call that decides:
   small requests (a question, a quick change) get "NO PLAN" and a normal answer,
   big tasks get a plan. `/plan <task>` always plans. The model splits

@@ -6,6 +6,7 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 .claude/launch.json
+.DS_Store
 
 # The agent's sandbox: keep the folder, its README, its agent.md (the project
 # instructions) and its skills; ignore what the agent creates.

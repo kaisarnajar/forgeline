@@ -1,8 +1,5 @@
-// Small React hooks used by the chat page.
-
 import { useEffect, useRef } from "react";
 
-// While `open`, close on Escape, and on a click anywhere that `isInside` says is outside.
 // Without `isInside`, only Escape closes.
 export function useDismiss(open: boolean, onClose: () => void, isInside?: (target: Element) => boolean) {
   const latest = useRef({ onClose, isInside });
@@ -29,8 +26,7 @@ export function useDismiss(open: boolean, onClose: () => void, isInside?: (targe
 // Small, so even a short scroll up stops the auto-scroll.
 const AT_BOTTOM_PX = 16;
 
-// Keep a scrolling list at the bottom as content arrives, but only while the user is already
-// there, so scrolling up to read isn't interrupted. followAgain() jumps back (e.g. on send).
+// Follows new content only while the user is already at the bottom.
 export function useAutoScroll<T extends HTMLElement>(content: unknown[]) {
   const ref = useRef<T>(null);
   // A ref, not state: it changes on every scroll and nothing needs to re-render.

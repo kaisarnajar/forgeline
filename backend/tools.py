@@ -85,8 +85,7 @@ def walk_files(folder: Path) -> Iterator[Path]:
 
 
 def matches_glob(relative_path: str, pattern: str) -> bool:
-    """fnmatch, where "*" also crosses folders and every "**/" is optional (zero folders):
-    so src/**/*.py also matches src/app.py."""
+    """fnmatch where every "**/" is optional, so src/**/*.py also matches src/app.py."""
     first, *rest = pattern.split("**/")
     for kept in product(["**/", ""], repeat=len(rest)):
         if fnmatch(relative_path, first + "".join(k + piece for k, piece in zip(kept, rest))):
@@ -238,9 +237,6 @@ def run_command(command: str) -> str:
 
 
 # ---- Worktrees ----
-# A worktree is a second working folder backed by the same repo, checked out to its own
-# branch: a file written in one can't touch the other. So parallel agents can each get one.
-# Merging the winner and removing the rest is plain git, done by the user.
 
 
 def git(repo: Path, *args: str) -> str:
@@ -262,7 +258,6 @@ def git_repo(path: str) -> Path:
 
 
 def list_worktrees(repo: Path) -> str:
-    """Each of the repo's worktrees: folder (from the workspace), commit and branch."""
     lines = []
     for line in git(repo, "worktree", "list").splitlines():
         folder, rest = line.split(maxsplit=1)
@@ -304,8 +299,6 @@ def all_worktrees() -> str:
 
 
 # ---- Skills ----
-# A skill is skills/<name>/SKILL.md: front-matter between --- lines, then instructions.
-# Only the front-matter goes in the system prompt; load_skill fetches the rest on demand.
 
 SKILLS_FOLDER = "skills"  # relative to the workspace
 # Skills that ship with Forgeline; a workspace skill with the same name replaces one of these.
@@ -313,7 +306,6 @@ BUNDLED_SKILLS = Path(__file__).parent.parent / "skills"
 
 
 def parse_skill(text: str) -> tuple[dict, str]:
-    """Split a SKILL.md into its "key: value" front-matter and its instructions."""
     if not text.startswith("---"):
         return {}, text.strip()
     _, front_matter, instructions = text.split("---", 2)
@@ -326,10 +318,7 @@ def parse_skill(text: str) -> tuple[dict, str]:
 
 
 def find_skills() -> dict[str, dict]:
-    """Every skill by name: Forgeline's own, then the workspace's, which win on the same name.
-
-    Read on every call so edits apply without a restart.
-    """
+    """Every skill by name, read on each call; workspace skills override bundled ones."""
     skills = {}
     for file in sorted(BUNDLED_SKILLS.glob("*/SKILL.md")):
         try:
@@ -350,14 +339,12 @@ def find_skills() -> dict[str, dict]:
 
 
 def add_skill(skills: dict[str, dict], file: Path, text: str) -> None:
-    """Add (or replace) the skill in a SKILL.md, named by its front-matter or its folder."""
     fields, instructions = parse_skill(text)
     name = fields.get("name") or file.parent.name
     skills[name] = {"description": fields.get("description", ""), "instructions": instructions}
 
 
 def skills_prompt() -> str:
-    """The system prompt's Skills section (names and descriptions), or "" if none."""
     skills = find_skills()
     if not skills:
         return ""
@@ -383,7 +370,6 @@ def load_skill(skill: str) -> str:
 
 
 def schema(name: str, description: str, properties: dict, required: list[str]) -> dict:
-    """One tool schema in the OpenAI "tools" format."""
     return {
         "type": "function",
         "function": {
@@ -492,8 +478,7 @@ UNLOAD_SKILL_SCHEMA = schema(
     ["skill"],
 )
 
-# Not registered in setup_tools(): agent.py runs it, since it needs the agent loop. Only the
-# main agent gets it, so sub agents can't start sub agents of their own.
+# Run by agent.py, not setup_tools(); only the main agent gets it, so sub agents can't nest.
 SUBAGENTS_SCHEMA = schema(
     "run_subagents",
     "Run 2 to 4 independent tasks in parallel, each by a sub agent with its own tools "
@@ -528,8 +513,7 @@ CHECK_BACKGROUND_SCHEMA = schema(
 # What an explore sub agent may use: nothing that writes (run_command's list is read-only).
 EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "run_command", "load_skill", "unload_skill"}
 
-# Teams: the lead's tool. Teammates don't get it, so they can't hire or talk to each other.
-# The teammate's name is "teammate", not "name": Ollama's parser drops calls with a "name" argument.
+# "teammate", not "name": Ollama's parser drops calls with a "name" argument.
 TEAM_SCHEMA = schema(
     "team",
     "Run a team of teammates. action=hire adds one (give teammate and role). action=run hands "
@@ -555,8 +539,6 @@ TEAM_SCHEMA = schema(
 
 
 class ToolRegistry:
-    """Tool schemas (sent to the model) and the functions that run them."""
-
     def __init__(self) -> None:
         self.schemas: list[dict] = []
         self.handlers: dict[str, Callable[..., str]] = {}

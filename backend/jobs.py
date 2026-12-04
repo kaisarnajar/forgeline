@@ -1,5 +1,4 @@
-"""Background sub agent jobs: the main agent starts one and carries on; the browser checks
-/jobs and, when a job is done, sends its report back to the main agent as a new message."""
+"""Background sub agent jobs; the browser polls /jobs and sends each report back as a message."""
 
 import threading
 from collections.abc import Callable
@@ -8,20 +7,18 @@ from itertools import count
 
 from backend.prompts import JOB_DONE_TEXT
 
-# Per session id, every job started in that chat. In memory only.
 jobs: dict[str, list[dict]] = {}
 job_ids = count(1)
 
-# Runs one sub agent: (task, its number) -> (answer, finished).
+# (task, its number) -> (answer, finished)
 Work = Callable[[str, int], tuple[str, bool]]
 
 
 def start(session_id: str, tasks: list[str], work: Work) -> dict:
-    """Start the tasks in a background thread, one sub agent each; returns the job right away."""
     job = {
         "id": next(job_ids),
         "tasks": tasks,
-        "status": ["running"] * len(tasks),  # then "done" or "failed", per task
+        "status": ["running"] * len(tasks),
         "results": [""] * len(tasks),
         "done": False,
     }
@@ -31,7 +28,6 @@ def start(session_id: str, tasks: list[str], work: Work) -> dict:
 
 
 def run(job: dict, work: Work) -> None:
-    """Run every task in parallel, recording each result as it finishes."""
     tasks = job["tasks"]
     with ThreadPoolExecutor(len(tasks)) as pool:
         running = {pool.submit(work, task, i + 1): i for i, task in enumerate(tasks)}
@@ -46,7 +42,6 @@ def run(job: dict, work: Work) -> None:
 
 
 def status(session_id: str) -> str:
-    """The check_background tool: each job of the chat, and each sub agent's status."""
     lines = []
     for job in jobs.get(session_id, []):
         state = "finished" if job["done"] else "running"
@@ -56,7 +51,6 @@ def status(session_id: str) -> str:
 
 
 def report(job: dict) -> str:
-    """The message that gives a finished job's results to the main agent."""
     results = "\n\n".join(
         f"Sub agent {i + 1} ({task}):\n{result or 'Not finished.'}"
         for i, (task, result) in enumerate(zip(job["tasks"], job["results"]))

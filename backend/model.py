@@ -12,7 +12,6 @@ BASE_URL = os.getenv("FORGELINE_BASE_URL", "http://localhost:11434/v1")
 API_KEY = os.getenv("FORGELINE_API_KEY", "ollama")  # Ollama ignores the key
 OLLAMA_URL = BASE_URL.removesuffix("/v1")  # Ollama's own API, used by /model
 
-# Starts as FORGELINE_MODEL; /model can change it.
 current_model = os.getenv("FORGELINE_MODEL", "devstral-small-2:24b")
 
 
@@ -28,7 +27,6 @@ def list_models() -> list[str]:
 
 
 def switch_model(name: str) -> None:
-    """Unload the current model from Ollama's memory and load `name` instead."""
     global current_model
     if name == current_model:
         return
@@ -43,14 +41,7 @@ def switch_model(name: str) -> None:
 def stream_model(
     messages: list[dict], steps: list[dict], tools: list[dict], purpose: str | None = None
 ) -> Iterator[tuple[str, Any]]:
-    """Yield ("reasoning"|"text", piece) and ("tool_call", call), then ("usage", {...}).
-
-    Each tool call is yielded as soon as it's complete, while the reply is still streaming,
-    so the agent can start running it early.
-
-    Records the call in `steps` for /inspect: the request, and the raw chunks as they arrive.
-    `purpose` labels calls that aren't the agent's own ("summary" or "plan").
-    """
+    """Yield text, reasoning and each tool call as soon as it's complete, then usage; log to steps."""
     payload = {
         "model": current_model,
         "messages": list(messages),  # a copy, so Inspect keeps what was sent at this step
@@ -60,7 +51,7 @@ def stream_model(
     if tools:  # some APIs refuse an empty list
         payload["tools"] = tools
     chunks: list[dict] = []  # filled in below; Inspect reads it live while the reply streams
-    sent = 0  # tool calls yielded so far
+    sent = 0
     step = {"time": datetime.now().strftime("%H:%M:%S"), "request": payload, "response": chunks}
     if purpose:
         step["purpose"] = purpose

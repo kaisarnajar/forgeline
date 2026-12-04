@@ -9,7 +9,6 @@ type Props<T> = {
   listRef?: Ref<HTMLUListElement>;
 };
 
-// The list that pops up above the chat box: slash command suggestions, or the model picker.
 export default function PickList<T>({ items, highlighted, onPick, onHighlight, label, listRef }: Props<T>) {
   return (
     <ul className="command-suggestions" ref={listRef}>

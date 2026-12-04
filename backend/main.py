@@ -1,18 +1,4 @@
-"""Forgeline backend: the HTTP endpoints. The work happens in the modules they call:
-
-    chats.py        saved chats for the sidebar
-    agent.py        the agent loop, nags, sub agents and the team tools
-    team.py         teams: teammates that keep their history
-    jobs.py         background sub agent jobs
-    safety.py       the safety check on each new message
-    stop.py         the Stop button: each reply's stop flag
-    plan.py         plan and execute
-    compaction.py   context compression (auto-compact and /compact)
-    token_count.py  the /tokens breakdown
-    prompts.py      the system prompt and the other prompt texts
-    tools.py        the tools, the sandbox and skills
-    model.py        talking to the model
-"""
+"""Forgeline backend: the HTTP endpoints; the work happens in the modules they call."""
 
 import json
 from datetime import datetime
@@ -35,8 +21,7 @@ from backend.tools import all_worktrees
 
 app = FastAPI(title="Forgeline")
 
-# What each chat did, for /inspect and /tokens: per session id, one turn per user message (or
-# /compact), each with the model calls ("steps") it made. In memory only.
+# Per session id, one turn per user message (or /compact) with its model calls, for /inspect.
 sessions: dict[str, list[dict]] = {}
 
 
@@ -57,7 +42,7 @@ class ModelChoice(BaseModel):
 
 
 class SavedChat(BaseModel):
-    messages: list[dict]  # as the browser shows them
+    messages: list[dict]
 
 
 class StopRequest(BaseModel):
@@ -69,20 +54,17 @@ class Pin(BaseModel):
 
 
 def new_turn(session_id: str, user: str) -> dict:
-    """Start recording a turn (one user message, or /compact) for /inspect."""
     turn = {"time": datetime.now().strftime("%H:%M:%S"), "user": user, "steps": []}
     sessions.setdefault(session_id, []).append(turn)
     return turn
 
 
 def event(data: dict) -> str:
-    """One Server-Sent Event."""
     return f"data: {json.dumps(data)}\n\n"
 
 
 @app.post("/chat")
 def chat(request: ChatRequest) -> StreamingResponse:
-    """Answer the latest message, streaming events (text, tools, plan steps, ...) as they happen."""
     messages = [{"role": "system", "content": build_system_prompt()}]
     messages += [m.model_dump() for m in request.messages]
     turn = new_turn(request.session_id, request.messages[-1].content)
@@ -117,13 +99,11 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
 @app.post("/stop")
 def stop_reply(request: StopRequest) -> dict:
-    """The Stop button: end the chat's running reply (its tools, sub agents and teammates too)."""
     return {"stopped": request_stop(request.session_id)}
 
 
 @app.post("/compact")
 def compact(request: ChatRequest) -> dict:
-    """Summarize the whole chat now; returns the summary and the new token count (or None)."""
     conversation = [m.model_dump() for m in request.messages]
     if not conversation:
         raise HTTPException(status_code=400, detail="Nothing to compact yet: send a message first.")
@@ -150,7 +130,6 @@ def compact(request: ChatRequest) -> dict:
 
 @app.get("/inspect")
 def inspect(session_id: str = "default") -> list[dict]:
-    """Each turn of the chat with the exact JSON sent per model call and its merged reply."""
     return [
         {
             "time": turn["time"],
@@ -171,13 +150,11 @@ def inspect(session_id: str = "default") -> list[dict]:
 
 @app.get("/chats")
 def list_chats() -> list[dict]:
-    """The saved chats for the sidebar, newest first."""
     return chats.listing()
 
 
 @app.get("/chats/{chat_id}")
 def get_chat(chat_id: str) -> dict:
-    """One saved chat, with its messages."""
     if chat_id not in chats.chats:
         raise HTTPException(status_code=404, detail="No such chat.")
     return chats.chats[chat_id]
@@ -185,14 +162,12 @@ def get_chat(chat_id: str) -> dict:
 
 @app.put("/chats/{chat_id}")
 def save_chat(chat_id: str, chat: SavedChat) -> dict:
-    """Save a chat after each reply."""
     chats.save(chat_id, chat.messages)
     return {"ok": True}
 
 
 @app.put("/chats/{chat_id}/pin")
 def pin_chat(chat_id: str, pin: Pin) -> dict:
-    """Pin or unpin a chat."""
     if chat_id not in chats.chats:
         raise HTTPException(status_code=404, detail="No such chat.")
     chats.pin(chat_id, pin.pinned)
@@ -201,7 +176,6 @@ def pin_chat(chat_id: str, pin: Pin) -> dict:
 
 @app.delete("/chats/{chat_id}")
 def delete_chat(chat_id: str) -> dict:
-    """Delete a chat, with its Inspect history, background jobs and team."""
     chats.chats.pop(chat_id, None)
     sessions.pop(chat_id, None)
     jobs.jobs.pop(chat_id, None)
@@ -211,7 +185,6 @@ def delete_chat(chat_id: str) -> dict:
 
 @app.get("/jobs")
 def list_jobs(session_id: str = "default") -> list[dict]:
-    """The chat's background jobs: each sub agent's status, and the report once it's done."""
     return [
         {
             "id": job["id"],
@@ -225,7 +198,6 @@ def list_jobs(session_id: str = "default") -> list[dict]:
 
 @app.get("/worktrees")
 def worktrees() -> dict:
-    """/worktrees: every repo in the workspace and its worktrees, one per line."""
     try:
         return {"text": all_worktrees()}
     except (ValueError, OSError) as error:
@@ -234,7 +206,6 @@ def worktrees() -> dict:
 
 @app.get("/tokens")
 def tokens(session_id: str = "default") -> dict:
-    """Where the tokens of the chat's latest model call go (see token_count.py)."""
     request, step = latest_request(sessions.get(session_id, []))
     if request is None:
         raise HTTPException(status_code=404, detail="No model calls in this chat yet.")
@@ -260,7 +231,6 @@ def tokens(session_id: str = "default") -> dict:
 
 @app.get("/models")
 def models() -> dict:
-    """The chat models Ollama has downloaded, and which one is in use."""
     try:
         available = list_models()
     except httpx.HTTPError as error:
@@ -270,7 +240,6 @@ def models() -> dict:
 
 @app.post("/model")
 def set_model(choice: ModelChoice) -> dict:
-    """Switch Ollama to another model."""
     try:
         switch_model(choice.name)
     except httpx.HTTPError as error:

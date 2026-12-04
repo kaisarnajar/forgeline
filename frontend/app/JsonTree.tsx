@@ -2,14 +2,13 @@
 
 import { useState } from "react";
 
-const PREVIEW_CHARS = 60; // longer strings, or ones with line breaks, show cut short until clicked
+const PREVIEW_CHARS = 60; // longer strings, or multi-line ones, are cut short until clicked
 
 function cut(text: string) {
   const line = text.split("\n")[0];
   return line.length > PREVIEW_CHARS ? `${line.slice(0, PREVIEW_CHARS)}…` : line;
 }
 
-// A folded object or array in one line, like [7 items] or { role: "tool", content: "1  def…" }.
 function preview(value: object): string {
   if (Array.isArray(value)) return `[${value.length} item${value.length === 1 ? "" : "s"}]`;
   const record = value as Record<string, unknown>;
@@ -34,7 +33,6 @@ function JsonValue({ value }: { value: unknown }) {
   );
 }
 
-// One key and its value; objects and arrays fold with a click.
 function JsonNode({ name, value }: { name: string; value: unknown }) {
   const [open, setOpen] = useState(true);
   const key = <span className="json-key">{name}:</span>;
@@ -63,7 +61,6 @@ function JsonNode({ name, value }: { name: string; value: unknown }) {
   );
 }
 
-// A JSON value as a foldable tree: all open to start, folded with a click.
 export default function JsonTree({ name, value }: { name: string; value: unknown }) {
   return (
     <div className="json-tree">

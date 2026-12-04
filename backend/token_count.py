@@ -1,14 +1,8 @@
-"""The token breakdown behind /tokens: where the tokens of the chat's latest model call go."""
-
 from backend.model import count_tokens
 
 
 def latest_request(turns: list[dict]) -> tuple[dict | None, dict | None]:
-    """The request to break down, and its model call (for the reply's size).
-
-    That's the latest call of the main agent (not a summary, plan or sub agent call), or the
-    compacted chat if /compact ran after it; the call is None then, since it has no reply yet.
-    """
+    """The latest main-agent request (or the compacted chat after /compact) and its model call."""
     request, step = None, None
     for turn in turns:  # oldest first, so the latest one wins
         for turn_step in turn["steps"]:
@@ -20,11 +14,7 @@ def latest_request(turns: list[dict]) -> tuple[dict | None, dict | None]:
 
 
 def breakdown(messages: list[dict], schemas: list[dict]) -> dict[str, int]:
-    """Tokens per part of a request: system prompt, tool definitions and each kind of message.
-
-    The model only reports totals, so messages are added one at a time and each part gets
-    the tokens it added. The parts add up to the whole request.
-    """
+    """The model only reports totals, so add messages one at a time and credit each the increase."""
     previous = count_tokens(messages[:1], [])
     parts = {"System prompt": previous, "Tool definitions": 0}  # tools filled in last, listed second
     for i in range(1, len(messages)):
@@ -38,7 +28,6 @@ def breakdown(messages: list[dict], schemas: list[dict]) -> dict[str, int]:
 
 
 def token_category(message: dict) -> str:
-    """Which part of the breakdown a message (after the system prompt) belongs to."""
     if message["role"] == "system":  # after the first message, only a summary is "system"
         return "Summary of earlier messages"
     if message["role"] == "tool":

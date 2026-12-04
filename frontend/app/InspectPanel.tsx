@@ -8,7 +8,6 @@ type Props = {
   onClose: () => void;
 };
 
-// The Inspect panel sliding in from the right, over a backdrop that closes it when clicked.
 export default function InspectPanel({ open, turns, selected, onSelect, onClose }: Props) {
   return (
     <>

@@ -1,8 +1,5 @@
-// Talking to the backend: requests, the /chat event stream, and what's sent as the chat history.
-
 import { ChatMessage } from "./types";
 
-// POST JSON and read the JSON answer; throws the backend's error message if it failed.
 export async function postJson(url: string, body: unknown) {
   const response = await fetch(url, {
     method: "POST",
@@ -14,8 +11,7 @@ export async function postJson(url: string, body: unknown) {
   return data;
 }
 
-// POST to /chat and call onEvent for each Server-Sent Event as it arrives.
-// SSE is "data: {json}" blocks separated by a blank line. Aborting `signal` drops the stream.
+// SSE: "data: {json}" blocks separated by a blank line.
 export async function streamChat(body: unknown, onEvent: (data: any) => void, signal?: AbortSignal) {
   const response = await fetch("/chat", {
     method: "POST",
@@ -38,8 +34,7 @@ export async function streamChat(body: unknown, onEvent: (data: any) => void, si
   }
 }
 
-// The chat as the model sees it: only user/assistant text, and the latest summary replaces
-// everything before it. The summary wording must match the backend's summary_message.
+// The summary wording must match the backend's summary_message.
 export function toHistory(messages: ChatMessage[]) {
   const last = messages.findLastIndex((m) => m.summary);
   const summary =
@@ -53,11 +48,11 @@ export function toHistory(messages: ChatMessage[]) {
   return [...summary, ...recent];
 }
 
-// A tool line for the chat, showing one argument (path/pattern/command/skill), never e.g. a whole file.
+// Shows one argument, never e.g. a whole file.
 export function describeTool(tool: { name: string; arguments: string }) {
   try {
     const args = JSON.parse(tool.arguments);
-    if (tool.name === "team") // e.g. "Team: hire sam" or "Team: run (5 tasks)"
+    if (tool.name === "team")
       return `Team: ${args.action}${args.teammate ? ` ${args.teammate}` : ""}${args.tasks ? ` (${args.tasks.length} tasks)` : ""}`;
     const shown = args.path ?? args.pattern ?? args.command ?? args.skill ?? args.branch ?? Object.values(args)[0];
     return shown === undefined ? `Used ${tool.name}` : `Used ${tool.name}: ${shown}`;
@@ -70,7 +65,6 @@ export function errorText(error: unknown) {
   return `Error: ${error instanceof Error ? error.message : String(error)}`;
 }
 
-// Saved chats (the sidebar). The backend keeps them in memory for now.
 export async function listChats() {
   const response = await fetch("/chats");
   return response.ok ? response.json() : [];

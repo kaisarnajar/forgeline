@@ -1,5 +1,3 @@
-"""Plan and execute: split a request into steps, run them one after another, then report."""
-
 import json
 import re
 import threading
@@ -16,11 +14,7 @@ PLAN_LINE = re.compile(r"\s*\d+[.)]\s+(.+)")  # "1. Do this" or "1) Do this"
 def plan_and_execute(
     messages: list[dict], steps: list[dict], forced: bool, session_id: str, stop: threading.Event
 ) -> Generator[dict, None, None]:
-    """Answer the request: plan it and run each step, or, if no plan is needed, just answer it.
-
-    Without /plan (forced=False) the planner decides: small requests get no plan. Sub agents
-    run in the background when there's no plan; inside a plan the steps wait for them.
-    """
+    """Plan the request and run each step, or just answer it if the planner says no plan."""
     tasks = make_plan(messages, steps, forced)
     if not tasks:
         yield from agent_loop(messages, steps, session_id=session_id, stop=stop)
@@ -31,8 +25,7 @@ def plan_and_execute(
     request, history = messages[-1]["content"], messages[:-1]
     done: list[str] = []  # written by us, not the model: what each step did and which tools it used
 
-    # Each step gets a fresh conversation: earlier steps go in as "Done so far", not as assistant
-    # replies, because the model copied those ("I created X") instead of calling tools.
+    # Earlier steps go in as "Done so far", not replies: the model copied those instead of acting.
     for i, task in enumerate(tasks):
         if stop.is_set():
             return
@@ -45,7 +38,7 @@ def plan_and_execute(
 
         yield {"section": f"Step {i + 1} of {len(tasks)}: {task}"}
         yield {"task": {"index": i, "status": "running"}}
-        # The chat's team carries over between steps; sub agents wait, since later steps need them.
+        # Sub agents wait here (background=False), since later steps need their results.
         result, finished = yield from agent_loop(
             conversation, steps, session_id=session_id, background=False, stop=stop
         )
@@ -66,7 +59,7 @@ def plan_and_execute(
 def make_plan(messages: list[dict], steps: list[dict], forced: bool) -> list[str]:
     """Ask the model to split the request into steps; [] if it needs no plan."""
     prompt = PLAN_PROMPT if forced else PLAN_PROMPT + NO_PLAN_RULE
-    request = [{"role": "system", "content": prompt}, *messages[1:]]  # no tools: just the plan
+    request = [{"role": "system", "content": prompt}, *messages[1:]]
     reply = "".join(piece for kind, piece in stream_model(request, steps, [], "plan") if kind == "text")
     # Keep only the numbered lines; "NO PLAN" (or anything else) gives [].
     tasks = [match.group(1).strip() for line in reply.splitlines() if (match := PLAN_LINE.match(line))]

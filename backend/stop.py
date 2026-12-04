@@ -1,14 +1,9 @@
-"""Stopping a reply: each /chat request gets a stop flag; /stop sets it.
-
-The agent loops of that reply (its plan steps, sub agents and teammates too) check the flag
-on every streamed piece and before every tool, and end early once it's set.
-"""
+"""Each /chat reply gets a stop flag; its loops check it on every piece and before every tool."""
 
 import threading
 
 # A flag that's never set: for calls with nothing to stop them, like compaction.
 NEVER = threading.Event()
-# Per session id, the flag of the chat's latest reply.
 flags: dict[str, threading.Event] = {}
 
 

@@ -29,10 +29,9 @@ type Props = {
   onClose: () => void;
 };
 
-// The token count just above the chat box, and the breakdown panel it opens.
 export default function StatusLine({ loading, usage, replyTokens, streamedTokens, breakdown, open, onToggle, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  // The line is full width, so its empty rest counts as outside; the count toggles the panel itself.
+  // Its empty rest counts as outside; the count toggles the panel itself.
   useDismiss(open, onClose, (target) =>
     Boolean(ref.current?.contains(target) && target.closest(".token-panel, .status-text")),
   );

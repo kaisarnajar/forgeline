@@ -7,8 +7,8 @@
   --brand-gradient: linear-gradient(135deg, #4f46e5, #9333ea);
   --error: #dc2626;
   --border: #e4e4e7;
-  --text-subtle: #71717a; /* secondary text: hints, labels, tool lines */
-  --user-bg: #eef0ff; /* the user's message bubbles */
+  --text-subtle: #71717a;
+  --user-bg: #eef0ff;
   --user-text: #1e1b4b;
   --error-bg: #fef2f2;
   --code-bg: #f8f8fa;
@@ -25,7 +25,6 @@
   --tool-result-bg: #faf5ff;
   --response: #15803d;
   --response-bg: #f0fdf4;
-  /* Token breakdown parts not covered by the Inspect colors above. */
   --part-system: #64748b;
   --part-tools: #0d9488;
   --part-answers: #4f46e5;
@@ -78,7 +77,6 @@ body {
   background: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
-/* Thin, quiet scrollbars. */
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent;
@@ -102,7 +100,6 @@ header {
   gap: 4px;
 }
 
-/* Logo and name on the left of the header. */
 .brand {
   display: flex;
   align-items: center;
@@ -110,7 +107,6 @@ header {
   min-width: 0;
 }
 
-/* The "F" logo. */
 .brand-mark {
   display: inline-grid;
   place-items: center;
@@ -133,7 +129,6 @@ header {
   box-shadow: 0 8px 28px color-mix(in srgb, #4f46e5 40%, transparent);
 }
 
-/* The model in use, next to the name; opens the model picker. */
 .model-badge {
   max-width: 220px;
   overflow: hidden;
@@ -155,7 +150,6 @@ header {
   filter: none;
 }
 
-/* Quiet buttons (header, panel close): text until hovered. */
 button.ghost {
   padding: 6px 12px;
   background: transparent;
@@ -185,7 +179,6 @@ button.ghost:hover {
   font-size: 1.1rem;
 }
 
-/* Inspect: a large centered window (list of calls on the left, details on the right). */
 .inspect-panel {
   position: fixed;
   inset: 24px;
@@ -200,7 +193,6 @@ button.ghost:hover {
   border-radius: 14px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
   z-index: 2; /* above the page and the backdrop */
-  /* Hidden until opened: fades in while growing slightly. */
   opacity: 0;
   transform: scale(0.97);
   visibility: hidden;
@@ -213,7 +205,6 @@ button.ghost:hover {
   visibility: visible;
 }
 
-/* Dims the page behind the open panel; clicking it closes the panel. */
 .inspect-backdrop {
   position: fixed;
   inset: 0;
@@ -229,7 +220,6 @@ button.ghost:hover {
   pointer-events: auto;
 }
 
-/* New chat items fade in while rising slightly. */
 @keyframes appear {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
@@ -296,7 +286,6 @@ button.ghost:hover {
   flex-shrink: 0;
 }
 
-/* One row per model call; the dot's color says who made it. */
 .inspector-call {
   --dot: var(--request);
   width: 100%;
@@ -386,7 +375,6 @@ button.ghost:hover {
   margin-top: 4px;
 }
 
-/* Request / Response tabs above the JSON tree. */
 .inspector-tabs {
   display: flex;
   gap: 4px;
@@ -410,7 +398,6 @@ button.ghost:hover {
   font-weight: 600;
 }
 
-/* Narrow screens: the list on top, the details below. */
 @media (max-width: 700px) {
   .inspect-panel {
     inset: 8px;
@@ -437,7 +424,6 @@ button.ghost:hover {
   word-break: break-word;
 }
 
-/* Inspect details: one colored box per part of a call. */
 .timeline-entry {
   --color: var(--text);
   padding: 8px 12px;
@@ -487,7 +473,6 @@ button.ghost:hover {
 .timeline-entry.answer { --color: var(--response); background: var(--response-bg); }
 .timeline-entry.error { --color: var(--error); }
 
-/* Keep the chat in a centered column instead of the full window width. */
 #messages,
 #status-line,
 #chat-form {
@@ -513,7 +498,6 @@ button.ghost:hover {
   animation: appear 0.35s ease-out; /* only new items: streaming into a reply doesn't restart it */
 }
 
-/* The user's messages: bubbles on the right. */
 .message.user {
   align-self: flex-end;
   padding: 10px 16px;
@@ -523,13 +507,11 @@ button.ghost:hover {
   white-space: pre-wrap; /* keep the line breaks they typed */
 }
 
-/* The model's answers: no bubble, full width, like a document. */
 .message.assistant {
   align-self: stretch;
   max-width: 100%;
 }
 
-/* Animated dots until the first piece of a reply arrives. */
 .message.thinking {
   display: flex;
   gap: 5px;
@@ -557,7 +539,6 @@ button.ghost:hover {
   40% { opacity: 1; transform: translateY(-3px); }
 }
 
-/* Welcome screen on an empty chat. */
 .welcome {
   margin: auto 0; /* centered vertically in the chat area */
   display: flex;
@@ -579,7 +560,6 @@ button.ghost:hover {
   color: var(--text-subtle);
 }
 
-/* Example prompt cards: two per row, one on narrow screens. */
 .examples {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -609,7 +589,6 @@ button.example:hover {
   filter: none;
 }
 
-/* The model's answers rendered as Markdown. */
 .markdown > :first-child {
   margin-top: 0;
 }
@@ -648,7 +627,6 @@ button.example:hover {
   color: var(--accent);
 }
 
-/* `inline code` */
 .markdown :not(pre) > code {
   padding: 1px 5px;
   border-radius: 5px;
@@ -681,7 +659,6 @@ button.example:hover {
   background: var(--muted);
 }
 
-/* Code blocks: a header with the language and a Copy button, then the code. */
 .code-block {
   margin: 0 0 12px;
   overflow: hidden;
@@ -723,7 +700,6 @@ button.code-copy:hover {
   line-height: 1.5;
 }
 
-/* A thinking model's reasoning, shown dimmed above its answer. */
 .reasoning {
   margin-bottom: 8px;
   padding-left: 10px;
@@ -738,7 +714,6 @@ button.code-copy:hover {
   font-style: italic;
 }
 
-/* Notes from Forgeline itself ("Now using ..."): a small centered pill. */
 .message.info {
   align-self: center;
   padding: 4px 12px;
@@ -749,7 +724,6 @@ button.code-copy:hover {
   text-align: center;
 }
 
-/* Tool use ("Used read_file: ..."): a chip with the Inspect tool-call dot. */
 .message.tool {
   align-self: flex-start;
   display: flex;
@@ -774,7 +748,6 @@ button.code-copy:hover {
   flex-shrink: 0;
 }
 
-/* The task list card: the plan, or the sub agents. */
 .message.plan,
 .message.agents {
   align-self: stretch;
@@ -828,7 +801,6 @@ button.code-copy:hover {
   color: var(--text);
 }
 
-/* Status icon: empty circle (pending), spinning ring (running), ✓ (done), ✕ (failed). */
 .plan-icon {
   display: inline-grid;
   place-items: center;
@@ -850,7 +822,6 @@ button.code-copy:hover {
   animation: spin 1.4s linear infinite;
 }
 
-/* ✓ and ✕ grow in gently when a step finishes. */
 .plan-task.done .plan-icon,
 .plan-task.failed .plan-icon {
   color: #ffffff;
@@ -885,7 +856,6 @@ button.code-copy:hover {
   font-size: 0.9em;
 }
 
-/* A step header like "Step 1 of 3: ...", as a divider line. */
 .message.section {
   align-self: stretch;
   max-width: 100%;
@@ -905,7 +875,6 @@ button.code-copy:hover {
   background: var(--border);
 }
 
-/* Errors: a red card, so they stand out from normal replies. */
 .message.error {
   align-self: stretch;
   max-width: 100%;
@@ -917,7 +886,6 @@ button.code-copy:hover {
   font-size: 0.9rem;
 }
 
-/* Token count just above the chat box, small and quiet like a status bar. */
 #status-line {
   position: relative; /* the token panel opens above it */
   min-height: 1.4em; /* keeps its space when empty, so the chat box doesn't jump */
@@ -925,7 +893,6 @@ button.code-copy:hover {
   font-size: 0.8rem;
 }
 
-/* The token count itself: quiet text, clickable when a reply is done. */
 .status-text {
   padding: 0;
   font: inherit;
@@ -939,7 +906,6 @@ button.status-text:hover {
   text-decoration: underline;
 }
 
-/* Where the latest model call's tokens went, opened from the token count. */
 .token-panel {
   position: absolute;
   bottom: 100%;
@@ -952,7 +918,6 @@ button.status-text:hover {
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-  /* Hidden until opened; fades in while rising slightly. */
   opacity: 0;
   transform: translateY(8px) scale(0.97);
   transform-origin: bottom left;
@@ -1001,7 +966,6 @@ button.status-text:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* Stacked bar: each part's share of the total, in its color. */
 .token-bar {
   display: flex;
   gap: 2px;
@@ -1015,7 +979,6 @@ button.status-text:hover {
   min-width: 3px; /* tiny parts stay visible */
 }
 
-/* Colored dot in front of each part's name, matching its bar segment. */
 .token-dot {
   display: inline-block;
   width: 8px;
@@ -1024,13 +987,11 @@ button.status-text:hover {
   border-radius: 50%;
 }
 
-/* The bottom of the page: the composer card, then a hint line. */
 #chat-form {
   position: relative; /* command suggestions and the model picker open above it */
   padding: 4px 16px 12px;
 }
 
-/* Chat box and send button in one card, with a focus ring while typing. */
 .composer {
   display: flex;
   align-items: flex-end; /* keep the send button at the bottom as the box grows */
@@ -1071,7 +1032,6 @@ button.send-button.busy {
   opacity: 0.4;
 }
 
-/* Next-prompt suggestions (suggest.ts): chips just above the chat box. */
 .next-prompts {
   display: flex;
   flex-wrap: wrap;
@@ -1096,13 +1056,11 @@ button.send-button.busy {
   filter: none;
 }
 
-/* Shown instead of Send while a reply runs. */
 button.stop-button {
   background: var(--text);
   color: var(--bg);
 }
 
-/* Slash command suggestions and the model picker, shown just above the composer. */
 .command-suggestions {
   position: absolute;
   bottom: 100%;
@@ -1161,7 +1119,6 @@ button {
   transition: filter 0.15s, transform 0.1s;
 }
 
-/* Feedback so clicks feel physical: lighter on hover, pressed in on click. */
 button:hover {
   filter: brightness(1.1);
 }
@@ -1181,7 +1138,6 @@ button:disabled {
   cursor: default;
 }
 
-/* Inspect's Raw JSON: a foldable tree, colored like the timeline. */
 .json-tree {
   margin-top: 6px;
   padding: 6px 8px 6px 1.6em; /* room for the ▸ arrows, which hang left */
@@ -1234,7 +1190,6 @@ button:disabled {
   text-align: left;
 }
 
-/* A background job's results, sent to the main agent: a quiet card that opens to show them. */
 .message.notification {
   align-self: stretch;
   max-width: 100%;
@@ -1255,7 +1210,6 @@ button:disabled {
   font-size: 0.8rem;
 }
 
-/* Layout: the saved chats on the left, the chat itself filling the rest. */
 .app {
   flex: 1;
   min-height: 0;
@@ -1354,7 +1308,6 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
-/* The pin and delete buttons show on hover (and on the open chat). */
 .chat-action {
   display: flex;
   padding: 6px;
@@ -1380,7 +1333,6 @@ button:disabled {
   color: var(--text);
 }
 
-/* A pinned chat's pin is always shown, in blue. */
 .chat-action.pinned {
   color: var(--accent);
 }
@@ -1389,7 +1341,6 @@ button:disabled {
   color: var(--error);
 }
 
-/* Space between the Pinned list and the Chats heading. */
 .chat-list + h2 {
   margin-top: 16px;
 }
@@ -1409,7 +1360,6 @@ button:disabled {
   }
 }
 
-/* Our own confirm dialog (ConfirmDialog.tsx), instead of the browser's. */
 .confirm-dialog {
   width: min(400px, calc(100vw - 32px));
   padding: 0;
@@ -1468,7 +1418,6 @@ button.danger {
   background: var(--error);
 }
 
-/* A command's output, like /worktrees: monospace lines in a box. */
 .message.listing {
   align-self: flex-start;
   flex-shrink: 0; /* overflow-x: auto would let the chat's flex column squash it */

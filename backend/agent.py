@@ -1,5 +1,3 @@
-"""The agent loop (call the model, run the tools it asks for, repeat) and sub agents."""
-
 import json
 import threading
 from collections.abc import Generator
@@ -30,16 +28,13 @@ from backend.tools import (
 )
 
 tools = setup_tools()
-# The main agent also gets run_subagents, team and check_background; sub agents and teammates
-# only get the normal tools, so they can't nest or talk to each other.
-# Every agent's tools: the registry's, plus unload_skill (the loop runs it: it edits the messages).
+# Sub agents and teammates lack the lead's tools, so they can't nest or talk to each other.
 AGENT_SCHEMAS = tools.schemas + [UNLOAD_SKILL_SCHEMA]
 MAIN_SCHEMAS = AGENT_SCHEMAS + [SUBAGENTS_SCHEMA, TEAM_SCHEMA, CHECK_BACKGROUND_SCHEMA]
-# Tools the agent loop runs itself, after the reply ends (they need the chat's session or messages).
+# Run by the loop itself after the reply ends: they need the chat's session or messages.
 LEAD_TOOLS = {"run_subagents", "team", "check_background", "unload_skill"}
 
-# Nags for a loop stuck in tool calls: a soft reminder, then a hard stop. After the hard one the
-# model gets no tools, so it must answer, and the loop always ends.
+# After the hard nag the model gets no tools, so it must answer and the loop always ends.
 SOFT_NAG = 8  # tool calls
 HARD_NAG = 16
 
@@ -54,27 +49,17 @@ def agent_loop(
     background: bool = True,
     stop: threading.Event = NEVER,
 ) -> Generator[dict, None, tuple[str, bool]]:
-    """Call the model and run the tools it asks for until it answers.
-
-    Yields events for the browser as it goes. Returns (answer, finished): finished is False
-    if the answer is empty or the model was stopped by the hard nag. The session_id (the
-    chat's) gives the main agent its team; with it, run_subagents also starts a background job
-    instead of waiting for the sub agents, unless background is False (inside a plan).
-    Once `stop` is set (the user pressed Stop), it ends the model's reply and starts no more tools.
-    """
-    calls, nagged = 0, False  # tool calls so far, and whether the soft nag was sent
+    """Call the model and run its tools until it answers; returns (answer, finished)."""
+    calls, nagged = 0, False
     allowed = {s["function"]["name"] for s in schemas}
 
     def run_tool(name: str, arguments: str) -> str:
-        # Only the tools this agent was given, e.g. no write_file for an explore sub agent.
         return tools.run(name, arguments) if name in allowed else f"Error: you don't have a tool called {name}."
 
     while not stop.is_set():
-        stopped = calls >= HARD_NAG  # after the hard nag: no tools, so the model must answer
+        stopped = calls >= HARD_NAG
         text = ""
-        # Each tool call as it streams in, with its result-to-be. Normal tools start at once on
-        # one worker (so they still run one at a time, in order); the lead's tools wait for the
-        # reply to end, and so does every call after them, to keep the order.
+        # Normal tools start at once on one worker (in order); lead tools and all after them wait.
         pending: list[tuple[dict, Future | None]] = []
         with ThreadPoolExecutor(1) as worker:
             stream = stream_model(messages, steps, [] if stopped else schemas)
@@ -83,7 +68,7 @@ def agent_loop(
                     stream.close()  # closes the connection, so the model stops writing too
                     for _, started in pending:
                         if started:
-                            started.cancel()  # tools still waiting their turn; a running one finishes
+                            started.cancel()  # only queued tools; a running one finishes
                     return text, False
                 if kind == "tool_call":
                     name, arguments = piece["function"]["name"], piece["function"]["arguments"]
@@ -128,7 +113,7 @@ def agent_loop(
             yield {"nag": {"level": level, "calls": calls}}
             reminder = HARD_NAG_TEXT if level == "hard" else SOFT_NAG_TEXT
             messages.append({"role": "user", "content": reminder.format(calls=calls)})
-    return "", False  # stopped before the model was called again
+    return "", False
 
 
 def unload_skill(messages: list[dict], arguments: str) -> str:
@@ -178,10 +163,7 @@ def parse_tasks(arguments: str) -> tuple[list[str], bool] | str:
 def start_subagents(
     arguments: str, steps: list[dict], session_id: str, stop: threading.Event
 ) -> Generator[dict, None, str]:
-    """The run_subagents tool in the background: start a job and return at once.
-
-    The browser follows the job at /jobs and sends its report back when it's done.
-    """
+    """Start a background job and return at once; the browser polls /jobs for its report."""
     parsed = parse_tasks(arguments)
     if isinstance(parsed, str):
         return parsed
@@ -192,11 +174,7 @@ def start_subagents(
 
 
 def run_subagents(arguments: str, steps: list[dict], stop: threading.Event) -> Generator[dict, None, str]:
-    """The run_subagents tool, waiting: run each task in parallel in its own sub agent.
-
-    Used inside a plan, where the next step needs the results. Yields events for the
-    browser's Sub agents card; returns all their answers as one text.
-    """
+    """Run the sub agents in parallel and wait (inside a plan, where the next step needs them)."""
     parsed = parse_tasks(arguments)
     if isinstance(parsed, str):
         return parsed
@@ -208,7 +186,7 @@ def run_subagents(arguments: str, steps: list[dict], stop: threading.Event) -> G
         jobs = {pool.submit(run_subagent, task, i + 1, steps, explore, stop): i for i, task in enumerate(tasks)}
         for i in jobs.values():
             yield {"agent": {"index": i, "status": "running"}}
-        for job in as_completed(jobs):  # in the order they finish
+        for job in as_completed(jobs):
             i = jobs[job]
             results[i], finished = job.result()
             yield {"agent": {"index": i, "status": "done" if finished else "failed"}}
@@ -222,17 +200,13 @@ def run_subagents(arguments: str, steps: list[dict], stop: threading.Event) -> G
 def run_subagent(
     task: str, number: int, steps: list[dict], explore: bool = False, stop: threading.Event = NEVER
 ) -> tuple[str, bool]:
-    """One sub agent: a fresh conversation with just its task. Returns (answer, finished).
-
-    An explore sub agent only gets the read-only tools.
-    """
     schemas = [s for s in AGENT_SCHEMAS if s["function"]["name"] in EXPLORE_TOOLS] if explore else AGENT_SCHEMAS
     rules = f"{SUBAGENT_RULES} {EXPLORE_RULE}" if explore else SUBAGENT_RULES
     messages = [
         {"role": "system", "content": build_system_prompt()},
         {"role": "user", "content": f"{task}\n\n{rules}"},
     ]
-    # Its own list, since sub agents run in parallel; added to the turn's steps when it ends.
+    # Its own list, since sub agents run in parallel.
     own: list[dict] = []
     try:
         return run_to_end(agent_loop(messages, own, schemas, stop=stop))
@@ -245,10 +219,6 @@ def run_subagent(
 
 
 def team_tool(arguments: str, steps: list[dict], session_id: str, stop: threading.Event) -> Generator[dict, None, str]:
-    """The lead's team tool (see team.py): hire a teammate, run a list of tasks, or get the status.
-
-    run yields each report for the chat as it comes in, then returns them all to the lead.
-    """
     try:
         args = json.loads(arguments or "{}")
         tasks = args.get("tasks") or []
@@ -281,9 +251,8 @@ def team_tool(arguments: str, steps: list[dict], session_id: str, stop: threadin
 
 
 def run_teammate(messages: list[dict], steps: list[dict], name: str, stop: threading.Event = NEVER) -> tuple[str, bool]:
-    """One task for a teammate, on its own thread: its agent loop, run quietly (its
-    events go nowhere; only the report reaches the lead). Returns (answer, finished)."""
-    own: list[dict] = []  # its calls, added to the turn that assigned the work when it ends
+    """One teammate task, run quietly: only its report reaches the lead."""
+    own: list[dict] = []
     try:
         return run_to_end(agent_loop(messages, own, AGENT_SCHEMAS, stop=stop))
     except httpx.HTTPError:

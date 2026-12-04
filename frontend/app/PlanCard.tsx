@@ -5,7 +5,6 @@ export function withInlineCode(text: string) {
   return text.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
 
-// A task list (the plan, or the sub agents): a spinner while running, ✓ or ✕ once done.
 export default function PlanCard({ title, tasks }: { title: string; tasks: Task[] }) {
   const done = tasks.filter((task) => task.status === "done").length;
   return (

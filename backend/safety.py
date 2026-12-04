@@ -1,6 +1,4 @@
-"""The safety check: before Forgeline acts on a message, a quick model call decides
-whether it asks for something harmful. Code-level blocks (the sandbox, run_command's
-allowed list) only stop harmful actions; this stops a harmful request before it starts."""
+"""Code-level blocks only stop harmful actions; this stops a harmful request before it starts."""
 
 from backend.model import stream_model
 from backend.prompts import REFUSAL_TEXT, SAFETY_PROMPT

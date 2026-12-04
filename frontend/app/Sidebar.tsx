@@ -6,11 +6,10 @@ type Props = {
   disabled: boolean; // while a reply runs: no switching chats
   onNew: () => void;
   onOpen: (id: string) => void;
-  onPin: (chat: ChatSummary) => void; // pins or unpins
+  onPin: (chat: ChatSummary) => void;
   onDelete: (chat: ChatSummary) => void;
 };
 
-// The left sidebar: New chat, the pinned chats, then the other chats (newest first).
 export default function Sidebar({ chats, activeId, disabled, onNew, onOpen, onPin, onDelete }: Props) {
   const pinned = chats.filter((chat) => chat.pinned);
   const others = chats.filter((chat) => !chat.pinned);
@@ -55,7 +54,6 @@ export default function Sidebar({ chats, activeId, disabled, onNew, onOpen, onPi
 
 type RowProps = Omit<Props, "chats" | "activeId" | "onNew"> & { chat: ChatSummary; active: boolean };
 
-// One chat: its title (click to open), then pin and delete buttons.
 function ChatRow({ chat, active, disabled, onOpen, onPin, onDelete }: RowProps) {
   return (
     <li className={active ? "active" : ""}>

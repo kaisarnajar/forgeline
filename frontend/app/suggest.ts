@@ -1,12 +1,8 @@
-// Next-prompt suggestions, worked out from the chat's history with a simple rule (no model call):
-// if the latest message is an earlier one with one word swapped, suggest the same swap on the
-// user's other messages. "fibonacci in Python", "twoSum in Python", "fibonacci in C++"
-// -> suggest "twoSum in C++".
+// If the latest message swaps one word of an earlier one, suggest that swap on other messages.
 
 const MAX_SUGGESTIONS = 2;
 
 const words = (text: string) => text.trim().split(/\s+/);
-// For comparing words: case and trailing punctuation ("Python?") don't matter.
 const normal = (word: string) => word.toLowerCase().replace(/[.,!?;:]+$/, "");
 
 export function suggestNext(asked: string[]): string[] {
@@ -19,7 +15,6 @@ export function suggestNext(asked: string[]): string[] {
   for (const earlier of asked.slice(0, -1).reverse()) {
     const swap = oneWordSwap(words(earlier), latestWords);
     if (!swap) continue;
-    // Apply the same swap to every other message that has the swapped-out word, newest first.
     for (const other of asked.slice(0, -1).reverse()) {
       const otherWords = words(other);
       if (other === earlier || !otherWords.some((word) => normal(word) === swap.from)) continue;
@@ -33,7 +28,6 @@ export function suggestNext(asked: string[]): string[] {
   return suggestions;
 }
 
-// The one word that differs between two messages of the same length, or null.
 function oneWordSwap(before: string[], after: string[]): { from: string; to: string } | null {
   if (before.length !== after.length) return null;
   const differ = before.flatMap((word, i) => (normal(word) === normal(after[i]) ? [] : [i]));

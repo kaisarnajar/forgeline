@@ -20,8 +20,8 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety"; // summary = context compression; plan = the planning call; safety = the check on each new message
-  subagent: number | string | null; // which sub agent (number) or teammate (name) made the call; null for the main agent
+  purpose: "agent" | "summary" | "plan" | "safety"; // summary = compaction; safety = the check on each new message
+  subagent: number | string | null; // sub agent number or teammate name; null for the main agent
 };
 
 export type Turn = {
@@ -30,7 +30,6 @@ export type Turn = {
   steps: Step[];
 };
 
-// Which call is shown on the right: turn and step indexes.
 export type Selection = { turn: number; step: number };
 
 function Entry({ kind, title, children }: { kind: string; title: string; children?: ReactNode }) {
@@ -42,8 +41,7 @@ function Entry({ kind, title, children }: { kind: string; title: string; childre
   );
 }
 
-// Name, color and one-line result of a call, for the list and the details header.
-// "Sub agent 2 · " or "alice · " (a teammate), before a call's label; "" for the main agent.
+// "Sub agent 2 · " or "alice · " (a teammate); "" for the main agent.
 function agentName(agent: Step["subagent"]) {
   if (agent === null) return "";
   return typeof agent === "string" ? `${agent} · ` : `Sub agent ${agent} · `;
@@ -83,7 +81,6 @@ function describe(turn: Turn, i: number) {
   return { kind, label, outcome, callNumber, tokens: step.response?.usage?.prompt_tokens };
 }
 
-// What the call did, in words: its tool calls and their results, or its answer.
 function StepDetails({ turn, index }: { turn: Turn; index: number }) {
   const step = turn.steps[index];
   const message = step.response?.choices?.[0]?.message;
@@ -166,7 +163,6 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
   );
 }
 
-// DevTools-style Inspect: every call listed on the left, the chosen one's details on the right.
 export default function Inspector({
   turns,
   selected,
@@ -184,7 +180,6 @@ export default function Inspector({
   const turn = turns[current.turn];
   const step = turn?.steps[current.step];
 
-  // Keep the chosen call visible in the list, e.g. while following new calls.
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [current.turn, current.step]);

@@ -21,7 +21,6 @@ type Props = {
   onScroll: () => void;
 };
 
-// The chat: a welcome screen when empty, then every message, then "thinking" dots while waiting.
 export default function MessageList({ messages, loading, onExample, listRef, onScroll }: Props) {
   return (
     <main id="messages" ref={listRef} onScroll={onScroll}>

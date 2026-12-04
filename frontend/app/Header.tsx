@@ -6,7 +6,6 @@ type Props = {
   onInspect: () => void;
 };
 
-// The top bar: logo, the current model (click to change it), New chat and Inspect.
 export default function Header({ model, loading, onModelClick, onNewChat, onInspect }: Props) {
   return (
     <header>

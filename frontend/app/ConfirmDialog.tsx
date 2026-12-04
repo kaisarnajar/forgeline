@@ -5,12 +5,11 @@ type Props = {
   title: string;
   message: string;
   confirmLabel: string;
-  danger?: boolean; // a red confirm button, for deleting
+  danger?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 };
 
-// Our own confirm dialog, used instead of the browser's window.confirm.
 // <dialog> gives us Escape to cancel, focus kept inside, and the dimmed page.
 export default function ConfirmDialog({ open, title, message, confirmLabel, danger, onConfirm, onCancel }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);

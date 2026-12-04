@@ -1,9 +1,5 @@
 "use client";
 
-// The chat page: holds the chat's state and wires the pieces together. The pieces:
-//   Sidebar (saved chats), Header, MessageList, StatusLine (token count), InspectPanel, PickList (pop-up lists)
-//   api.ts (talking to the backend), hooks.ts (dismiss and auto-scroll), types.ts
-
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { deleteChat, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
@@ -19,7 +15,6 @@ import { suggestNext } from "./suggest";
 import { ChatMessage, ChatSummary, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
 export default function ChatPage() {
-  // The chat
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -29,30 +24,28 @@ export default function ChatPage() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scroll = useAutoScroll<HTMLElement>([messages, loading]);
 
-  // Saved chats in the sidebar. The current chat is saved after each reply (when it's "unsaved").
+  // The current chat is saved after each reply (when it's "unsaved").
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const unsaved = useRef(false);
-  const [toDelete, setToDelete] = useState<ChatSummary | null>(null); // asking "Delete this chat?"
+  const [toDelete, setToDelete] = useState<ChatSummary | null>(null);
 
-  // Background jobs: finished reports wait here until the main agent is free.
+  // Finished job reports wait here until the main agent is free.
   const [inbox, setInbox] = useState<{ job: number; report: string }[]>([]);
   const messagesRef = useRef(messages); // the latest messages, for checkJobs' timer
   messagesRef.current = messages;
 
-  // Tokens: every call sends the whole chat, so the latest total is the chat's size.
+  // Every call sends the whole chat, so the latest total is the chat's size.
   const [usage, setUsage] = useState<Usage | null>(null);
   const [replyTokens, setReplyTokens] = useState(0); // exact count of the reply's finished steps
   const [streamedTokens, setStreamedTokens] = useState(0); // estimate for the streaming step
   const [breakdown, setBreakdown] = useState<TokenBreakdown | null>(null);
   const [breakdownOpen, setBreakdownOpen] = useState(false);
 
-  // Inspect
   const [inspectOpen, setInspectOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
 
-  // Models
-  const [currentModel, setCurrentModel] = useState(""); // shown in the header; "" = unknown
+  const [currentModel, setCurrentModel] = useState(""); // "" = unknown
   const [modelList, setModelList] = useState<ModelList | null>(null); // null = picker closed
   const [modelHighlighted, setModelHighlighted] = useState(0);
   const modelPickerRef = useRef<HTMLUListElement>(null);
@@ -60,8 +53,6 @@ export default function ChatPage() {
   function addMessage(role: ChatMessage["role"], text: string) {
     setMessages((prev) => [...prev, { role, text }]);
   }
-
-  // ---- Sending a message ----
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -93,7 +84,7 @@ export default function ChatPage() {
       await streamChat({ messages: history, session_id: sessionId, plan, notification }, handleEvent, abort.signal);
     } catch (error) {
       if (abort.signal.aborted) {
-        // The steps still spinning won't hear back, so mark them stopped (job cards update from /jobs).
+        // Spinning steps won't hear back, so mark them stopped (job cards update from /jobs).
         const stopped = (tasks: Task[]) => tasks.map((t) => (t.status === "running" ? { ...t, status: "failed" as const } : t));
         setMessages((prev) => [
           ...prev.map((m) => (m.tasks && !m.job ? { ...m, tasks: stopped(m.tasks) } : m)),
@@ -107,14 +98,12 @@ export default function ChatPage() {
     }
   }
 
-  // The Stop button: the backend ends the reply (the model's writing, its tools, its sub
-  // agents); the browser stops listening right away rather than wait for that.
+  // The backend ends the reply; the browser stops listening right away rather than wait.
   function stopReply() {
     postJson("/stop", { session_id: sessionId }).catch(() => {});
     replyAbort.current?.abort();
   }
 
-  // One event from /chat.
   function handleEvent(data: any) {
     if (data.error) throw new Error(data.error);
     if (data.plan) addTaskCard("plan", data.plan);
@@ -151,7 +140,6 @@ export default function ChatPage() {
     }
   }
 
-  // Add a streamed piece to the reply, starting the reply if needed.
   function appendToReply(kind: "text" | "reasoning", piece: string) {
     setMessages((prev) => {
       const last = prev[prev.length - 1];
@@ -161,13 +149,11 @@ export default function ChatPage() {
     });
   }
 
-  // A plan or sub agents card, with every task pending (running, for a background job).
   function addTaskCard(role: "plan" | "agents", texts: string[], job?: number) {
     const tasks: Task[] = texts.map((text) => ({ text, status: job ? "running" : "pending" }));
     setMessages((prev) => [...prev, { role, text: "", tasks, job }]);
   }
 
-  // Update the background jobs' cards, and queue the reports of jobs that just finished.
   async function checkJobs() {
     const response = await fetch(`/jobs?session_id=${sessionId}`);
     if (!response.ok) return;
@@ -187,7 +173,6 @@ export default function ChatPage() {
     ]);
   }
 
-  // Update one task's status in the latest plan (or sub agents) card.
   function setTaskStatus(role: "plan" | "agents", index: number, status: Task["status"]) {
     setMessages((prev) => {
       const at = prev.findLastIndex((m) => m.role === role);
@@ -196,13 +181,9 @@ export default function ChatPage() {
     });
   }
 
-  // ---- Commands ----
-
   function clearChat() {
     if (!loading) showChat(crypto.randomUUID(), []);
   }
-
-  // ---- Saved chats ----
 
   async function refreshChats() {
     setChats(await listChats());
@@ -222,7 +203,6 @@ export default function ChatPage() {
     refreshChats();
   }
 
-  // Called once the delete dialog is confirmed.
   async function removeChat(chat: ChatSummary) {
     setToDelete(null);
     await deleteChat(chat.id);
@@ -230,7 +210,7 @@ export default function ChatPage() {
     refreshChats();
   }
 
-  // Switch to a chat (its session id is also its id in the sidebar and in Inspect).
+  // A chat's session id is also its id in the sidebar and in Inspect.
   function showChat(id: string, saved: ChatMessage[]) {
     setSessionId(id);
     setMessages(saved);
@@ -269,7 +249,7 @@ export default function ChatPage() {
     }
   }
 
-  // Open or close the token breakdown. It's counted once per model call and kept until the next.
+  // Counted once per model call and kept until the next.
   async function toggleBreakdown() {
     if (breakdownOpen) return setBreakdownOpen(false);
     if (!usage) return addMessage("info", "No tokens yet: send a message first.");
@@ -334,7 +314,6 @@ export default function ChatPage() {
     addMessage("listing", data.text);
   }
 
-  // Slash commands: handled here, never sent to the model.
   const commands = [
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
@@ -346,11 +325,9 @@ export default function ChatPage() {
   ];
   type Command = (typeof commands)[number];
 
-  // Next-prompt suggestions from what the user asked so far; shown while the chat box is empty.
   const nextPrompts =
     loading || input ? [] : suggestNext(messages.filter((m) => m.role === "user").map((m) => m.text));
 
-  // While typing "/..." (no space yet), suggest the matching commands.
   const suggestions = input.startsWith("/") && !input.includes(" ") ? commands.filter((c) => c.name.startsWith(input)) : [];
   const [highlighted, setHighlighted] = useState(0);
 
@@ -360,9 +337,6 @@ export default function ChatPage() {
     command.run();
   }
 
-  // ---- Keyboard ----
-
-  // Arrow keys move through the open list and Enter picks; otherwise Enter sends, Shift+Enter is a new line.
   function onInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (modelList && modelList.models.length > 0) {
       const count = modelList.models.length;
@@ -399,9 +373,6 @@ export default function ChatPage() {
     }
   }
 
-  // ---- Effects ----
-
-  // Grow the chat box with its text (up to the CSS max-height).
   useEffect(() => {
     const box = inputRef.current;
     if (!box) return;
@@ -409,7 +380,7 @@ export default function ChatPage() {
     box.style.height = `${box.scrollHeight}px`;
   }, [input]);
 
-  // Show the current model in the header. If the backend can't list models (e.g. not Ollama), it stays hidden.
+  // If the backend can't list models (e.g. not Ollama), the model stays hidden.
   useEffect(() => {
     fetch("/models")
       .then((response) => (response.ok ? response.json() : null))
@@ -427,7 +398,6 @@ export default function ChatPage() {
     };
   }, [inspectOpen, loading]);
 
-  // Until every background job's report is delivered, check on them every 2 seconds.
   const jobsPending = messages.some((m) => m.job && !m.delivered);
   useEffect(() => {
     if (!jobsPending) return;
@@ -435,7 +405,7 @@ export default function ChatPage() {
     return () => clearInterval(timer);
   }, [jobsPending, sessionId]);
 
-  // Deliver finished jobs' reports one at a time, only between replies: never mid-reply.
+  // One at a time, only between replies: never mid-reply.
   useEffect(() => {
     if (loading || inbox.length === 0) return;
     const [next, ...rest] = inbox;
@@ -444,12 +414,10 @@ export default function ChatPage() {
     sendMessage(next.report, false, true);
   }, [inbox, loading]);
 
-  // List the saved chats once at the start.
   useEffect(() => {
     refreshChats();
   }, []);
 
-  // Save the chat once a reply (or /compact) has finished, then refresh the list's order.
   useEffect(() => {
     if (loading || !unsaved.current) return;
     unsaved.current = false;
@@ -458,8 +426,6 @@ export default function ChatPage() {
 
   useDismiss(inspectOpen, () => setInspectOpen(false)); // the backdrop handles outside clicks
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);
-
-  // ---- Page ----
 
   return (
     <div className="app">
@@ -580,7 +546,7 @@ export default function ChatPage() {
               </svg>
             </button>
           ) : (
-            // Never disabled, so Enter still works for /inspect while e.g. /compact runs; "busy" only dims it.
+            // Never disabled, so Enter works for /inspect during e.g. /compact; "busy" only dims it.
             <button type="submit" className={`send-button ${loading || !input.trim() ? "busy" : ""}`} aria-label="Send">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                 <path

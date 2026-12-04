@@ -11,7 +11,7 @@ Tools:
 - edit_file: replace one exact piece of text in a file.
 - write_file: create a file, or replace a whole file.
 - run_command: run one simple command from an allowed list, like ls or git status.
-- run_subagents: hand 2 to 4 independent tasks to sub agents that work in parallel.
+- run_subagents: hand 2 to 4 independent tasks to sub agents that work in parallel. Use agent_type explore for read-only work like looking into code.
 
 How to work:
 1. Find: if you don't know where something is, use list_files or search_files.

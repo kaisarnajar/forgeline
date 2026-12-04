@@ -88,6 +88,8 @@ SUBAGENT_RULES = (
     "unless a tool did it. Your final reply goes to the main agent, so say in one or two "
     "sentences what you did or found."
 )
+# Added for an explore (read-only) sub agent.
+EXPLORE_RULE = "You are read-only: you can find, read and search, but not change any file."
 # Teams: added to a teammate's system prompt when it's hired.
 TEAMMATE_RULES = (
     "You are {name}, a teammate on a team run by the lead (the main agent). Your role: {role}. "

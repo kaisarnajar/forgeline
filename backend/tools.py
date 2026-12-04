@@ -480,9 +480,17 @@ SUBAGENTS_SCHEMA = schema(
             "items": {"type": "string"},
             "description": "One complete task description per sub agent",
         },
+        "agent_type": {
+            "type": "string",
+            "enum": ["explore", "general"],
+            "description": "explore: read-only (find, read, search; can't change files), for "
+            "looking into code. general (default): all tools, for tasks that create or edit files.",
+        },
     },
     ["tasks"],
 )
+# What an explore sub agent may use: nothing that writes (run_command's list is read-only).
+EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "run_command", "load_skill"}
 
 # Teams: the lead's tool. Teammates don't get it, so they can't hire or talk to each other.
 # The teammate's name is "teammate", not "name": Ollama's parser drops calls with a "name" argument.

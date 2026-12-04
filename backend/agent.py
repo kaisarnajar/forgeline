@@ -9,6 +9,7 @@ import httpx
 from backend import jobs, team
 from backend.model import stream_model
 from backend.prompts import (
+    EXPLORE_RULE,
     HARD_NAG_TEXT,
     JOB_STARTED_TEXT,
     SOFT_NAG_TEXT,
@@ -16,7 +17,7 @@ from backend.prompts import (
     TEAMMATE_RULES,
     build_system_prompt,
 )
-from backend.tools import SUBAGENTS_SCHEMA, TEAM_SCHEMA, setup_tools
+from backend.tools import EXPLORE_TOOLS, SUBAGENTS_SCHEMA, TEAM_SCHEMA, setup_tools
 
 tools = setup_tools()
 # The main agent also gets run_subagents and team; sub agents and teammates only get the normal
@@ -48,6 +49,12 @@ def agent_loop(
     instead of waiting for the sub agents, unless background is False (inside a plan).
     """
     calls, nagged = 0, False  # tool calls so far, and whether the soft nag was sent
+    allowed = {s["function"]["name"] for s in schemas}
+
+    def run_tool(name: str, arguments: str) -> str:
+        # Only the tools this agent was given, e.g. no write_file for an explore sub agent.
+        return tools.run(name, arguments) if name in allowed else f"Error: you don't have a tool called {name}."
+
     while True:
         stopped = calls >= HARD_NAG  # after the hard nag: no tools, so the model must answer
         text = ""
@@ -62,7 +69,7 @@ def agent_loop(
                     early = not stopped and name not in LEAD_TOOLS and all(f for _, f in pending)
                     if early:
                         yield {"tool": {"name": name, "arguments": arguments}}
-                    pending.append((piece, worker.submit(tools.run, name, arguments) if early else None))
+                    pending.append((piece, worker.submit(run_tool, name, arguments) if early else None))
                 else:
                     text += piece if kind == "text" else ""
                     yield {kind: piece}
@@ -84,7 +91,7 @@ def agent_loop(
                     elif name == "team" and session_id:
                         result = yield from team_tool(arguments, steps, session_id)
                     else:
-                        result = tools.run(name, arguments)
+                        result = run_tool(name, arguments)
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
                 calls += 1
 
@@ -105,13 +112,14 @@ def run_to_end(loop: Generator):
             return end.value
 
 
-def parse_tasks(arguments: str) -> list[str] | str:
-    """run_subagents' tasks, or an error message for the model."""
+def parse_tasks(arguments: str) -> tuple[list[str], bool] | str:
+    """run_subagents' tasks and whether they're explore (read-only), or an error for the model."""
     try:
-        tasks = [str(task) for task in json.loads(arguments)["tasks"]][:MAX_SUBAGENTS]
+        args = json.loads(arguments)
+        tasks = [str(task) for task in args["tasks"]][:MAX_SUBAGENTS]
     except (json.JSONDecodeError, KeyError, TypeError) as error:
         return f"Error: bad arguments for run_subagents: {error}"
-    return tasks or "Error: give at least one task."
+    return (tasks, args.get("agent_type") == "explore") if tasks else "Error: give at least one task."
 
 
 def start_subagents(arguments: str, steps: list[dict], session_id: str) -> Generator[dict, None, str]:
@@ -119,10 +127,11 @@ def start_subagents(arguments: str, steps: list[dict], session_id: str) -> Gener
 
     The browser follows the job at /jobs and sends its report back when it's done.
     """
-    tasks = parse_tasks(arguments)
-    if isinstance(tasks, str):
-        return tasks
-    job = jobs.start(session_id, tasks, lambda task, number: run_subagent(task, number, steps))
+    parsed = parse_tasks(arguments)
+    if isinstance(parsed, str):
+        return parsed
+    tasks, explore = parsed
+    job = jobs.start(session_id, tasks, lambda task, number: run_subagent(task, number, steps, explore))
     yield {"agents": tasks, "job": job["id"]}
     return JOB_STARTED_TEXT.format(job=job["id"], count=len(tasks))
 
@@ -133,14 +142,15 @@ def run_subagents(arguments: str, steps: list[dict]) -> Generator[dict, None, st
     Used inside a plan, where the next step needs the results. Yields events for the
     browser's Sub agents card; returns all their answers as one text.
     """
-    tasks = parse_tasks(arguments)
-    if isinstance(tasks, str):
-        return tasks
+    parsed = parse_tasks(arguments)
+    if isinstance(parsed, str):
+        return parsed
+    tasks, explore = parsed
 
     yield {"agents": tasks}
     results = [""] * len(tasks)
     with ThreadPoolExecutor(len(tasks)) as pool:
-        jobs = {pool.submit(run_subagent, task, i + 1, steps): i for i, task in enumerate(tasks)}
+        jobs = {pool.submit(run_subagent, task, i + 1, steps, explore): i for i, task in enumerate(tasks)}
         for i in jobs.values():
             yield {"agent": {"index": i, "status": "running"}}
         for job in as_completed(jobs):  # in the order they finish
@@ -154,16 +164,21 @@ def run_subagents(arguments: str, steps: list[dict]) -> Generator[dict, None, st
     )
 
 
-def run_subagent(task: str, number: int, steps: list[dict]) -> tuple[str, bool]:
-    """One sub agent: a fresh conversation with just its task. Returns (answer, finished)."""
+def run_subagent(task: str, number: int, steps: list[dict], explore: bool = False) -> tuple[str, bool]:
+    """One sub agent: a fresh conversation with just its task. Returns (answer, finished).
+
+    An explore sub agent only gets the read-only tools.
+    """
+    schemas = [s for s in tools.schemas if s["function"]["name"] in EXPLORE_TOOLS] if explore else tools.schemas
+    rules = f"{SUBAGENT_RULES} {EXPLORE_RULE}" if explore else SUBAGENT_RULES
     messages = [
         {"role": "system", "content": build_system_prompt()},
-        {"role": "user", "content": f"{task}\n\n{SUBAGENT_RULES}"},
+        {"role": "user", "content": f"{task}\n\n{rules}"},
     ]
     # Its own list, since sub agents run in parallel; added to the turn's steps when it ends.
     own: list[dict] = []
     try:
-        return run_to_end(agent_loop(messages, own, tools.schemas))
+        return run_to_end(agent_loop(messages, own, schemas))
     except httpx.HTTPError:
         return "", False
     finally:

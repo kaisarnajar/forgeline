@@ -22,7 +22,8 @@ export default function Header({ model, loading, onModelClick, onNewChat, onInsp
         )}
       </div>
       <div className="header-buttons">
-        <button type="button" className="ghost" onClick={onNewChat} disabled={loading}>
+        {/* Only on narrow screens, where the sidebar (with its own New chat) is hidden. */}
+        <button type="button" className="ghost header-new-chat" onClick={onNewChat} disabled={loading}>
           New chat
         </button>
         <button type="button" className="ghost" onClick={onInspect}>

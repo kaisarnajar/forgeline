@@ -11,7 +11,11 @@ export type ChatMessage = {
   summary?: string; // on a compaction note: replaces every message before it
   tasks?: Task[]; // on a plan or agents message
   job?: number; // on an agents card for a background job
+  delivered?: boolean; // on that card, once the job's report went to the main agent
 };
+
+// A saved chat in the sidebar.
+export type ChatSummary = { id: string; title: string };
 
 // A background job from /jobs.
 export type Job = {

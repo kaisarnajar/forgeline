@@ -1,19 +1,20 @@
 "use client";
 
 // The chat page: holds the chat's state and wires the pieces together. The pieces:
-//   Header, MessageList, StatusLine (token count), InspectPanel, PickList (pop-up lists)
+//   Sidebar (saved chats), Header, MessageList, StatusLine (token count), InspectPanel, PickList (pop-up lists)
 //   api.ts (talking to the backend), hooks.ts (dismiss and auto-scroll), types.ts
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { describeTool, errorText, postJson, streamChat, toHistory } from "./api";
+import { deleteChat, describeTool, errorText, listChats, loadChat, postJson, saveChat, streamChat, toHistory } from "./api";
 import Header from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
 import InspectPanel from "./InspectPanel";
 import { Selection, Turn } from "./Inspector";
 import MessageList from "./MessageList";
 import PickList from "./PickList";
+import Sidebar from "./Sidebar";
 import StatusLine from "./StatusLine";
-import { ChatMessage, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
+import { ChatMessage, ChatSummary, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
 export default function ChatPage() {
   // The chat
@@ -24,9 +25,14 @@ export default function ChatPage() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scroll = useAutoScroll<HTMLElement>([messages, loading]);
 
+  // Saved chats in the sidebar. The current chat is saved after each reply (when it's "unsaved").
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const unsaved = useRef(false);
+
   // Background jobs: finished reports wait here until the main agent is free.
-  const [inbox, setInbox] = useState<string[]>([]);
-  const delivered = useRef(new Set<number>()); // jobs whose report is already in the inbox
+  const [inbox, setInbox] = useState<{ job: number; report: string }[]>([]);
+  const messagesRef = useRef(messages); // the latest messages, for checkJobs' timer
+  messagesRef.current = messages;
 
   // Tokens: every call sends the whole chat, so the latest total is the chat's size.
   const [usage, setUsage] = useState<Usage | null>(null);
@@ -67,6 +73,7 @@ export default function ChatPage() {
   // notification: text is a finished job's report, sent so the main agent can act on it.
   async function sendMessage(text: string, plan = false, notification = false) {
     const sent: ChatMessage = { role: notification ? "notification" : "user", text };
+    unsaved.current = true;
     setLoading(true);
     setStreamedTokens(0);
     setReplyTokens(0);
@@ -146,9 +153,13 @@ export default function ChatPage() {
         return job ? { ...m, tasks: m.tasks!.map((task, i) => ({ ...task, status: job.status[i] })) } : m;
       }),
     );
-    const finished = jobs.filter((job) => job.done && !delivered.current.has(job.id));
-    finished.forEach((job) => delivered.current.add(job.id));
-    if (finished.length) setInbox((prev) => [...prev, ...finished.map((job) => job.report!)]);
+    const undelivered = (id: number) => messagesRef.current.some((m) => m.job === id && !m.delivered);
+    setInbox((prev) => [
+      ...prev,
+      ...jobs
+        .filter((job) => job.done && undelivered(job.id) && !prev.some((item) => item.job === job.id))
+        .map((job) => ({ job: job.id, report: job.report! })),
+    ]);
   }
 
   // Update one task's status in the latest plan (or sub agents) card.
@@ -163,10 +174,36 @@ export default function ChatPage() {
   // ---- Commands ----
 
   function clearChat() {
-    if (loading) return;
-    setSessionId(crypto.randomUUID());
-    setMessages([]);
-    setInbox([]); // the old chat's jobs keep running, but their results are dropped
+    if (!loading) showChat(crypto.randomUUID(), []);
+  }
+
+  // ---- Saved chats ----
+
+  async function refreshChats() {
+    setChats(await listChats());
+  }
+
+  async function openChat(id: string) {
+    if (loading || id === sessionId) return;
+    try {
+      showChat(id, await loadChat(id));
+    } catch (error) {
+      addMessage("error", errorText(error));
+    }
+  }
+
+  async function removeChat(chat: ChatSummary) {
+    if (!window.confirm(`Delete "${chat.title}"? This can't be undone.`)) return;
+    await deleteChat(chat.id);
+    if (chat.id === sessionId) showChat(crypto.randomUUID(), []);
+    refreshChats();
+  }
+
+  // Switch to a chat (its session id is also its id in the sidebar and in Inspect).
+  function showChat(id: string, saved: ChatMessage[]) {
+    setSessionId(id);
+    setMessages(saved);
+    setInbox([]); // undelivered reports are picked up again from /jobs when we come back
     setTurns([]);
     setSelected(null);
     setUsage(null);
@@ -177,6 +214,7 @@ export default function ChatPage() {
   async function compactChat() {
     const history = toHistory(messages);
     if (history.length === 0) return addMessage("info", "Nothing to compact yet: send a message first.");
+    unsaved.current = true;
 
     setLoading(true);
     setBreakdownOpen(false);
@@ -346,20 +384,34 @@ export default function ChatPage() {
     };
   }, [inspectOpen, loading]);
 
-  // While a background job runs, check on it every 2 seconds.
-  const jobsRunning = messages.some((m) => m.job && m.tasks!.some((task) => task.status === "running"));
+  // Until every background job's report is delivered, check on them every 2 seconds.
+  const jobsPending = messages.some((m) => m.job && !m.delivered);
   useEffect(() => {
-    if (!jobsRunning) return;
+    if (!jobsPending) return;
     const timer = setInterval(checkJobs, 2000);
     return () => clearInterval(timer);
-  }, [jobsRunning, sessionId]);
+  }, [jobsPending, sessionId]);
 
   // Deliver finished jobs' reports one at a time, only between replies: never mid-reply.
   useEffect(() => {
     if (loading || inbox.length === 0) return;
-    setInbox(inbox.slice(1));
-    sendMessage(inbox[0], false, true);
+    const [next, ...rest] = inbox;
+    setInbox(rest);
+    setMessages((prev) => prev.map((m) => (m.job === next.job ? { ...m, delivered: true } : m)));
+    sendMessage(next.report, false, true);
   }, [inbox, loading]);
+
+  // List the saved chats once at the start.
+  useEffect(() => {
+    refreshChats();
+  }, []);
+
+  // Save the chat once a reply (or /compact) has finished, then refresh the list's order.
+  useEffect(() => {
+    if (loading || !unsaved.current) return;
+    unsaved.current = false;
+    saveChat(sessionId, messages).then(refreshChats);
+  }, [loading, messages]);
 
   useDismiss(inspectOpen, () => setInspectOpen(false)); // the backdrop handles outside clicks
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);
@@ -367,7 +419,16 @@ export default function ChatPage() {
   // ---- Page ----
 
   return (
-    <>
+    <div className="app">
+      <Sidebar
+        chats={chats}
+        activeId={sessionId}
+        disabled={loading}
+        onNew={clearChat}
+        onOpen={openChat}
+        onDelete={removeChat}
+      />
+      <div className="chat-area">
       <Header
         model={currentModel}
         loading={loading}
@@ -464,6 +525,7 @@ export default function ChatPage() {
         </div>
         <p className="composer-hint">Enter to send · Shift+Enter for a new line · / for commands</p>
       </form>
-    </>
+      </div>
+    </div>
   );
 }

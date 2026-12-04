@@ -1181,3 +1181,123 @@ button:disabled {
   word-break: break-word;
   font-size: 0.8rem;
 }
+
+/* Layout: the saved chats on the left, the chat itself filling the rest. */
+.app {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.chat-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 8px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--muted);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar-new {
+  margin: 0 4px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+.sidebar h2 {
+  margin: 4px 8px 6px;
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sidebar-empty {
+  margin: 4px 8px;
+  color: var(--text-subtle);
+  font-size: 0.85rem;
+}
+
+.chat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chat-list li {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+
+.chat-list li:hover,
+.chat-list li.active {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.chat-open {
+  flex: 1;
+  min-width: 0;
+  padding: 8px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 0.875rem;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The delete button shows on hover (and on the open chat). */
+.chat-delete {
+  display: flex;
+  padding: 6px;
+  margin-right: 2px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-subtle);
+  opacity: 0;
+}
+
+.chat-list li:hover .chat-delete,
+.chat-list li.active .chat-delete,
+.chat-delete:focus-visible {
+  opacity: 1;
+}
+
+.chat-delete:hover {
+  color: var(--error);
+}
+
+/* Wide screens use the sidebar's New chat; narrow ones hide the sidebar and keep the header's. */
+.header-new-chat {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .sidebar {
+    display: none;
+  }
+
+  .header-new-chat {
+    display: inline-block;
+  }
+}

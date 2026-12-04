@@ -1,5 +1,6 @@
 """Forgeline backend: the HTTP endpoints. The work happens in the modules they call:
 
+    chats.py        saved chats for the sidebar
     agent.py        the agent loop, nags and sub agents
     jobs.py         background sub agent jobs
     plan.py         plan and execute
@@ -18,7 +19,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import jobs, model
+from backend import chats, jobs, model
 from backend.agent import MAIN_SCHEMAS, agent_loop
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
@@ -47,6 +48,10 @@ class ChatRequest(BaseModel):
 
 class ModelChoice(BaseModel):
     name: str
+
+
+class SavedChat(BaseModel):
+    messages: list[dict]  # as the browser shows them
 
 
 def new_turn(session_id: str, user: str) -> dict:
@@ -136,6 +141,36 @@ def inspect(session_id: str = "default") -> list[dict]:
         }
         for turn in sessions.get(session_id, [])
     ]
+
+
+@app.get("/chats")
+def list_chats() -> list[dict]:
+    """The saved chats for the sidebar, newest first."""
+    return chats.listing()
+
+
+@app.get("/chats/{chat_id}")
+def get_chat(chat_id: str) -> dict:
+    """One saved chat, with its messages."""
+    if chat_id not in chats.chats:
+        raise HTTPException(status_code=404, detail="No such chat.")
+    return chats.chats[chat_id]
+
+
+@app.put("/chats/{chat_id}")
+def save_chat(chat_id: str, chat: SavedChat) -> dict:
+    """Save a chat after each reply."""
+    chats.save(chat_id, chat.messages)
+    return {"ok": True}
+
+
+@app.delete("/chats/{chat_id}")
+def delete_chat(chat_id: str) -> dict:
+    """Delete a chat, with its Inspect history and background jobs."""
+    chats.chats.pop(chat_id, None)
+    sessions.pop(chat_id, None)
+    jobs.jobs.pop(chat_id, None)
+    return {"ok": True}
 
 
 @app.get("/jobs")

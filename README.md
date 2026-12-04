@@ -78,6 +78,12 @@ client.py (terminal)       -->
   you at that moment, the note waits until that reply ends; it never interrupts a
   reply. Inside a plan, sub agents still finish before the next step starts, since
   the next step needs their results.
+- **Saved chats.** The sidebar on the left lists your chats, newest first. Click
+  one to go back to it (its Inspect history comes back too), start a new one with
+  "+ New chat", or delete one with the bin icon. Each chat is saved after every
+  reply. For now they're kept in the backend's memory, so they're gone when the
+  backend restarts; a database comes later. Chats don't share anything: each one
+  starts with no memory of the others.
 - **Skills.** Instructions for specific tasks that would be too long to send
   every time. Each is a `skills/<name>/SKILL.md` file in the workspace: front-matter
   (`name` and `description` between `---` lines), then the full instructions.
@@ -147,7 +153,8 @@ Every model call goes through `model.py`, which also records it for Inspect.
 
 ```
 backend/
-  main.py             The HTTP endpoints: /chat, /compact, /inspect, /tokens, /models, /model, /jobs
+  main.py             The HTTP endpoints: /chat, /compact, /inspect, /tokens, /models, /model, /jobs, /chats
+  chats.py            Saved chats for the sidebar (in memory for now)
   agent.py            The agent loop, the nags and sub agents
   jobs.py             Background sub agent jobs, followed by the browser at /jobs
   plan.py             Plan and execute
@@ -164,6 +171,7 @@ frontend/             Next.js (React + TypeScript) app
   app/types.ts        Shared types (messages, tasks, token counts)
   app/hooks.ts        Close-on-Escape/outside-click, and auto-scroll
   app/Header.tsx      Top bar: logo, model badge, New chat, Inspect
+  app/Sidebar.tsx     Saved chats on the left: open, New chat, delete
   app/MessageList.tsx The chat messages and the welcome screen
   app/PlanCard.tsx    The plan and sub agents checklists
   app/StatusLine.tsx  The token count above the chat box and its breakdown panel

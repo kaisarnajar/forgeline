@@ -66,3 +66,27 @@ export function describeTool(tool: { name: string; arguments: string }) {
 export function errorText(error: unknown) {
   return `Error: ${error instanceof Error ? error.message : String(error)}`;
 }
+
+// Saved chats (the sidebar). The backend keeps them in memory for now.
+export async function listChats() {
+  const response = await fetch("/chats");
+  return response.ok ? response.json() : [];
+}
+
+export async function loadChat(id: string): Promise<ChatMessage[]> {
+  const response = await fetch(`/chats/${id}`);
+  if (!response.ok) throw new Error("Could not open that chat.");
+  return (await response.json()).messages;
+}
+
+export async function saveChat(id: string, messages: ChatMessage[]) {
+  await fetch(`/chats/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages }),
+  });
+}
+
+export async function deleteChat(id: string) {
+  await fetch(`/chats/${id}`, { method: "DELETE" });
+}

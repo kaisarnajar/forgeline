@@ -516,7 +516,7 @@ export default function ChatPage() {
             onHighlight={setHighlighted}
             label={(command) => (
               <>
-                <strong>{command.name}</strong> {command.description}
+                <strong>{command.name}</strong> <span className="command-description">{command.description}</span>
               </>
             )}
           />

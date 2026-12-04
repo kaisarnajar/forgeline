@@ -1,15 +1,19 @@
 :root {
   --bg: #ffffff;
-  --text: #1f2328;
-  --muted: #f3f4f6;
-  --accent: #2563eb;
+  --text: #18181b;
+  --muted: #f4f4f5;
+  --sidebar-bg: #fafafa;
+  --accent: #4f46e5;
+  --brand-gradient: linear-gradient(135deg, #4f46e5, #9333ea);
   --error: #dc2626;
-  --border: #e5e7eb;
-  --text-subtle: #6b7280; /* secondary text: hints, labels, tool lines */
-  --user-bg: #2563eb; /* the user's message bubbles */
+  --border: #e4e4e7;
+  --text-subtle: #71717a; /* secondary text: hints, labels, tool lines */
+  --user-bg: #eef0ff; /* the user's message bubbles */
+  --user-text: #1e1b4b;
   --error-bg: #fef2f2;
-  --code-bg: #f6f8fa;
-  --shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  --code-bg: #f8f8fa;
+  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.05);
+  --shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 6px 20px rgba(24, 24, 27, 0.06);
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   /* Inspect timeline: blue you, orange tool call, purple result, green answer. */
@@ -30,17 +34,20 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111418;
-    --text: #e6e8eb;
-    --muted: #1f242b;
-    --accent: #3b82f6;
+    --bg: #0f0f12;
+    --text: #ececf1;
+    --muted: #1c1c21;
+    --sidebar-bg: #141418;
+    --accent: #6366f1;
     --error: #f87171;
-    --border: #2a3039;
-    --text-subtle: #9aa3af;
-    --user-bg: #2563eb;
+    --border: #2a2a31;
+    --text-subtle: #9b9ba6;
+    --user-bg: #25244a;
+    --user-text: #e0e0ff;
     --error-bg: #2a1416;
-    --code-bg: #0b0d11;
-    --shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    --code-bg: #141418;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
     --request: #60a5fa;
     --request-bg: #172033;
     --tool-call: #fb923c;
@@ -67,6 +74,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+/* Thin, quiet scrollbars. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent;
+}
+
 header {
   display: flex;
   justify-content: space-between;
@@ -74,7 +91,10 @@ header {
   /* Aligns content with the 800px chat column; the border stays full width. */
   padding: 10px max(16px, calc((100% - 800px) / 2 + 16px));
   font-weight: 600;
+  letter-spacing: -0.01em;
   border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: blur(8px);
 }
 
 .header-buttons {
@@ -97,7 +117,8 @@ header {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  background: var(--brand-gradient);
+  box-shadow: 0 2px 6px color-mix(in srgb, #4f46e5 35%, transparent);
   color: #ffffff;
   font-weight: 700;
   font-size: 0.95rem;
@@ -109,6 +130,7 @@ header {
   height: 52px;
   border-radius: 14px;
   font-size: 1.6rem;
+  box-shadow: 0 8px 28px color-mix(in srgb, #4f46e5 40%, transparent);
 }
 
 /* The model in use, next to the name; opens the model picker. */
@@ -128,7 +150,9 @@ header {
 }
 
 .model-badge:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
   color: var(--text);
+  filter: none;
 }
 
 /* Quiet buttons (header, panel close): text until hovered. */
@@ -136,8 +160,11 @@ button.ghost {
   padding: 6px 12px;
   background: transparent;
   color: var(--text-subtle);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  white-space: nowrap;
 }
 
 button.ghost:hover {
@@ -489,9 +516,9 @@ button.ghost:hover {
 .message.user {
   align-self: flex-end;
   padding: 10px 16px;
-  border-radius: 18px 18px 4px 18px;
+  border-radius: 18px 18px 6px 18px;
   background: var(--user-bg);
-  color: #ffffff;
+  color: var(--user-text);
   white-space: pre-wrap; /* keep the line breaks they typed */
 }
 
@@ -540,8 +567,9 @@ button.ghost:hover {
 }
 
 .welcome h1 {
-  margin: 10px 0 0;
-  font-size: 1.6rem;
+  margin: 14px 0 0;
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
 }
 
 .welcome p {
@@ -561,18 +589,22 @@ button.ghost:hover {
 }
 
 button.example {
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--bg);
+  box-shadow: var(--shadow-sm);
   color: var(--text);
   font-size: 0.9rem;
   text-align: left;
-  line-height: 1.4;
+  line-height: 1.45;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
 button.example:hover {
-  background: var(--muted);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
   filter: none;
 }
 
@@ -663,6 +695,7 @@ button.example:hover {
   align-items: center;
   padding: 4px 6px 4px 12px;
   border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--muted) 60%, transparent);
   color: var(--text-subtle);
   font-size: 0.78rem;
 }
@@ -721,12 +754,13 @@ button.code-copy:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px;
+  padding: 4px 12px 4px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 999px;
+  background: var(--code-bg);
   color: var(--text-subtle);
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
 }
 
 .message.tool::before {
@@ -735,6 +769,7 @@ button.code-copy:hover {
   height: 6px;
   border-radius: 50%;
   background: var(--tool-call);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tool-call) 18%, transparent);
   flex-shrink: 0;
 }
 
@@ -743,9 +778,9 @@ button.code-copy:hover {
 .message.agents {
   align-self: stretch;
   max-width: 100%;
-  padding: 12px 16px;
+  padding: 14px 18px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--bg);
   box-shadow: var(--shadow);
 }
@@ -999,9 +1034,9 @@ button.status-text:hover {
   display: flex;
   align-items: flex-end; /* keep the send button at the bottom as the box grows */
   gap: 8px;
-  padding: 8px 8px 8px 14px;
+  padding: 8px 8px 8px 16px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 20px;
   background: var(--bg);
   box-shadow: var(--shadow);
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -1027,6 +1062,7 @@ button.send-button {
   height: 34px;
   padding: 0;
   border-radius: 50%;
+  background: var(--brand-gradient);
   flex-shrink: 0;
 }
 
@@ -1060,6 +1096,11 @@ button.send-button.busy {
 
 .command-suggestions button.active {
   background: var(--muted);
+}
+
+.command-description {
+  margin-left: 4px;
+  color: var(--text-subtle);
 }
 
 #chat-input {
@@ -1204,19 +1245,26 @@ button:disabled {
   padding: 12px 8px;
   box-sizing: border-box;
   overflow-y: auto;
-  background: var(--muted);
+  background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
 }
 
 .sidebar-new {
-  margin: 0 4px 12px;
-  padding: 8px 12px;
+  margin: 0 4px 14px;
+  padding: 9px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg);
+  box-shadow: var(--shadow-sm);
   color: var(--text);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 500;
   text-align: left;
+}
+
+.sidebar-new:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  filter: none;
 }
 
 .sidebar h2 {
@@ -1246,9 +1294,18 @@ button:disabled {
   border-radius: 8px;
 }
 
-.chat-list li:hover,
+.chat-list li {
+  margin-bottom: 1px;
+  transition: background-color 0.15s;
+}
+
+.chat-list li:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
 .chat-list li.active {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
+  background: var(--bg);
+  box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--border);
 }
 
 .chat-open {

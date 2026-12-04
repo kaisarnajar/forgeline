@@ -57,8 +57,9 @@ client.py (terminal)       -->
 - **Works with any OpenAI-compatible model.** Local Ollama by default; Groq,
   OpenRouter and others through environment variables.
 - **System prompt.** Every request starts with the prompt in
-  [backend/system_prompt.md](backend/system_prompt.md). Edits apply to the
-  next message, no restart needed.
+  [backend/system_prompt.md](backend/system_prompt.md), followed by the
+  operating system Forgeline runs on (so the model suggests `brew`, not
+  `apt-get`, on a Mac). Edits apply to the next message, no restart needed.
 - **Project instructions (`agent.md`).** Like `CLAUDE.md` for Claude Code: every
   `agent.md` is added to the system prompt on every request, most specific
   first: one in a project folder (like `calculator/agent.md`, for work in that

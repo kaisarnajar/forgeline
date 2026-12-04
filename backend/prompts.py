@@ -1,5 +1,6 @@
 """Everything Forgeline tells the model: the system prompt, and the other prompt texts."""
 
+import platform
 from pathlib import Path
 
 from backend.tools import WORKSPACE, WORKTREES_FOLDER, cut_off, safe_path, skills_prompt, walk_files
@@ -11,8 +12,8 @@ USER_AGENT_FILE = Path.home() / ".forgeline" / AGENT_FILE  # the user's, for eve
 
 
 def build_system_prompt() -> str:
-    """The system prompt, then the skills list, then the user's agent.md files."""
-    prompt = SYSTEM_PROMPT_FILE.read_text().strip()
+    """The system prompt, the machine it runs on, the skills list, then the user's agent.md files."""
+    prompt = f"{SYSTEM_PROMPT_FILE.read_text().strip()}\n\n{environment()}"
     skills = skills_prompt()
     if skills:
         prompt = f"{prompt}\n\n{skills}"
@@ -29,6 +30,15 @@ def build_system_prompt() -> str:
         "user-wide one.\n\n"
         f"{cut_off(sections)}"
     )
+
+
+def environment() -> str:
+    """The OS, so the model picks the right commands (a model once tried apt-get on a Mac)."""
+    if platform.system() == "Darwin":
+        os_name = f"macOS {platform.mac_ver()[0]}"
+    else:
+        os_name = f"{platform.system()} {platform.release()}"
+    return f"Environment:\n- Operating system: {os_name} ({platform.machine()})"
 
 
 def instruction_files() -> list[tuple[str, str]]:

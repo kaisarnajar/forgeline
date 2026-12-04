@@ -7,6 +7,7 @@ import shlex
 import subprocess
 from collections.abc import Callable, Iterator
 from fnmatch import fnmatch
+from itertools import product
 from pathlib import Path
 
 # The sandbox: the only folder the tools can reach, so the agent can't change Forgeline itself.
@@ -84,10 +85,13 @@ def walk_files(folder: Path) -> Iterator[Path]:
 
 
 def matches_glob(relative_path: str, pattern: str) -> bool:
-    """fnmatch, where "*" also crosses folders and a leading "**/" is optional."""
-    return fnmatch(relative_path, pattern) or (
-        pattern.startswith("**/") and fnmatch(relative_path, pattern[3:])
-    )
+    """fnmatch, where "*" also crosses folders and every "**/" is optional (zero folders):
+    so src/**/*.py also matches src/app.py."""
+    first, *rest = pattern.split("**/")
+    for kept in product(["**/", ""], repeat=len(rest)):
+        if fnmatch(relative_path, first + "".join(k + piece for k, piece in zip(kept, rest))):
+            return True
+    return False
 
 
 # ---- Tools ----

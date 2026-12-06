@@ -162,15 +162,16 @@ def combine_chunks(chunks: list[dict] | None) -> dict | None:
     tool_calls = collect_tool_calls(chunks)
     if tool_calls:
         message["tool_calls"] = tool_calls
-    finish_reasons = [c["choices"][0]["finish_reason"] for c in with_choices]
+    # Anthropic leaves finish_reason out of most chunks.
+    finish_reasons = [reason for c in with_choices if (reason := c["choices"][0].get("finish_reason"))]
     usage = [c["usage"] for c in chunks if c.get("usage")]
 
     first = chunks[0]
     return {
-        "id": first["id"],
+        "id": first.get("id"),
         "object": "chat.completion",
-        "created": first["created"],
-        "model": first["model"],
+        "created": first.get("created"),
+        "model": first.get("model"),
         "choices": [
             {
                 "index": 0,

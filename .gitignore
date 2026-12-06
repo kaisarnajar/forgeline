@@ -14,3 +14,7 @@ workspace/*
 !workspace/README.md
 !workspace/agent.md
 !workspace/skills/
+
+# Local docs (PDFs etc.); only the README screenshots are kept.
+docs/*
+!docs/screenshots/

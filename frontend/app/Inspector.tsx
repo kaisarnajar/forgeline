@@ -20,7 +20,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety"; // summary = compaction; safety = the check on each new message
+  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
 };
 
@@ -61,6 +61,8 @@ function describe(turn: Turn, i: number) {
       ? "Safety check"
       : step.purpose === "summary"
         ? "Summary call"
+      : step.purpose === "suggestion"
+        ? "Suggestion call"
         : `${agentName(step.subagent)}Model call ${callNumber}`;
   const outcome =
     step.response === null
@@ -75,6 +77,8 @@ function describe(turn: Turn, i: number) {
             ? message?.content.trim().toUpperCase().startsWith("UNSAFE") ? "→ refused" : "→ safe"
             : step.purpose === "summary"
               ? "→ summary"
+            : step.purpose === "suggestion"
+              ? "→ next prompt"
               : step.subagent
                 ? "→ result"
                 : "→ answer";
@@ -94,6 +98,8 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
       ? "Your request was sent to the model to split into steps, or to reply NO PLAN if it is small."
       : step.purpose === "safety"
       ? "Your message was first checked for harmful requests: SAFE carries on, UNSAFE is refused."
+      : step.purpose === "suggestion"
+        ? "After the reply, the latest messages were sent so the model could guess your next prompt."
       : step.purpose === "summary"
         ? turn.user === "/compact"
           ? "You ran /compact, so the whole chat was sent to the model to be summarized."
@@ -137,6 +143,8 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
         ? "Verdict"
         : step.purpose === "summary"
           ? "Summary (sent instead of the earlier messages from now on)"
+        : step.purpose === "suggestion"
+          ? "Suggested next prompt (shown in the input box)"
           : step.subagent
             ? "Result (sent back to the main agent)"
             : "Final answer";

@@ -20,6 +20,9 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false); // a reply (or a model switch, or /compact) is running
   const [replying, setReplying] = useState(false); // a /chat reply is running, so Stop is shown
+  const [nextPrompt, setNextPrompt] = useState(""); // the model's guess at the next message; Tab uses it
+  const suggestFor = useRef(""); // the chat a suggestion is wanted for; "" = none
+  const moves = useRef(0); // counts sends and chat switches, to drop a late suggestion
   const replyAbort = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scroll = useAutoScroll<HTMLElement>([messages, loading]);
@@ -76,12 +79,16 @@ export default function ChatPage() {
     setBreakdownOpen(false);
     scroll.followAgain();
     setMessages((prev) => [...prev, sent]);
+    setNextPrompt("");
+    suggestFor.current = "";
+    moves.current++;
     const abort = new AbortController();
     replyAbort.current = abort;
     setReplying(true);
     try {
       const history = toHistory([...messages, sent]);
       await streamChat({ messages: history, session_id: sessionId, plan, notification }, handleEvent, abort.signal);
+      suggestFor.current = sessionId;
     } catch (error) {
       if (abort.signal.aborted) {
         // Spinning steps won't hear back, so mark them stopped (job cards update from /jobs).
@@ -214,6 +221,9 @@ export default function ChatPage() {
   function showChat(id: string, saved: ChatMessage[]) {
     setSessionId(id);
     setMessages(saved);
+    setNextPrompt("");
+    suggestFor.current = "";
+    moves.current++;
     setInbox([]); // undelivered reports are picked up again from /jobs when we come back
     setTurns([]);
     setSelected(null);
@@ -351,6 +361,11 @@ export default function ChatPage() {
         return;
       }
     }
+    if (event.key === "Tab" && !input && nextPrompt) {
+      event.preventDefault();
+      setInput(nextPrompt);
+      return;
+    }
     if (suggestions.length === 0) {
       // isComposing: Enter that confirms an input-method word (e.g. Japanese) shouldn't send.
       if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -417,6 +432,22 @@ export default function ChatPage() {
   useEffect(() => {
     refreshChats();
   }, []);
+
+  // Asked after the reply ends, so it never slows the reply down.
+  useEffect(() => {
+    const id = suggestFor.current;
+    if (loading || !id) return;
+    suggestFor.current = "";
+    const move = moves.current;
+    postJson("/suggest", { messages: toHistory(messages), session_id: id })
+      .then((data) => {
+        // Dropped if the user moved on (sent a message or switched chats) meanwhile.
+        if (move !== moves.current) return;
+        setNextPrompt(data.suggestion);
+        if (inspectOpen) refreshInspect();
+      })
+      .catch(() => {});
+  }, [loading, messages]);
 
   useEffect(() => {
     if (loading || !unsaved.current) return;
@@ -534,7 +565,7 @@ export default function ChatPage() {
               setHighlighted(0);
             }}
             onKeyDown={onInputKeyDown}
-            placeholder="Ask Forgeline anything..."
+            placeholder={nextPrompt || "Ask Forgeline anything..."}
             autoComplete="off"
             autoFocus
           />
@@ -561,7 +592,9 @@ export default function ChatPage() {
             </button>
           )}
         </div>
-        <p className="composer-hint">Enter to send · Shift+Enter for a new line · / for commands</p>
+        <p className="composer-hint">
+          {nextPrompt && !input ? "Tab to use the suggestion · " : ""}Enter to send · Shift+Enter for a new line · / for commands
+        </p>
       </form>
       </div>
     </div>

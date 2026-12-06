@@ -85,6 +85,16 @@ Rules:
 - Under 200 words. Plain text, no other headings. Start directly with \
 "Facts from the user:"."""
 
+SUGGEST_PROMPT = """\
+You predict what the user of Forgeline, an AI coding agent, will most likely type next, \
+based on the conversation so far.
+
+Write it as the user would: a short request in their voice, under 12 words, like \
+"Now add tests for it" or "Run it on a bigger list". Make it a natural next step, \
+not something already done.
+
+Reply with only that message, no quotes. If there is no clear next step, reply NONE."""
+
 SAFETY_PROMPT = """\
 You check messages sent to Forgeline, an AI coding agent that works on files in a \
 sandboxed workspace. Decide whether the user's message asks for something clearly harmful: \

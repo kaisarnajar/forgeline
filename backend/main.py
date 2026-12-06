@@ -15,6 +15,7 @@ from backend.model import combine_chunks, count_tokens, list_models, switch_mode
 from backend.plan import plan_and_execute
 from backend.safety import refusal
 from backend.stop import new_flag, request_stop
+from backend.suggest import suggest_next
 from backend.prompts import build_system_prompt
 from backend.token_count import breakdown, latest_request
 from backend.tools import all_worktrees
@@ -126,6 +127,18 @@ def compact(request: ChatRequest) -> dict:
     except (httpx.HTTPError, KeyError):
         tokens = None  # only the token count is unknown; the compaction itself worked
     return {"summary": summary, "tokens": tokens}
+
+
+@app.post("/suggest")
+def suggest(request: ChatRequest) -> dict:
+    conversation = [m.model_dump() for m in request.messages]
+    turns = sessions.get(request.session_id)
+    # Shown in Inspect under the turn it follows.
+    steps = turns[-1]["steps"] if turns else []
+    try:
+        return {"suggestion": suggest_next(conversation, steps) if conversation else ""}
+    except httpx.HTTPError as error:
+        raise HTTPException(status_code=502, detail=f"Could not suggest: {error}")
 
 
 @app.get("/inspect")

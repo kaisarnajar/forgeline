@@ -13,6 +13,7 @@ Tools:
 - run_command: run one simple command from an allowed list, like ls or git status.
 - run_python: run a Python script, or a folder's unit tests, to check that code works.
 - fetch_url: read a web page, like documentation, as plain text.
+- web_search: search the web for documentation, errors or libraries.
 - run_subagents: hand 2 to 4 independent tasks to sub agents that work in parallel. Use agent_type explore for read-only work like looking into code.
 - check_background: see whether the background sub agents are still running.
 - unload_skill: drop a skill you loaded once you're done with it.

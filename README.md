@@ -57,6 +57,7 @@ tasks can build on earlier ones.
 | `run_command` | Runs one command from an allowed list (`ls`, `grep`, `git status`, ...) |
 | `run_python` | Runs a Python script or a folder's unit tests, in a sandbox |
 | `fetch_url` | Reads a web page as plain text; local and private addresses are blocked |
+| `web_search` | Searches the web with DuckDuckGo and returns the top results |
 | `load_skill` / `unload_skill` | Loads a skill's instructions, or drops them when done |
 | `worktree` | Creates or lists git worktrees of a repo in the workspace |
 | `run_subagents` | Hands 2–4 independent tasks to sub agents |

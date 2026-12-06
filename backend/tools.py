@@ -14,7 +14,7 @@ from fnmatch import fnmatch
 from html.parser import HTMLParser
 from itertools import product
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
@@ -66,6 +66,8 @@ PYTHON_SANDBOX = """(version 1)
 FETCH_TIMEOUT = 15  # seconds
 MAX_FETCH_BYTES = 2_000_000
 MAX_REDIRECTS = 5
+SEARCH_URL = "https://html.duckduckgo.com/html/"
+MAX_SEARCH_RESULTS = 8
 SKIPPED_HTML_TAGS = {"script", "style", "noscript", "svg", "template"}
 BLOCK_HTML_TAGS = {
     "p", "div", "br", "li", "tr", "pre", "table", "ul", "ol", "blockquote", "title",
@@ -368,6 +370,50 @@ def fetch_url(url: str) -> str:
         return f"Error: could not fetch {url}: {error}"
 
 
+class SearchResults(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.results: list[dict] = []
+        self.field = ""
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        attributes = dict(attrs)
+        classes = (attributes.get("class") or "").split()
+        if tag == "a" and "result__a" in classes:
+            href = attributes.get("href") or ""
+            url = parse_qs(urlsplit(href).query).get("uddg", [href])[0]
+            self.results.append({"title": "", "url": url, "snippet": ""})
+            self.field = "title"
+        elif tag == "a" and "result__snippet" in classes and self.results:
+            self.field = "snippet"
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a":
+            self.field = ""
+
+    def handle_data(self, data: str) -> None:
+        if self.field:
+            self.results[-1][self.field] += data
+
+
+def web_search(query: str) -> str:
+    """Search the web with DuckDuckGo."""
+    try:
+        response = httpx.post(SEARCH_URL, data={"q": query}, headers={"User-Agent": "Mozilla/5.0"}, timeout=FETCH_TIMEOUT)
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        return f"Error: the search failed: {error}"
+    parser = SearchResults()
+    parser.feed(response.text)
+    results = [r for r in parser.results if "duckduckgo.com/y.js" not in r["url"]][:MAX_SEARCH_RESULTS]
+    if not results:
+        return f"No results for {query}."
+    return "\n\n".join(
+        f"{i}. {' '.join(r['title'].split())}\n   {r['url']}\n   {' '.join(r['snippet'].split())}"
+        for i, r in enumerate(results, 1)
+    )
+
+
 # ---- Worktrees ----
 
 
@@ -595,6 +641,14 @@ FETCH_URL_SCHEMA = schema(
     ["url"],
 )
 
+WEB_SEARCH_SCHEMA = schema(
+    "web_search",
+    f"Search the web and get the top {MAX_SEARCH_RESULTS} results, each with a title, URL and short "
+    "snippet. Use it to find documentation, error messages or libraries, then read a page with fetch_url.",
+    {"query": {"type": "string", "description": "What to search for, e.g. httpx stream timeout"}},
+    ["query"],
+)
+
 WORKTREE_SCHEMA = schema(
     "worktree",
     "Git worktrees: a second working folder of a git repo, on its own branch, so work there "
@@ -661,7 +715,7 @@ CHECK_BACKGROUND_SCHEMA = schema(
 )
 
 # What an explore sub agent may use: nothing that writes (run_command's list is read-only).
-EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "run_command", "fetch_url", "load_skill", "unload_skill"}
+EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "run_command", "fetch_url", "web_search", "load_skill", "unload_skill"}
 
 # "teammate", not "name": Ollama's parser drops calls with a "name" argument.
 TEAM_SCHEMA = schema(
@@ -718,6 +772,7 @@ def setup_tools() -> ToolRegistry:
     registry.register(RUN_COMMAND_SCHEMA, run_command)
     registry.register(RUN_PYTHON_SCHEMA, run_python)
     registry.register(FETCH_URL_SCHEMA, fetch_url)
+    registry.register(WEB_SEARCH_SCHEMA, web_search)
     registry.register(LOAD_SKILL_SCHEMA, load_skill)
     registry.register(WORKTREE_SCHEMA, worktree)
     return registry

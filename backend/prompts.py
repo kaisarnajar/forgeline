@@ -128,6 +128,15 @@ STEP_RULES = (
     "Don't say something is done unless a tool did it. "
     "When it's done, say in one or two sentences what you did."
 )
+EARLIER_RESULTS_TEXT = (
+    "Tool results from earlier steps (use these instead of calling the same tools again):\n{results}\n\n"
+)
+SHORTEN_RESULTS_PROMPT = """\
+You shorten tool results from earlier steps of a task, so later steps can still use them.
+
+Keep one entry per tool call, with its name and file or command. For each, keep what a later \
+step would need: what a file contains or does, important names and values, and any errors. \
+Drop the rest. Under 500 words, plain text."""
 REPORT_PROMPT = (
     "All steps have run. Briefly tell me what was done, as a short list. Base it only on what "
     "the steps actually did with their tools, and say plainly if anything failed or is missing."

@@ -87,6 +87,8 @@ Set these before starting the backend:
 | `FORGELINE_MODEL` | `devstral-small-2:24b` |
 | `FORGELINE_WORKSPACE` | `workspace/` |
 | `FORGELINE_COMPRESS_AT` | `6000` tokens |
+| `FORGELINE_SOFT_NAG` | `8` tool calls: remind the model to wrap up |
+| `FORGELINE_HARD_NAG` | `16` tool calls: no more tools, sum up |
 
 For example, Claude:
 

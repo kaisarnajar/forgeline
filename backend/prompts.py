@@ -159,6 +159,7 @@ SOFT_NAG_TEXT = (
     "Reminder: you have used {calls} tool calls so far. Check whether you already have what you "
     "need. If you do, answer now; if not, carry on, but only with calls that are really needed."
 )
+SKIPPED_TOOL_TEXT = "Not run: you reached the limit of {limit} tool calls."
 HARD_NAG_TEXT = (
     "Stop: you have used {calls} tool calls, which is too many. Don't call any more tools. Reply "
     "now with a short summary: what you did, what is still missing, and why the task can't be "

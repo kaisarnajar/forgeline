@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 from collections.abc import Generator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
@@ -12,6 +13,7 @@ from backend.prompts import (
     EXPLORE_RULE,
     HARD_NAG_TEXT,
     JOB_STARTED_TEXT,
+    SKIPPED_TOOL_TEXT,
     SOFT_NAG_TEXT,
     SUBAGENT_RULES,
     TEAMMATE_RULES,
@@ -35,8 +37,8 @@ MAIN_SCHEMAS = AGENT_SCHEMAS + [SUBAGENTS_SCHEMA, TEAM_SCHEMA, CHECK_BACKGROUND_
 LEAD_TOOLS = {"run_subagents", "team", "check_background", "unload_skill"}
 
 # After the hard nag the model gets no tools, so it must answer and the loop always ends.
-SOFT_NAG = 8  # tool calls
-HARD_NAG = 16
+SOFT_NAG = int(os.getenv("FORGELINE_SOFT_NAG", "8"))  # tool calls
+HARD_NAG = int(os.getenv("FORGELINE_HARD_NAG", "16"))
 
 MAX_SUBAGENTS = 4
 
@@ -58,6 +60,7 @@ def agent_loop(
 
     while not stop.is_set():
         stopped = calls >= HARD_NAG
+        room = HARD_NAG - calls  # one reply can ask for many tools; only this many run
         text = ""
         # Normal tools start at once on one worker (in order); lead tools and all after them wait.
         pending: list[tuple[dict, Future | None]] = []
@@ -72,7 +75,9 @@ def agent_loop(
                     return text, False
                 if kind == "tool_call":
                     name, arguments = piece["function"]["name"], piece["function"]["arguments"]
-                    early = not stopped and name not in LEAD_TOOLS and all(f for _, f in pending)
+                    early = (
+                        not stopped and len(pending) < room and name not in LEAD_TOOLS and all(f for _, f in pending)
+                    )
                     if early:
                         yield {"tool": {"name": name, "arguments": arguments}}
                     pending.append((piece, worker.submit(run_tool, name, arguments) if early else None))
@@ -84,10 +89,15 @@ def agent_loop(
                 return text, bool(text) and not stopped
 
             messages.append({"role": "assistant", "content": text, "tool_calls": [c for c, _ in pending]})
-            for call, started in pending:
+            for i, (call, started) in enumerate(pending):
                 if stop.is_set():
                     return text, False
                 name, arguments = call["function"]["name"], call["function"]["arguments"]
+                if i >= room:
+                    # Every call needs a result, or the API refuses the next request.
+                    skipped = SKIPPED_TOOL_TEXT.format(limit=HARD_NAG)
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": skipped})
+                    continue
                 if started:
                     result = started.result()
                 else:

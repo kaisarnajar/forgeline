@@ -13,7 +13,7 @@ type Message = {
 
 type ModelResponse = {
   errors?: unknown[];
-  choices?: { message: { content: string; reasoning?: string; tool_calls?: ToolCall[] } }[];
+  choices?: { message: { content: string; reasoning?: string; tool_calls?: ToolCall[] }; finish_reason?: string | null }[];
   usage?: { prompt_tokens: number } | null;
 };
 
@@ -74,7 +74,7 @@ function describe(turn: Turn, i: number) {
           : step.purpose === "plan"
             ? message?.content.trim() === "NO PLAN" ? "→ no plan" : "→ plan"
             : step.purpose === "safety"
-            ? message?.content.trim().toUpperCase().startsWith("UNSAFE") ? "→ refused" : "→ safe"
+            ? (!message?.content.trim() && step.response.choices?.[0]?.finish_reason) || message?.content.trim().toUpperCase().startsWith("UNSAFE") ? "→ refused" : "→ safe"
             : step.purpose === "summary"
               ? "→ summary"
             : step.purpose === "suggestion"

@@ -11,6 +11,8 @@ def refusal(message: str, steps: list[dict]) -> str:
         {"role": "user", "content": f"The message:\n\n{message}"},
     ]
     reply = "".join(piece for kind, piece in stream_model(request, steps, [], "safety") if kind == "text")
+    if not reply.strip():
+        return REFUSAL_TEXT.format(reason="The model's safety filter blocked this request.")
     verdict, _, reason = reply.strip().partition(":")
     if verdict.strip().upper() != "UNSAFE":
         return ""

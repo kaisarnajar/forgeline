@@ -4,7 +4,9 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from fnmatch import fnmatch
 from itertools import product
@@ -44,6 +46,17 @@ SHELL_CHARACTERS = set(";&|<>`$\n")
 COMMAND_TIMEOUT = 15  # seconds
 # Stops git in workspace/ from finding Forgeline's own repository above it.
 GIT_ENV = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORKSPACE.parent)}
+PYTHON_TIMEOUT = 30  # seconds
+PYTHON = os.path.realpath(sys.executable)
+# macOS sandbox: no network, writes only in the workspace, and no reading the home folder (API keys).
+PYTHON_SANDBOX = """(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write* (subpath (param "WORKSPACE")) (subpath "/private/tmp") (literal "/dev/null"))
+(deny file-read* (subpath (param "HOME")))
+(allow file-read-metadata)
+(allow file-read* (subpath (param "WORKSPACE")) (subpath (param "PYTHON_HOME")))"""
 WORKTREES_FOLDER = "worktrees"  # inside each repo: worktrees/<branch>
 BRANCH_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
@@ -234,6 +247,39 @@ def run_command(command: str) -> str:
         return f"Error: the command took longer than {COMMAND_TIMEOUT} seconds and was stopped."
     output = (result.stdout + result.stderr) or "(no output)"
     return f"Exit code {result.returncode}\n{cut_off(output)}"
+
+
+def run_python(path: str) -> str:
+    """Run a script, or a folder's unit tests, in the sandbox."""
+    try:
+        target = safe_path(path)
+    except ValueError as error:
+        return f"Error: {error}"
+    if target.is_dir():
+        folder, args = target, ["-m", "unittest", "discover"]
+    elif target.suffix == ".py" and target.is_file():
+        folder, args = target.parent, [target.name]
+    else:
+        return f"Error: {path} is not a .py file or a folder."
+    if not Path("/usr/bin/sandbox-exec").exists():
+        return "Error: run_python needs the macOS sandbox, so it only works on macOS."
+
+    sandbox = [
+        "/usr/bin/sandbox-exec", "-p", PYTHON_SANDBOX,
+        "-D", f"WORKSPACE={WORKSPACE}", "-D", f"HOME={Path.home().resolve()}", "-D", f"PYTHON_HOME={sys.base_prefix}",
+    ]
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(WORKSPACE), "TMPDIR": "/private/tmp", "PYTHONDONTWRITEBYTECODE": "1"}
+    process = subprocess.Popen(
+        [*sandbox, PYTHON, "-I", *args], cwd=folder, env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+    )
+    try:
+        output, _ = process.communicate(timeout=PYTHON_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
+        return f"Error: it ran longer than {PYTHON_TIMEOUT} seconds and was stopped."
+    return f"Exit code {process.returncode}\n{cut_off(output or '(no output)')}"
 
 
 # ---- Worktrees ----
@@ -445,6 +491,16 @@ RUN_COMMAND_SCHEMA = schema(
     ["command"],
 )
 
+RUN_PYTHON_SCHEMA = schema(
+    "run_python",
+    "Run Python code to check that it works. Give a .py file to run that script, or a folder to run "
+    "its unit tests (python3 -m unittest discover, which finds test_*.py). Returns the exit code and "
+    f"output. Runs with Python {sys.version_info.major}.{sys.version_info.minor} and only its standard "
+    f"library, no network, can only write inside the workspace, and stops after {PYTHON_TIMEOUT} seconds.",
+    {"path": {"type": "string", "description": "A .py file or a folder, relative to the workspace root"}},
+    ["path"],
+)
+
 WORKTREE_SCHEMA = schema(
     "worktree",
     "Git worktrees: a second working folder of a git repo, on its own branch, so work there "
@@ -566,6 +622,7 @@ def setup_tools() -> ToolRegistry:
     registry.register(LIST_FILES_SCHEMA, list_files)
     registry.register(SEARCH_FILES_SCHEMA, search_files)
     registry.register(RUN_COMMAND_SCHEMA, run_command)
+    registry.register(RUN_PYTHON_SCHEMA, run_python)
     registry.register(LOAD_SKILL_SCHEMA, load_skill)
     registry.register(WORKTREE_SCHEMA, worktree)
     return registry

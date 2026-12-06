@@ -55,6 +55,7 @@ tasks can build on earlier ones.
 | `list_files` | Finds files by glob pattern, like `**/*.py` |
 | `search_files` | Searches file contents with a regular expression |
 | `run_command` | Runs one command from an allowed list (`ls`, `grep`, `git status`, ...) |
+| `run_python` | Runs a Python script or a folder's unit tests, in a sandbox |
 | `load_skill` / `unload_skill` | Loads a skill's instructions, or drops them when done |
 | `worktree` | Creates or lists git worktrees of a repo in the workspace |
 | `run_subagents` | Hands 2–4 independent tasks to sub agents |
@@ -65,6 +66,9 @@ tasks can build on earlier ones.
 
 - **Sandbox.** File tools only reach [workspace/](workspace/). Commands come
   from an allowed list, one at a time, with no chaining or redirects.
+  `run_python` runs in a macOS sandbox: no network, writes only in the
+  workspace, no reading the home folder, a clean environment and a 30-second
+  limit.
 - **Safety check.** One quick model call refuses clearly harmful requests
   before anything else runs. A request a provider's own filter blocks is
   refused too.

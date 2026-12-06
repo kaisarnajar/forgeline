@@ -178,6 +178,40 @@ def edit_file(path: str, old_string: str, new_string: str) -> str:
     return f"Edited {path}: replaced 1 occurrence."
 
 
+def delete_file(path: str) -> str:
+    try:
+        target = writable_path(path)
+    except ValueError as error:
+        return f"Error: {error}"
+    if target == WORKSPACE:
+        return "Error: the workspace itself cannot be deleted."
+    if target.is_file():
+        target.unlink()
+        return f"Deleted {path}."
+    if not target.is_dir():
+        return f"Error: {path} does not exist."
+    if any(target.iterdir()):
+        return f"Error: {path} is a folder with files in it. Delete its files first."
+    target.rmdir()
+    return f"Deleted the empty folder {path}."
+
+
+def move_file(source: str, destination: str) -> str:
+    try:
+        old, new = writable_path(source), writable_path(destination)
+    except ValueError as error:
+        return f"Error: {error}"
+    if not old.exists():
+        return f"Error: {source} does not exist."
+    if old == WORKSPACE or new.is_relative_to(old):
+        return f"Error: {source} cannot be moved into itself."
+    if new.exists():
+        return f"Error: {destination} already exists."
+    new.parent.mkdir(parents=True, exist_ok=True)
+    old.rename(new)
+    return f"Moved {source} to {destination}."
+
+
 def list_files(pattern: str, path: str = "") -> str:
     try:
         folder = safe_path(path)
@@ -581,6 +615,24 @@ WRITE_FILE_SCHEMA = schema(
     ["path", "content"],
 )
 
+DELETE_FILE_SCHEMA = schema(
+    "delete_file",
+    "Delete a file, or an empty folder. This cannot be undone, so only delete what the user asked for "
+    "or files you created yourself.",
+    {"path": PATH},
+    ["path"],
+)
+
+MOVE_FILE_SCHEMA = schema(
+    "move_file",
+    "Move or rename a file or folder. Folders are created as needed; an existing file is never replaced.",
+    {
+        "source": {"type": "string", "description": "The file or folder to move, relative to the workspace root"},
+        "destination": {"type": "string", "description": "Its new path, relative to the workspace root"},
+    },
+    ["source", "destination"],
+)
+
 EDIT_FILE_SCHEMA = schema(
     "edit_file",
     "Replace one exact piece of text in a file. old_string must match the file exactly "
@@ -767,6 +819,8 @@ def setup_tools() -> ToolRegistry:
     registry.register(READ_FILE_SCHEMA, read_file)
     registry.register(WRITE_FILE_SCHEMA, write_file)
     registry.register(EDIT_FILE_SCHEMA, edit_file)
+    registry.register(DELETE_FILE_SCHEMA, delete_file)
+    registry.register(MOVE_FILE_SCHEMA, move_file)
     registry.register(LIST_FILES_SCHEMA, list_files)
     registry.register(SEARCH_FILES_SCHEMA, search_files)
     registry.register(RUN_COMMAND_SCHEMA, run_command)

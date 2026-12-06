@@ -52,6 +52,8 @@ tasks can build on earlier ones.
 | `read_file` | Reads a file, with line numbers |
 | `write_file` | Creates or replaces a file |
 | `edit_file` | Replaces one exact piece of text in a file |
+| `delete_file` | Deletes a file or an empty folder |
+| `move_file` | Moves or renames a file or folder, never replacing one |
 | `list_files` | Finds files by glob pattern, like `**/*.py` |
 | `search_files` | Searches file contents with a regular expression |
 | `run_command` | Runs one command from an allowed list (`ls`, `grep`, `git status`, ...) |

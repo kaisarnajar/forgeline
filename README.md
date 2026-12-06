@@ -5,50 +5,111 @@ sandboxed workspace.
 
 ![Forgeline writing a function to a file, with a suggested next prompt](docs/screenshots/chat.png)
 
-## Features
+```
+frontend (Next.js, :3000)  -->  backend (FastAPI, :8000)  -->  model (Ollama, Claude, Groq, OpenRouter, ...)
+```
 
-**Plan and execute.** Big tasks are split into 2–6 steps and run one by one.
-`/plan <task>` always plans.
+## The agent
+
+- **Agent loop.** The model calls tools, sees the results and keeps going until
+  it has an answer.
+- **Streamed tool execution.** A tool starts as soon as its call streams in,
+  while the model is still writing.
+- **Tool-call limits.** After 8 tool calls the model is reminded to wrap up;
+  at 16 it gets no more tools and must sum up. The cap holds even when one reply
+  asks for many tools at once: the extra calls aren't run.
+- **Stop.** While a reply runs, the send button becomes Stop and ends it at once.
+
+### Plan and execute
+
+A planner decides whether a message needs a plan. Big tasks are split into 2–6
+steps, shown as a checklist and run one by one; each step gets the earlier
+steps' tool results, shortened if they grow too big. `/plan <task>` always plans.
 
 ![A plan with five finished steps](docs/screenshots/plan.png)
 
-**Sub agents.** Up to 4 run in parallel in the background, each with a fresh
-context, and report back when done. `explore` ones are read-only.
+### Sub agents
+
+Up to 4 sub agents work on independent tasks in parallel, each with a fresh
+context. They run in the background and report back when done; the agent can
+check on them with `check_background`. `explore` sub agents are read-only.
+Inside a plan, the step waits for them.
 
 ![Two sub agents summarizing files in parallel](docs/screenshots/subagents.png)
 
-**Teams.** The agent hires teammates who take tasks from a shared queue and keep
-their history between tasks.
+### Teams
+
+The agent hires up to 4 teammates, each with a name and role. They take tasks
+from a shared queue in parallel and keep their history between tasks, so later
+tasks can build on earlier ones.
 
 ![Two teammates each creating a file](docs/screenshots/team.png)
 
-**Inspect.** Every model call of the chat, with the exact request and response.
+### Tools
+
+| Tool | What it does |
+|---|---|
+| `read_file` | Reads a file, with line numbers |
+| `write_file` | Creates or replaces a file |
+| `edit_file` | Replaces one exact piece of text in a file |
+| `list_files` | Finds files by glob pattern, like `**/*.py` |
+| `search_files` | Searches file contents with a regular expression |
+| `run_command` | Runs one command from an allowed list (`ls`, `grep`, `git status`, ...) |
+| `load_skill` / `unload_skill` | Loads a skill's instructions, or drops them when done |
+| `worktree` | Creates or lists git worktrees of a repo in the workspace |
+| `run_subagents` | Hands 2–4 independent tasks to sub agents |
+| `check_background` | Checks whether background sub agents are still running |
+| `team` | Hires teammates, runs tasks through them, or shows their status |
+
+## Context and safety
+
+- **Sandbox.** File tools only reach [workspace/](workspace/). Commands come
+  from an allowed list, one at a time, with no chaining or redirects.
+- **Safety check.** One quick model call refuses clearly harmful requests
+  before anything else runs. A request a provider's own filter blocks is
+  refused too.
+- **System prompt.** [backend/system_prompt.md](backend/system_prompt.md), plus
+  the operating system Forgeline runs on.
+- **`agent.md`.** Project instructions, like `CLAUDE.md`. Read from project
+  folders, the workspace and `~/.forgeline/agent.md`; the most specific wins.
+- **Skills.** `skills/<name>/SKILL.md` from Forgeline's own `skills/` and the
+  workspace's (which win by name). Only names and descriptions are sent; the
+  model loads the full text when needed.
+- **Auto-compact.** Over 6,000 tokens, earlier messages are replaced by a
+  summary. `/compact` does it now.
+
+![A harmful request refused by the safety check, shown in Inspect](docs/screenshots/safety.png)
+
+## The app
+
+- **Streaming replies**, with a thinking model's reasoning shown live.
+- **Inspect.** Every model call of the chat, with the exact request and
+  response: safety check, planning, each agent, sub agent and teammate call.
+- **Token count** under the input, and `/tokens` for where the chat's tokens go.
+- **Next-prompt suggestions.** After each reply the model guesses your next
+  message; Tab uses it.
+- **Saved chats** in the sidebar: open, pin, delete. Kept in memory for now.
+- **Any model.** Ollama locally, or any OpenAI-compatible API. `/model`
+  switches between the models it offers.
+- **Terminal client.** `python client.py "Hello!"` for quick tests.
 
 ![Inspect showing a teammate's write_file call](docs/screenshots/inspect.png)
 
-**Slash commands:** `/inspect`, `/clear`, `/model`, `/tokens`, `/compact`,
-`/plan`, `/worktrees`.
+### Slash commands
+
+| Command | What it does |
+|---|---|
+| `/inspect` | Opens the Inspect panel |
+| `/clear` | Starts a fresh chat |
+| `/model` | Switches the model |
+| `/tokens` | Shows where the chat's tokens go |
+| `/compact` | Summarizes the chat now |
+| `/plan <task>` | Plans the task first, then does it step by step |
+| `/worktrees` | Lists every repo in the workspace with its worktrees |
 
 ![The slash command list](docs/screenshots/commands.png)
 
-**Any model.** Ollama locally, or any OpenAI-compatible API (Claude, Groq,
-OpenRouter, ...). `/model` switches between the models it offers.
-
 ![The model picker](docs/screenshots/model.png)
-
-**Also:**
-
-- **Tools:** `read_file`, `write_file`, `edit_file`, `list_files`,
-  `search_files`, `run_command` (an allowed list), `worktree`, skills.
-- **Streamed tool execution:** tools start while the model is still writing.
-- **Next-prompt suggestions:** after each reply the model guesses your next
-  message; Tab uses it.
-- **Sandbox and safety:** tools only reach [workspace/](workspace/), and a quick
-  check refuses clearly harmful requests.
-- **`agent.md` and skills:** project instructions and loadable skills, like
-  `CLAUDE.md` and Claude's skills.
-- **Auto-compact:** long chats are summarized to save space.
-- **Stop:** ends the reply at once.
 
 ## Run it
 
@@ -73,10 +134,9 @@ uvicorn backend.main:app
 cd frontend && npm run dev
 ```
 
-Then open http://localhost:3000, or chat from a terminal with
-`python client.py "Hello!"`.
+Then open http://localhost:3000.
 
-## Another model
+## Settings
 
 Set these before starting the backend:
 
@@ -97,5 +157,7 @@ FORGELINE_BASE_URL=https://api.anthropic.com/v1 \
 FORGELINE_API_KEY=your-key \
 FORGELINE_MODEL=claude-sonnet-5-5 \
 FORGELINE_COMPRESS_AT=100000 \
+FORGELINE_SOFT_NAG=25 \
+FORGELINE_HARD_NAG=50 \
 uvicorn backend.main:app
 ```

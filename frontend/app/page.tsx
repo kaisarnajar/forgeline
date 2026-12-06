@@ -327,7 +327,7 @@ export default function ChatPage() {
   const commands = [
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
-    { name: "/model", description: "Choose which Ollama model to use", run: openModelPicker, disabled: loading },
+    { name: "/model", description: "Choose which model to use", run: openModelPicker, disabled: loading },
     { name: "/tokens", description: "Show where the chat's tokens go", run: toggleBreakdown },
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
     { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
@@ -395,7 +395,7 @@ export default function ChatPage() {
     box.style.height = `${box.scrollHeight}px`;
   }, [input]);
 
-  // If the backend can't list models (e.g. not Ollama), the model stays hidden.
+  // If the backend can't list models, the model stays hidden.
   useEffect(() => {
     fetch("/models")
       .then((response) => (response.ok ? response.json() : null))

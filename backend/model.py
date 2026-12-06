@@ -11,12 +11,19 @@ import httpx
 BASE_URL = os.getenv("FORGELINE_BASE_URL", "http://localhost:11434/v1")
 API_KEY = os.getenv("FORGELINE_API_KEY", "ollama")  # Ollama ignores the key
 OLLAMA_URL = BASE_URL.removesuffix("/v1")  # Ollama's own API, used by /model
+IS_OLLAMA = ":11434" in BASE_URL  # Ollama's port; anything else is a hosted API
 
 current_model = os.getenv("FORGELINE_MODEL", "devstral-small-2:24b")
 
 
 def list_models() -> list[str]:
-    """The chat models Ollama has downloaded (not cloud or embedding-only ones)."""
+    """The chat models Ollama has downloaded (not cloud or embedding-only ones), or the hosted API's."""
+    if not IS_OLLAMA:
+        # Anthropic wants x-api-key and a version; the others read the Bearer key.
+        headers = {"Authorization": f"Bearer {API_KEY}", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}
+        response = httpx.get(f"{BASE_URL}/models", headers=headers, timeout=10)
+        response.raise_for_status()
+        return sorted(m["id"] for m in response.json()["data"])
     response = httpx.get(f"{OLLAMA_URL}/api/tags", timeout=10)
     response.raise_for_status()
     return sorted(
@@ -29,6 +36,9 @@ def list_models() -> list[str]:
 def switch_model(name: str) -> None:
     global current_model
     if name == current_model:
+        return
+    if not IS_OLLAMA:  # hosted models are always loaded
+        current_model = name
         return
     # In Ollama, keep_alive 0 unloads a model, and a request without a prompt loads one.
     httpx.post(

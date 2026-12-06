@@ -72,7 +72,7 @@ client.py (terminal)       -->
   |---|---|
   | `/inspect` | Opens the Inspect panel |
   | `/clear` | Starts a fresh chat |
-  | `/model` | Switches between Ollama's downloaded models |
+  | `/model` | Switches between Ollama's downloaded models, or the hosted API's models |
   | `/compact` | Summarizes the chat now |
   | `/plan <task>` | Plans the task first, then does it step by step |
   | `/worktrees` | Lists every repo in the workspace with its worktrees |
@@ -161,4 +161,4 @@ FORGELINE_MODEL=some-groq-model \
 uvicorn backend.main:app
 ```
 
-`/model` works with Ollama only.
+`/model` lists the models the API offers (its `/models` endpoint) and switches between them.

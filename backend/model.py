@@ -1,30 +1,44 @@
 """Talks to the model over any OpenAI-compatible API (Ollama, Groq, OpenRouter, ...)."""
 
 import json
-import os
 from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 
 import httpx
 
-BASE_URL = os.getenv("FORGELINE_BASE_URL", "http://localhost:11434/v1")
-API_KEY = os.getenv("FORGELINE_API_KEY", "ollama")  # Ollama ignores the key
-OLLAMA_URL = BASE_URL.removesuffix("/v1")  # Ollama's own API, used by /model
-IS_OLLAMA = ":11434" in BASE_URL  # Ollama's port; anything else is a hosted API
+from backend import settings
 
-current_model = os.getenv("FORGELINE_MODEL", "devstral-small-2:24b")
+
+def base_url() -> str:
+    return settings.get("base_url").rstrip("/")
+
+
+def api_key() -> str:
+    return settings.get("api_key")  # Ollama ignores the key
+
+
+def ollama_url() -> str:
+    return base_url().removesuffix("/v1")  # Ollama's own API, used by /model
+
+
+def is_ollama() -> bool:
+    return ":11434" in base_url()  # Ollama's port; anything else is a hosted API
+
+
+# Starts as the model setting; /model and the settings page change it.
+current_model = settings.get("model")
 
 
 def list_models() -> list[str]:
     """The chat models Ollama has downloaded (not cloud or embedding-only ones), or the hosted API's."""
-    if not IS_OLLAMA:
+    if not is_ollama():
         # Anthropic wants x-api-key and a version; the others read the Bearer key.
-        headers = {"Authorization": f"Bearer {API_KEY}", "x-api-key": API_KEY, "anthropic-version": "2023-06-01"}
-        response = httpx.get(f"{BASE_URL}/models", headers=headers, timeout=10)
+        headers = {"Authorization": f"Bearer {api_key()}", "x-api-key": api_key(), "anthropic-version": "2023-06-01"}
+        response = httpx.get(f"{base_url()}/models", headers=headers, timeout=10)
         response.raise_for_status()
         return sorted(m["id"] for m in response.json()["data"])
-    response = httpx.get(f"{OLLAMA_URL}/api/tags", timeout=10)
+    response = httpx.get(f"{ollama_url()}/api/tags", timeout=10)
     response.raise_for_status()
     return sorted(
         m["name"]
@@ -37,14 +51,14 @@ def switch_model(name: str) -> None:
     global current_model
     if name == current_model:
         return
-    if not IS_OLLAMA:  # hosted models are always loaded
+    if not is_ollama():  # hosted models are always loaded
         current_model = name
         return
     # In Ollama, keep_alive 0 unloads a model, and a request without a prompt loads one.
     httpx.post(
-        f"{OLLAMA_URL}/api/generate", json={"model": current_model, "keep_alive": 0}, timeout=60
+        f"{ollama_url()}/api/generate", json={"model": current_model, "keep_alive": 0}, timeout=60
     ).raise_for_status()
-    httpx.post(f"{OLLAMA_URL}/api/generate", json={"model": name}, timeout=300).raise_for_status()
+    httpx.post(f"{ollama_url()}/api/generate", json={"model": name}, timeout=300).raise_for_status()
     current_model = name
 
 
@@ -70,8 +84,8 @@ def stream_model(
     try:
         with httpx.stream(
             "POST",
-            f"{BASE_URL}/chat/completions",
-            headers={"Authorization": f"Bearer {API_KEY}"},
+            f"{base_url()}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key()}"},
             json=payload,
             timeout=300,  # local models can be slow
         ) as response:
@@ -115,8 +129,8 @@ def count_tokens(messages: list[dict], tools: list[dict]) -> int:
     if tools:
         payload["tools"] = tools
     response = httpx.post(
-        f"{BASE_URL}/chat/completions",
-        headers={"Authorization": f"Bearer {API_KEY}"},
+        f"{base_url()}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key()}"},
         json=payload,
         timeout=300,
     )

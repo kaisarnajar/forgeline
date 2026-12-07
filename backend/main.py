@@ -10,8 +10,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import approvals, chats, hooks, jobs, mcp_client, model, team
-from backend.agent import MAIN_SCHEMAS, agent_loop
+from backend import approvals, chats, hooks, jobs, mcp_client, model, settings, team
+from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
 from backend.plan import plan_and_execute
@@ -20,7 +20,8 @@ from backend.stop import new_flag, request_stop
 from backend.suggest import suggest_next
 from backend.prompts import build_system_prompt
 from backend.token_count import breakdown, latest_request
-from backend.tools import all_worktrees
+from backend.tools import WORKSPACE, all_worktrees
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -304,4 +305,87 @@ def set_model(choice: ModelChoice) -> dict:
         switch_model(choice.name)
     except httpx.HTTPError as error:
         raise HTTPException(status_code=502, detail=f"Could not switch model: {error}")
+    settings.save({"model": choice.name})  # so the next start, and the settings page, use it too
     return {"current": model.current_model}
+
+
+class SettingsChange(BaseModel):
+    values: dict  # only the changed settings; an unchanged API key isn't sent
+
+
+class ConfigText(BaseModel):
+    config: str  # the whole file; empty removes it
+
+
+def config_file(path) -> str:
+    try:
+        return path.read_text()
+    except OSError:
+        return ""
+
+
+def settings_page() -> dict:
+    try:
+        models = list_models()
+    except httpx.HTTPError:
+        models = []  # the page then takes any model name
+    return {
+        "settings": settings.listing({"workspace": str(WORKSPACE)}),
+        "models": models,
+        "mcp": {"file": mcp_client.CONFIG_FILE.name, "config": config_file(mcp_client.CONFIG_FILE),
+                "status": mcp_client.status_text()},
+        "hooks": {"file": hooks.CONFIG_FILE.name, "config": config_file(hooks.CONFIG_FILE),
+                  "status": hooks.status_text()},
+    }
+
+
+@app.get("/settings")
+def get_settings() -> dict:
+    return settings_page()
+
+
+@app.put("/settings")
+def put_settings(change: SettingsChange) -> dict:
+    """Check and save the changed settings; most apply at once. Errors come back by setting."""
+    values = dict(change.values)
+    if not str(values.get("api_key", "x")).strip():
+        values.pop("api_key")  # an empty key field means "keep the current key"
+    new_model = values.get("model")
+    errors = settings.save({k: v for k, v in values.items() if k != "model"})
+    if not errors and new_model and new_model != model.current_model:
+        try:
+            switch_model(str(new_model))  # loads it in Ollama, like /model
+            settings.save({"model": str(new_model)})
+        except httpx.HTTPError as error:
+            errors["model"] = f"couldn't switch to it: {error}"
+    return {"errors": errors, **settings_page()}
+
+
+def save_config(path, text: str, problem: str) -> None:
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+    if text.strip():
+        path.write_text(text if text.endswith("\n") else text + "\n")
+    else:
+        path.unlink(missing_ok=True)
+
+
+@app.put("/settings/mcp")
+def put_mcp_config(body: ConfigText) -> dict:
+    """Save mcp.json; the servers change on Reconnect."""
+    save_config(mcp_client.CONFIG_FILE, body.config, mcp_client.check_text(body.config))
+    return settings_page()
+
+
+@app.post("/mcp/reconnect")
+def reconnect_mcp() -> dict:
+    """Disconnect every MCP server and connect again from mcp.json, without a restart."""
+    reload_mcp()
+    return settings_page()
+
+
+@app.put("/settings/hooks")
+def put_hooks_config(body: ConfigText) -> dict:
+    """Save hooks.json; hooks read it on every event, so this applies at once."""
+    save_config(hooks.CONFIG_FILE, body.config, hooks.check_text(body.config))
+    return settings_page()

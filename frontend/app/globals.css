@@ -1449,3 +1449,122 @@ button.danger {
   padding: 6px 16px;
   font-size: 0.875rem;
 }
+
+/* Settings: the Inspect panel's frame, narrower, with a form that scrolls. */
+.inspect-panel.settings-panel {
+  max-width: 760px;
+}
+
+.settings-body {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.settings-section {
+  padding: 4px 0 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.settings-section h3 {
+  margin: 8px 0 12px;
+  font-size: 0.95rem;
+}
+
+.settings-field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.settings-field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.settings-field input[type="text"],
+.settings-field input[type="password"],
+.settings-field input[type="number"],
+.settings-config {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+/* A checkbox sits next to its label. */
+.settings-field.toggle {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.settings-field.toggle input {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.settings-field.toggle label {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.settings-field.toggle p {
+  grid-column: 1 / -1;
+}
+
+.settings-help,
+.settings-warning,
+.settings-error {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.settings-help,
+.settings-source {
+  color: var(--text-subtle);
+  font-weight: normal;
+}
+
+.settings-warning {
+  color: var(--tool-call);
+}
+
+.settings-error {
+  color: var(--error);
+}
+
+.settings-status {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}
+
+.settings-config {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  resize: vertical;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.settings-notice {
+  color: var(--text-subtle);
+  font-size: 0.85rem;
+}

@@ -24,3 +24,6 @@ mcp.json
 
 # Hooks: your own commands, run at agent events. hooks.example.json shows the format.
 hooks.json
+
+# Settings saved by the settings page: can hold an API key.
+settings.json

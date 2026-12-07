@@ -7,6 +7,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import Header from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
 import InspectPanel from "./InspectPanel";
+import SettingsPanel, { SettingsData } from "./SettingsPanel";
 import { Selection, Turn } from "./Inspector";
 import MessageList from "./MessageList";
 import PickList from "./PickList";
@@ -45,6 +46,7 @@ export default function ChatPage() {
   const [breakdownOpen, setBreakdownOpen] = useState(false);
 
   const [inspectOpen, setInspectOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
 
@@ -379,6 +381,7 @@ export default function ChatPage() {
     { name: "/worktrees", description: "List the git worktrees in the workspace", run: showWorktrees },
     { name: "/mcp", description: "List the MCP servers and their tools", run: showMcpServers },
     { name: "/hooks", description: "List the hooks that run at each event", run: showHooks },
+    { name: "/settings", description: "Open the settings: model, limits, approval, MCP servers, hooks", run: () => setSettingsOpen(true) },
     { name: "/approval", description: "Turn asking before changes on or off", run: toggleApproval },
   ];
   type Command = (typeof commands)[number];
@@ -446,7 +449,19 @@ export default function ChatPage() {
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => data && setCurrentModel(data.current))
       .catch(() => {});
+    // New chats start with approval mode as the settings say.
+    fetch("/settings")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => data && applySettings(data))
+      .catch(() => {});
   }, []);
+
+  // After settings are loaded or saved: the header's model, and approval mode for this chat.
+  function applySettings(data: SettingsData) {
+    const value = (key: string) => data.settings.find((row) => row.key === key)?.value;
+    setCurrentModel(String(value("model") ?? ""));
+    setApprovalMode(Boolean(value("approval")));
+  }
 
   // While Inspect is open and a reply streams, refresh it twice a second; once more at the end.
   useEffect(() => {
@@ -510,6 +525,7 @@ export default function ChatPage() {
   }, [loading, messages]);
 
   useDismiss(inspectOpen, () => setInspectOpen(false)); // the backdrop handles outside clicks
+  useDismiss(settingsOpen, () => setSettingsOpen(false));
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);
 
   return (
@@ -539,6 +555,7 @@ export default function ChatPage() {
         onModelClick={openModelPicker}
         onNewChat={clearChat}
         onInspect={openInspect}
+        onSettings={() => setSettingsOpen(true)}
       />
 
       <InspectPanel
@@ -548,6 +565,8 @@ export default function ChatPage() {
         onSelect={setSelected}
         onClose={() => setInspectOpen(false)}
       />
+
+      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} onSaved={applySettings} />
 
       <MessageList
         messages={messages}

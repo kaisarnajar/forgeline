@@ -3,9 +3,9 @@ import re
 import threading
 from collections.abc import Generator
 
+from backend import settings
 from backend.agent import agent_loop
 from backend.approvals import Ask
-from backend.compaction import COMPRESS_AT
 from backend.model import stream_model
 from backend.prompts import (
     EARLIER_RESULTS_TEXT,
@@ -45,7 +45,7 @@ def plan_and_execute(
         if stop.is_set():
             return
         progress = "\n".join(done) or "Nothing yet."
-        if len(carried) // 4 > COMPRESS_AT // 2:  # about 4 characters per token; half the room at most
+        if len(carried) // 4 > settings.get("compress_at") // 2:  # about 4 characters per token; half the room at most
             carried = shorten_results(carried, steps)
         earlier = EARLIER_RESULTS_TEXT.format(results=carried.strip()) if carried else ""
         instructions = (
@@ -72,7 +72,7 @@ def plan_and_execute(
     if stop.is_set():
         return
     progress = "\n".join(done)
-    if len(carried) // 4 > COMPRESS_AT // 2:
+    if len(carried) // 4 > settings.get("compress_at") // 2:
         carried = shorten_results(carried, steps)
     earlier = EARLIER_RESULTS_TEXT.format(results=carried.strip()) if carried else ""
     report = f"{request}\n\nWe did this in steps. What each step did:\n{progress}\n\n{earlier}{REPORT_PROMPT}"

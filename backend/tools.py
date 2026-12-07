@@ -18,10 +18,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
+from backend import settings
+
 # The sandbox: the only folder the tools can reach, so the agent can't change Forgeline itself.
-WORKSPACE = Path(
-    os.getenv("FORGELINE_WORKSPACE", Path(__file__).parent.parent / "workspace")
-).resolve()
+# Read once at startup: everything below builds on it, so changing it needs a restart.
+WORKSPACE = Path(settings.get("workspace")).expanduser().resolve()
 WORKSPACE.mkdir(parents=True, exist_ok=True)
 
 MAX_FILE_CHARS = 6000  # so one tool result can't fill the context

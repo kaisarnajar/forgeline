@@ -190,6 +190,7 @@ it's read on every event, so edits apply at once:
 | `/approval` | Turns asking before changes on or off |
 | `/mcp` | Lists the MCP servers, whether they connected, and their tools |
 | `/hooks` | Lists the hooks that run at each event |
+| `/settings` | Opens the settings page |
 
 ![The slash command list](docs/screenshots/commands.png)
 
@@ -222,7 +223,14 @@ Then open http://localhost:3000.
 
 ## Settings
 
-Set these before starting the backend:
+Click **Settings** in the header (or type `/settings`) to change the model, API
+URL and key, limits, approval mode and workspace, and to edit `mcp.json` and
+`hooks.json`. Most changes apply at once; MCP servers apply on **Reconnect**,
+and the workspace after a restart. The page saves to `settings.json` (ignored
+by git, readable only by you, since it can hold an API key).
+
+Each setting comes from `settings.json`, else its environment variable, else its
+default. So these still work, set before starting the backend:
 
 | Variable | Default |
 |---|---|
@@ -233,6 +241,7 @@ Set these before starting the backend:
 | `FORGELINE_COMPRESS_AT` | `6000` tokens |
 | `FORGELINE_SOFT_NAG` | `8` tool calls: remind the model to wrap up |
 | `FORGELINE_HARD_NAG` | `16` tool calls: no more tools, sum up |
+| `FORGELINE_APPROVAL` | `true`: new chats ask before changes |
 | `FORGELINE_MCP_CONFIG` | `mcp.json` in the project root |
 | `FORGELINE_HOOKS_CONFIG` | `hooks.json` in the project root |
 

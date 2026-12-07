@@ -1,8 +1,8 @@
 import { ChatMessage } from "./types";
 
-export async function postJson(url: string, body: unknown) {
+export async function postJson(url: string, body: unknown, method: "POST" | "PUT" = "POST") {
   const response = await fetch(url, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });

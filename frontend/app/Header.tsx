@@ -4,9 +4,10 @@ type Props = {
   onModelClick: () => void;
   onNewChat: () => void;
   onInspect: () => void;
+  onSettings: () => void;
 };
 
-export default function Header({ model, loading, onModelClick, onNewChat, onInspect }: Props) {
+export default function Header({ model, loading, onModelClick, onNewChat, onInspect, onSettings }: Props) {
   return (
     <header>
       <div className="brand">
@@ -27,6 +28,9 @@ export default function Header({ model, loading, onModelClick, onNewChat, onInsp
         </button>
         <button type="button" className="ghost" onClick={onInspect}>
           Inspect
+        </button>
+        <button type="button" className="ghost" onClick={onSettings}>
+          Settings
         </button>
       </div>
     </header>

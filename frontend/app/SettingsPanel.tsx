@@ -1,0 +1,258 @@
+import { useEffect, useState } from "react";
+import { errorText, postJson } from "./api";
+
+type SettingRow = {
+  key: string;
+  label: string;
+  help: string;
+  kind: "text" | "secret" | "int" | "bool";
+  section: string;
+  minimum: number;
+  source: "settings.json" | "environment" | "default";
+  restart: boolean; // read once at startup
+  pending_restart: boolean; // changed, but the running backend still uses the old value
+  value: string | number | boolean; // an API key comes masked, like "sk-…a1b2"
+};
+
+type ConfigFile = { file: string; config: string; status: string };
+
+// The backend's /settings answer.
+export type SettingsData = {
+  settings: SettingRow[];
+  models: string[];
+  mcp: ConfigFile;
+  hooks: ConfigFile;
+  errors?: Record<string, string>;
+};
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  onSaved: (data: SettingsData) => void; // after settings change, so the page can follow (model, approval)
+};
+
+const SOURCES = { "settings.json": "saved here", environment: "from the environment", default: "default" };
+
+// The settings page: model and provider, limits, approval, workspace, MCP servers and hooks.
+export default function SettingsPanel({ open, onClose, onSaved }: Props) {
+  const [data, setData] = useState<SettingsData | null>(null);
+  const [draft, setDraft] = useState<Record<string, string | number | boolean>>({}); // edited, not saved yet
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState("");
+  const [mcpText, setMcpText] = useState("");
+  const [hooksText, setHooksText] = useState("");
+  const [fileNotice, setFileNotice] = useState<{ mcp?: string; hooks?: string }>({});
+  const [busy, setBusy] = useState(""); // what is being saved: "settings", "mcp", "reconnect" or "hooks"
+
+  useEffect(() => {
+    if (!open) return;
+    setDraft({});
+    setErrors({});
+    setNotice("");
+    setFileNotice({});
+    fetch("/settings")
+      .then((response) => response.json())
+      .then(show)
+      .catch((error) => setNotice(errorText(error)));
+  }, [open]);
+
+  function show(next: SettingsData) {
+    setData(next);
+    setMcpText(next.mcp.config);
+    setHooksText(next.hooks.config);
+  }
+
+  // What a field shows: the edit if there is one; a secret field starts empty (its value is masked).
+  function shown(row: SettingRow) {
+    if (row.key in draft) return draft[row.key];
+    return row.kind === "secret" ? "" : row.value;
+  }
+
+  async function saveSettings() {
+    setBusy("settings");
+    setNotice("");
+    try {
+      const next: SettingsData = await postJson("/settings", { values: draft }, "PUT");
+      show(next);
+      setErrors(next.errors ?? {});
+      if (Object.keys(next.errors ?? {}).length === 0) {
+        setDraft({});
+        setNotice("Saved.");
+        onSaved(next);
+      }
+    } catch (error) {
+      setNotice(errorText(error));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveFile(which: "mcp" | "hooks", reconnect = false) {
+    setBusy(reconnect ? "reconnect" : which);
+    setFileNotice((prev) => ({ ...prev, [which]: "" }));
+    try {
+      let next: SettingsData = await postJson(`/settings/${which}`, { config: which === "mcp" ? mcpText : hooksText }, "PUT");
+      if (reconnect) next = await postJson("/mcp/reconnect", {});
+      show(next);
+      const done = which === "hooks" ? "Saved; hooks apply at once." : reconnect ? "Saved and reconnected." : "Saved. Reconnect to apply.";
+      setFileNotice((prev) => ({ ...prev, [which]: done }));
+    } catch (error) {
+      setFileNotice((prev) => ({ ...prev, [which]: errorText(error) }));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const sections = data ? [...new Set(data.settings.map((row) => row.section))] : [];
+  const changed = Object.keys(draft).length > 0;
+
+  return (
+    <>
+      <div className={`inspect-backdrop ${open ? "open" : ""}`} onClick={onClose} />
+
+      {/* Always rendered so it can slide out. */}
+      <aside className={`inspect-panel settings-panel ${open ? "open" : ""}`}>
+        <div className="inspect-header">
+          <h2>Settings</h2>
+          <button type="button" className="ghost" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+        {!data ? (
+          <p>{notice || "Loading..."}</p>
+        ) : (
+          <div className="settings-body">
+            {sections.map((section) => (
+              <section key={section} className="settings-section">
+                <h3>{section}</h3>
+                {data.settings
+                  .filter((row) => row.section === section)
+                  .map((row) => (
+                    <Field
+                      key={row.key}
+                      row={row}
+                      value={shown(row)}
+                      error={errors[row.key]}
+                      models={row.key === "model" ? data.models : []}
+                      onChange={(value) => setDraft((prev) => ({ ...prev, [row.key]: value }))}
+                    />
+                  ))}
+              </section>
+            ))}
+            <div className="settings-actions">
+              <button type="button" onClick={saveSettings} disabled={!changed || busy !== ""}>
+                {busy === "settings" ? "Saving..." : "Save settings"}
+              </button>
+              {notice && <span className="settings-notice">{notice}</span>}
+            </div>
+
+            <ConfigEditor
+              title="MCP servers"
+              file={data.mcp}
+              text={mcpText}
+              onText={setMcpText}
+              notice={fileNotice.mcp}
+              busy={busy}
+              actions={[
+                { label: busy === "mcp" ? "Saving..." : "Save", run: () => saveFile("mcp") },
+                { label: busy === "reconnect" ? "Reconnecting..." : "Save & reconnect", run: () => saveFile("mcp", true) },
+              ]}
+            />
+            <ConfigEditor
+              title="Hooks"
+              file={data.hooks}
+              text={hooksText}
+              onText={setHooksText}
+              notice={fileNotice.hooks}
+              busy={busy}
+              actions={[{ label: busy === "hooks" ? "Saving..." : "Save", run: () => saveFile("hooks") }]}
+            />
+          </div>
+        )}
+      </aside>
+    </>
+  );
+}
+
+type FieldProps = {
+  row: SettingRow;
+  value: string | number | boolean;
+  error?: string;
+  models: string[];
+  onChange: (value: string | number | boolean) => void;
+};
+
+function Field({ row, value, error, models, onChange }: FieldProps) {
+  const id = `setting-${row.key}`;
+  const input =
+    row.kind === "bool" ? (
+      <input id={id} type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />
+    ) : (
+      <input
+        id={id}
+        type={row.kind === "secret" ? "password" : row.kind === "int" ? "number" : "text"}
+        min={row.kind === "int" ? row.minimum : undefined}
+        value={String(value)}
+        placeholder={row.kind === "secret" ? (String(row.value) || "Not set") + " (type to replace)" : undefined}
+        list={models.length ? `${id}-options` : undefined}
+        autoComplete="off"
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
+  return (
+    <div className={`settings-field ${row.kind === "bool" ? "toggle" : ""}`}>
+      <label htmlFor={id}>{row.label}</label>
+      {input}
+      {models.length > 0 && (
+        <datalist id={`${id}-options`}>
+          {models.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+      )}
+      <p className="settings-help">
+        {row.help} <span className="settings-source">({SOURCES[row.source]})</span>
+        {row.restart && !row.pending_restart && <span className="settings-source"> · needs a restart</span>}
+      </p>
+      {row.pending_restart && <p className="settings-warning">Saved: restart the backend to apply it.</p>}
+      {error && <p className="settings-error">{error}</p>}
+    </div>
+  );
+}
+
+type EditorProps = {
+  title: string;
+  file: ConfigFile;
+  text: string;
+  onText: (text: string) => void;
+  notice?: string;
+  busy: string;
+  actions: { label: string; run: () => void }[];
+};
+
+function ConfigEditor({ title, file, text, onText, notice, busy, actions }: EditorProps) {
+  return (
+    <section className="settings-section">
+      <h3>
+        {title} <span className="settings-source">{file.file}</span>
+      </h3>
+      <pre className="settings-status">{file.status}</pre>
+      <textarea
+        className="settings-config"
+        value={text}
+        onChange={(e) => onText(e.target.value)}
+        spellCheck={false}
+        rows={10}
+        placeholder="Empty: none. See the .example.json file for the format."
+      />
+      <div className="settings-actions">
+        {actions.map((action) => (
+          <button key={action.label} type="button" onClick={action.run} disabled={busy !== ""}>
+            {action.label}
+          </button>
+        ))}
+        {notice && <span className="settings-notice">{notice}</span>}
+      </div>
+    </section>
+  );
+}

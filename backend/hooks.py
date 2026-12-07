@@ -29,11 +29,30 @@ def load_config() -> dict[str, list[dict]]:
     if not CONFIG_FILE.exists():
         return {}
     try:
-        config = json.loads(CONFIG_FILE.read_text()).get("hooks", {})
-    except (json.JSONDecodeError, AttributeError) as error:
+        data = json.loads(CONFIG_FILE.read_text())
+    except json.JSONDecodeError as error:
         raise ValueError(f"{CONFIG_FILE.name} isn't valid: {error}")
+    return check_config(data)
+
+
+def check_text(text: str) -> str:
+    """For the settings page: why this hooks.json text is invalid, or "" if it's fine (or empty)."""
+    if not text.strip():
+        return ""
+    try:
+        check_config(json.loads(text))
+    except json.JSONDecodeError as error:
+        return f"Not valid JSON: {error}"
+    except ValueError as error:
+        return str(error)
+    return ""
+
+
+def check_config(data) -> dict[str, list[dict]]:
+    """The hooks in a parsed hooks.json; ValueError if it's malformed."""
+    config = data.get("hooks", {}) if isinstance(data, dict) else None
     if not isinstance(config, dict):
-        raise ValueError('"hooks" must be an object')
+        raise ValueError('it must be an object with "hooks" in it')
     for event, hooks in config.items():
         if event not in EVENTS:
             raise ValueError(f'unknown event "{event}"; use one of {", ".join(EVENTS)}')

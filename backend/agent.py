@@ -1,5 +1,4 @@
 import json
-import os
 import threading
 from collections.abc import Generator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
@@ -7,7 +6,7 @@ from functools import partial
 
 import httpx
 
-from backend import hooks, jobs, mcp_client, team, tool_search
+from backend import hooks, jobs, mcp_client, settings, team, tool_search
 from backend.tool_search import TOOL_SEARCH_SCHEMA
 from backend.approvals import NEEDS_APPROVAL, Ask
 from backend.model import stream_model
@@ -33,23 +32,42 @@ from backend.tools import (
 )
 
 tools = setup_tools()
-# Before the schema lists below, so MCP tools reach the lead, sub agents and teammates alike.
-mcp_client.connect(tools, NEEDS_APPROVAL, EXPLORE_TOOLS)
-# MCP tools are deferred (loaded by tool_search) unless their server has "defer": false.
-tool_search.deferred.update(
-    {s["function"]["name"]: s for s in tools.schemas if s["function"]["name"] in mcp_client.deferred_names()}
-)
-SEARCH = [TOOL_SEARCH_SCHEMA] if tool_search.deferred else []
+# Filled by build_schemas(), and refilled in place on Reconnect, since other modules import them.
 # Sub agents and teammates lack the lead's tools, so they can't nest or talk to each other.
-AGENT_SCHEMAS = [s for s in tools.schemas if s["function"]["name"] not in tool_search.deferred]
-AGENT_SCHEMAS += [UNLOAD_SKILL_SCHEMA] + SEARCH
-MAIN_SCHEMAS = AGENT_SCHEMAS + [SUBAGENTS_SCHEMA, TEAM_SCHEMA, CHECK_BACKGROUND_SCHEMA]
+AGENT_SCHEMAS: list[dict] = []
+MAIN_SCHEMAS: list[dict] = []
+
+
+def build_schemas() -> None:
+    """The tool lists, from the registered tools: MCP tools are deferred unless "defer": false."""
+    tool_search.deferred.clear()
+    tool_search.deferred.update(
+        {s["function"]["name"]: s for s in tools.schemas if s["function"]["name"] in mcp_client.deferred_names()}
+    )
+    search = [TOOL_SEARCH_SCHEMA] if tool_search.deferred else []
+    always = [s for s in tools.schemas if s["function"]["name"] not in tool_search.deferred]
+    AGENT_SCHEMAS[:] = always + [UNLOAD_SKILL_SCHEMA] + search
+    MAIN_SCHEMAS[:] = AGENT_SCHEMAS + [SUBAGENTS_SCHEMA, TEAM_SCHEMA, CHECK_BACKGROUND_SCHEMA]
+
+
+def reload_mcp() -> None:
+    """Reconnect: drop every MCP server and its tools, then connect again from mcp.json."""
+    mcp_client.reset()
+    old = {name for name in tools.handlers if name.startswith("mcp__")}
+    tools.schemas[:] = [s for s in tools.schemas if s["function"]["name"] not in old]
+    for name in old:
+        del tools.handlers[name]
+        NEEDS_APPROVAL.discard(name)
+        EXPLORE_TOOLS.discard(name)
+    mcp_client.connect(tools, NEEDS_APPROVAL, EXPLORE_TOOLS)
+    build_schemas()
+
+
+# Before the schema lists, so MCP tools reach the lead, sub agents and teammates alike.
+mcp_client.connect(tools, NEEDS_APPROVAL, EXPLORE_TOOLS)
+build_schemas()
 # Run by the loop itself after the reply ends: they need the chat's session or messages.
 LEAD_TOOLS = {"run_subagents", "team", "check_background", "unload_skill", "tool_search"}
-
-# After the hard nag the model gets no tools, so it must answer and the loop always ends.
-SOFT_NAG = int(os.getenv("FORGELINE_SOFT_NAG", "8"))  # tool calls
-HARD_NAG = int(os.getenv("FORGELINE_HARD_NAG", "16"))
 
 MAX_SUBAGENTS = 4
 
@@ -70,6 +88,9 @@ def agent_loop(
     `deferred` are the tools this agent may load with tool_search (all of them by default).
     """
     calls, nagged = 0, False
+    # Read when each reply starts, so the settings page applies to the next one. After the hard
+    # nag the model gets no tools, so it must answer and the loop always ends.
+    soft_nag, hard_nag = settings.get("soft_nag"), settings.get("hard_nag")
     deferred = tool_search.deferred if deferred is None else deferred
     if TOOL_SEARCH_SCHEMA not in schemas:
         deferred = {}  # nothing to load them with
@@ -131,8 +152,8 @@ def agent_loop(
         return result
 
     while not stop.is_set():
-        stopped = calls >= HARD_NAG
-        room = HARD_NAG - calls  # one reply can ask for many tools; only this many run
+        stopped = calls >= hard_nag
+        room = hard_nag - calls  # one reply can ask for many tools; only this many run
         text = ""
         # Normal tools start at once on one worker (in order); lead tools and all after them wait.
         pending: list[tuple[dict, Future | None]] = []
@@ -171,7 +192,7 @@ def agent_loop(
                 name, arguments = call["function"]["name"], call["function"]["arguments"]
                 if i >= room:
                     # Every call needs a result, or the API refuses the next request.
-                    skipped = SKIPPED_TOOL_TEXT.format(limit=HARD_NAG)
+                    skipped = SKIPPED_TOOL_TEXT.format(limit=hard_nag)
                     messages.append({"role": "tool", "tool_call_id": call["id"], "content": skipped})
                     continue
                 if started:
@@ -183,8 +204,8 @@ def agent_loop(
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
                 calls += 1
 
-        if calls >= HARD_NAG or (calls >= SOFT_NAG and not nagged):
-            level = "hard" if calls >= HARD_NAG else "soft"
+        if calls >= hard_nag or (calls >= soft_nag and not nagged):
+            level = "hard" if calls >= hard_nag else "soft"
             nagged = True
             yield {"nag": {"level": level, "calls": calls}}
             reminder = HARD_NAG_TEXT if level == "hard" else SOFT_NAG_TEXT

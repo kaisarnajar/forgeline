@@ -74,13 +74,32 @@ def load_config() -> dict[str, dict]:
     """The "mcpServers" of mcp.json (the format Claude Desktop uses); {} if there's no file."""
     if not CONFIG_FILE.exists():
         return {}
-    configs = json.loads(CONFIG_FILE.read_text()).get("mcpServers", {})
+    configs = check_config(json.loads(CONFIG_FILE.read_text()))
+    return {name: config for name, config in configs.items() if not config.get("disabled")}
+
+
+def check_config(data) -> dict[str, dict]:
+    """The servers in a parsed mcp.json; ValueError if it's malformed."""
+    configs = data.get("mcpServers", {}) if isinstance(data, dict) else None
     if not isinstance(configs, dict):
-        raise ValueError('"mcpServers" must be an object')
+        raise ValueError('it must be an object with "mcpServers" in it')
     for name, config in configs.items():
         if not isinstance(config, dict) or not (config.get("command") or config.get("url")):
             raise ValueError(f'server "{name}" needs a "command" or a "url"')
-    return {name: config for name, config in configs.items() if not config.get("disabled")}
+    return configs
+
+
+def check_text(text: str) -> str:
+    """For the settings page: why this mcp.json text is invalid, or "" if it's fine (or empty)."""
+    if not text.strip():
+        return ""
+    try:
+        check_config(json.loads(text))
+    except json.JSONDecodeError as error:
+        return f"Not valid JSON: {error}"
+    except ValueError as error:
+        return str(error)
+    return ""
 
 
 async def serve(server: Server) -> None:
@@ -215,7 +234,7 @@ def status_text() -> str:
     if config_error:
         return config_error
     if not servers:
-        return f"No MCP servers. Add them to {CONFIG_FILE.name} (see mcp.example.json) and restart the backend."
+        return f"No MCP servers. Add them to {CONFIG_FILE.name} (see mcp.example.json), then Reconnect in Settings."
     lines = []
     for server in servers:
         if server.status != "connected":
@@ -226,6 +245,14 @@ def status_text() -> str:
         lines.append(f"{server.name}: connected, {len(server.tools)} tools, {asks}, {loads}")
         lines += [f"  - {name}" for name, _ in server.tools]
     return "\n".join(lines)
+
+
+def reset() -> None:
+    """Disconnect every server and forget them, so connect() can start over (Reconnect)."""
+    global config_error
+    close()
+    servers.clear()
+    config_error = ""
 
 
 def close() -> None:

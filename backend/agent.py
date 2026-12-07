@@ -7,7 +7,8 @@ from functools import partial
 
 import httpx
 
-from backend import hooks, jobs, mcp_client, team
+from backend import hooks, jobs, mcp_client, team, tool_search
+from backend.tool_search import TOOL_SEARCH_SCHEMA
 from backend.approvals import NEEDS_APPROVAL, Ask
 from backend.model import stream_model
 from backend.prompts import (
@@ -34,11 +35,17 @@ from backend.tools import (
 tools = setup_tools()
 # Before the schema lists below, so MCP tools reach the lead, sub agents and teammates alike.
 mcp_client.connect(tools, NEEDS_APPROVAL, EXPLORE_TOOLS)
+# MCP tools are deferred (loaded by tool_search) unless their server has "defer": false.
+tool_search.deferred.update(
+    {s["function"]["name"]: s for s in tools.schemas if s["function"]["name"] in mcp_client.deferred_names()}
+)
+SEARCH = [TOOL_SEARCH_SCHEMA] if tool_search.deferred else []
 # Sub agents and teammates lack the lead's tools, so they can't nest or talk to each other.
-AGENT_SCHEMAS = tools.schemas + [UNLOAD_SKILL_SCHEMA]
+AGENT_SCHEMAS = [s for s in tools.schemas if s["function"]["name"] not in tool_search.deferred]
+AGENT_SCHEMAS += [UNLOAD_SKILL_SCHEMA] + SEARCH
 MAIN_SCHEMAS = AGENT_SCHEMAS + [SUBAGENTS_SCHEMA, TEAM_SCHEMA, CHECK_BACKGROUND_SCHEMA]
 # Run by the loop itself after the reply ends: they need the chat's session or messages.
-LEAD_TOOLS = {"run_subagents", "team", "check_background", "unload_skill"}
+LEAD_TOOLS = {"run_subagents", "team", "check_background", "unload_skill", "tool_search"}
 
 # After the hard nag the model gets no tools, so it must answer and the loop always ends.
 SOFT_NAG = int(os.getenv("FORGELINE_SOFT_NAG", "8"))  # tool calls
@@ -56,13 +63,35 @@ def agent_loop(
     stop: threading.Event = NEVER,
     ask: Ask | None = None,
     who: str = "",
+    deferred: dict[str, dict] | None = None,
 ) -> Generator[dict, None, tuple[str, bool]]:
-    """Call the model and run its tools until it answers; returns (answer, finished)."""
+    """Call the model and run its tools until it answers; returns (answer, finished).
+
+    `deferred` are the tools this agent may load with tool_search (all of them by default).
+    """
     calls, nagged = 0, False
-    allowed = {s["function"]["name"] for s in schemas}
+    deferred = tool_search.deferred if deferred is None else deferred
+    if TOOL_SEARCH_SCHEMA not in schemas:
+        deferred = {}  # nothing to load them with
+    loaded: dict[str, dict] = {}  # deferred tools loaded so far; sent from the next request on
+    allowed = {s["function"]["name"] for s in schemas} | set(deferred)
 
     def run_tool(name: str, arguments: str) -> str:
-        return tools.run(name, arguments) if name in allowed else f"Error: you don't have a tool called {name}."
+        if name not in allowed:
+            return f"Error: you don't have a tool called {name}."
+        if name in deferred:
+            loaded.setdefault(name, deferred[name])  # called without searching: load it anyway
+        return tools.run(name, arguments)
+
+    def search_tools(arguments: str) -> str:
+        """The tool_search tool: load the matching deferred tools."""
+        try:
+            query = str(json.loads(arguments or "{}")["query"])
+        except (json.JSONDecodeError, KeyError, TypeError):
+            return 'Error: give a query, e.g. {"query": "directory tree"}.'
+        found = tool_search.search(query, deferred)
+        loaded.update({name: deferred[name] for name in found})
+        return tool_search.result_text(query, found, deferred)
 
     def needs_approval(name: str) -> bool:
         return ask is not None and name in NEEDS_APPROVAL and name in allowed
@@ -91,6 +120,8 @@ def agent_loop(
             result = jobs.status(session_id)
         elif name == "unload_skill" and name in allowed:
             result = unload_skill(messages, arguments)
+        elif name == "tool_search" and name in allowed:
+            result = search_tools(arguments)
         elif needs_approval(name) and not ask(who, name, arguments):
             return DENIED_TOOL_TEXT  # it didn't run, so no PostToolUse
         else:
@@ -106,7 +137,7 @@ def agent_loop(
         # Normal tools start at once on one worker (in order); lead tools and all after them wait.
         pending: list[tuple[dict, Future | None]] = []
         with ThreadPoolExecutor(1) as worker:
-            stream = stream_model(messages, steps, [] if stopped else schemas)
+            stream = stream_model(messages, steps, [] if stopped else schemas + list(loaded.values()))
             for kind, piece in stream:
                 if stop.is_set():
                     stream.close()  # closes the connection, so the model stops writing too
@@ -252,7 +283,11 @@ def run_subagent(
     stop: threading.Event = NEVER,
     ask: Ask | None = None,
 ) -> tuple[str, bool]:
-    schemas = [s for s in AGENT_SCHEMAS if s["function"]["name"] in EXPLORE_TOOLS] if explore else AGENT_SCHEMAS
+    schemas, deferred = AGENT_SCHEMAS, tool_search.deferred
+    if explore:  # read-only tools only, and only read-only deferred tools to search for
+        deferred = {name: s for name, s in deferred.items() if name in EXPLORE_TOOLS}
+        keep = EXPLORE_TOOLS | ({"tool_search"} if deferred else set())
+        schemas = [s for s in AGENT_SCHEMAS if s["function"]["name"] in keep]
     rules = f"{SUBAGENT_RULES} {EXPLORE_RULE}" if explore else SUBAGENT_RULES
     messages = [
         {"role": "system", "content": build_system_prompt()},
@@ -261,7 +296,8 @@ def run_subagent(
     # Its own list, since sub agents run in parallel.
     own: list[dict] = []
     try:
-        return run_to_end(agent_loop(messages, own, schemas, stop=stop, ask=ask, who=f"Sub agent {number}"))
+        loop = agent_loop(messages, own, schemas, stop=stop, ask=ask, who=f"Sub agent {number}", deferred=deferred)
+        return run_to_end(loop)
     except httpx.HTTPError:
         return "", False
     finally:

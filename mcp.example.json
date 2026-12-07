@@ -9,7 +9,8 @@
     "docs": {
       "url": "https://example.com/mcp",
       "headers": { "Authorization": "Bearer your-token" },
-      "trust": true
+      "trust": true,
+      "defer": false
     },
     "paused": {
       "command": "uvx",

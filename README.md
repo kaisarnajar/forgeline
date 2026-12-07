@@ -64,6 +64,7 @@ tasks can build on earlier ones.
 | `worktree` | Creates or lists git worktrees of a repo in the workspace |
 | `run_subagents` | Hands 2–4 independent tasks to sub agents |
 | `check_background` | Checks whether background sub agents are still running |
+| `tool_search` | Finds and loads deferred tools (MCP tools) by what they do or by name |
 | `team` | Hires teammates, runs tasks through them, or shows their status |
 
 ### MCP servers
@@ -86,8 +87,12 @@ tokens:
 
 - `command` + `args` (+ `env`, `cwd`) starts a local server; `url` (+ `headers`)
   connects to one over HTTP.
-- Tools are named `mcp__<server>__<tool>`. `tools: [...]` keeps only those tools:
-  each description is sent with every request, so fewer saves tokens.
+- Tools are named `mcp__<server>__<tool>`. `tools: [...]` keeps only those tools.
+- **Tool search.** MCP tools aren't sent with every request: the system prompt
+  lists only their names, and the agent calls `tool_search` ("directory tree",
+  or `select:<name>`) to load the ones it needs for the rest of the reply. With
+  the filesystem server connected, that cut each request from about 6,200
+  tokens to 3,300. `"defer": false` keeps a server's tools always loaded.
 - MCP servers run with your permissions, outside the sandbox, so every MCP tool
   asks first in approval mode, unless its server has `"trust": true`.
 - Tools a server marks read-only also go to `explore` sub agents.

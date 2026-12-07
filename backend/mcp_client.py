@@ -200,6 +200,16 @@ def describe_error(error: BaseException) -> str:
     return f"{type(error).__name__}: {error}" if str(error) else type(error).__name__
 
 
+def deferred_names() -> set[str]:
+    """Tools of the connected servers that load on demand: all unless a server has "defer": false."""
+    return {
+        name
+        for server in servers
+        if server.status == "connected" and server.config.get("defer", True)
+        for name, _ in server.tools
+    }
+
+
 def status_text() -> str:
     """For /mcp: each server, whether it's connected, and its tools."""
     if config_error:
@@ -212,7 +222,8 @@ def status_text() -> str:
             lines.append(f"{server.name}: {server.status}: {server.error}")
             continue
         asks = "runs without asking (trusted)" if server.config.get("trust") else "asks before each call"
-        lines.append(f"{server.name}: connected, {len(server.tools)} tools, {asks}")
+        loads = "loaded by tool_search" if server.config.get("defer", True) else "always loaded"
+        lines.append(f"{server.name}: connected, {len(server.tools)} tools, {asks}, {loads}")
         lines += [f"  - {name}" for name, _ in server.tools]
     return "\n".join(lines)
 

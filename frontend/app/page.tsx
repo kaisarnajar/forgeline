@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import ApprovalCards from "./ApprovalCards";
 import { deleteChat, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import Header from "./Header";
@@ -12,7 +13,7 @@ import PickList from "./PickList";
 import Sidebar from "./Sidebar";
 import StatusLine from "./StatusLine";
 import { suggestNext } from "./suggest";
-import { ChatMessage, ChatSummary, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
+import { Approval, ChatMessage, ChatSummary, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
 export default function ChatPage() {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
@@ -53,6 +54,10 @@ export default function ChatPage() {
   const [modelHighlighted, setModelHighlighted] = useState(0);
   const modelPickerRef = useRef<HTMLUListElement>(null);
 
+  const [approvalMode, setApprovalMode] = useState(true); // ask before tools that change things
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const answered = useRef(new Set<number>()); // so a poll in flight doesn't bring a card back
+
   function addMessage(role: ChatMessage["role"], text: string) {
     setMessages((prev) => [...prev, { role, text }]);
   }
@@ -87,7 +92,7 @@ export default function ChatPage() {
     setReplying(true);
     try {
       const history = toHistory([...messages, sent]);
-      await streamChat({ messages: history, session_id: sessionId, plan, notification }, handleEvent, abort.signal);
+      await streamChat({ messages: history, session_id: sessionId, plan, notification, approval: approvalMode }, handleEvent, abort.signal);
       suggestFor.current = sessionId;
     } catch (error) {
       if (abort.signal.aborted) {
@@ -180,6 +185,31 @@ export default function ChatPage() {
     ]);
   }
 
+  async function checkApprovals() {
+    const response = await fetch(`/approvals?session_id=${sessionId}`);
+    if (!response.ok) return;
+    const waiting: Approval[] = await response.json();
+    setApprovals(waiting.filter((approval) => !answered.current.has(approval.id)));
+  }
+
+  function answerApproval(approval: Approval, allowed: boolean) {
+    answered.current.add(approval.id);
+    setApprovals((prev) => prev.filter((a) => a.id !== approval.id));
+    if (!allowed) addMessage("info", `Denied ${approval.name} for ${approval.who || "Forgeline"}.`);
+    postJson("/approve", { session_id: sessionId, id: approval.id, allowed }).catch(() => {});
+  }
+
+  function toggleApproval() {
+    const on = !approvalMode;
+    setApprovalMode(on);
+    addMessage(
+      "info",
+      on
+        ? "Approval mode on: Forgeline asks before it changes files or runs code."
+        : "Approval mode off: Forgeline changes files and runs code without asking.",
+    );
+  }
+
   function setTaskStatus(role: "plan" | "agents", index: number, status: Task["status"]) {
     setMessages((prev) => {
       const at = prev.findLastIndex((m) => m.role === role);
@@ -225,6 +255,7 @@ export default function ChatPage() {
     suggestFor.current = "";
     moves.current++;
     setInbox([]); // undelivered reports are picked up again from /jobs when we come back
+    setApprovals([]);
     setTurns([]);
     setSelected(null);
     setUsage(null);
@@ -332,6 +363,7 @@ export default function ChatPage() {
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
     { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
     { name: "/worktrees", description: "List the git worktrees in the workspace", run: showWorktrees },
+    { name: "/approval", description: "Turn asking before changes on or off", run: toggleApproval },
   ];
   type Command = (typeof commands)[number];
 
@@ -419,6 +451,15 @@ export default function ChatPage() {
     const timer = setInterval(checkJobs, 2000);
     return () => clearInterval(timer);
   }, [jobsPending, sessionId]);
+
+  // Any agent, sub agent or teammate may be waiting for an answer while a reply or a job runs.
+  useEffect(() => {
+    if (loading || jobsPending) {
+      const timer = setInterval(checkApprovals, 1000);
+      return () => clearInterval(timer);
+    }
+    setApprovals([]);
+  }, [loading, jobsPending, sessionId]);
 
   // One at a time, only between replies: never mid-reply.
   useEffect(() => {
@@ -544,6 +585,7 @@ export default function ChatPage() {
             )}
           />
         )}
+        {approvals.length > 0 && <ApprovalCards approvals={approvals} onAnswer={answerApproval} />}
         {nextPrompts.length > 0 && (
           <div className="next-prompts">
             <span>Try next:</span>
@@ -593,6 +635,7 @@ export default function ChatPage() {
           )}
         </div>
         <p className="composer-hint">
+          {approvalMode ? "Asks before changes" : "Changes without asking"} ·{" "}
           {nextPrompt && !input ? "Tab to use the suggestion · " : ""}Enter to send · Shift+Enter for a new line · / for commands
         </p>
       </form>

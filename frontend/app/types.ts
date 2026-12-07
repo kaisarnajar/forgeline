@@ -13,6 +13,9 @@ export type ChatMessage = {
 
 export type ChatSummary = { id: string; title: string; pinned: boolean };
 
+// A tool call waiting for Allow or Deny; who is "" for the main agent.
+export type Approval = { id: number; who: string; name: string; arguments: string };
+
 export type Job = {
   id: number;
   status: Task["status"][];

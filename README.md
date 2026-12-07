@@ -73,6 +73,11 @@ tasks can build on earlier ones.
   `run_python` runs in a macOS sandbox: no network, writes only in the
   workspace, no reading the home folder, a clean environment and a 30-second
   limit.
+- **Approval mode.** Before a tool that changes something runs (write, edit,
+  delete, move, `run_python`, `worktree`), a card asks you to
+  Allow or Deny it. Sub agents and teammates ask too, named on the card. A
+  denied call tells the model not to try another way. `/approval` turns it off
+  or on; it starts on.
 - **Safety check.** One quick model call refuses clearly harmful requests
   before anything else runs. A request a provider's own filter blocks is
   refused too.
@@ -114,6 +119,7 @@ tasks can build on earlier ones.
 | `/compact` | Summarizes the chat now |
 | `/plan <task>` | Plans the task first, then does it step by step |
 | `/worktrees` | Lists every repo in the workspace with its worktrees |
+| `/approval` | Turns asking before changes on or off |
 
 ![The slash command list](docs/screenshots/commands.png)
 

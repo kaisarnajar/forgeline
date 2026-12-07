@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   // The proxy's default 30s cut off replies while the model silently wrote a long tool call.
   experimental: { proxyTimeout: 10 * 60 * 1000 },
   async rewrites() {
-    return ["/chat", "/inspect", "/compact", "/tokens", "/models", "/model", "/jobs", "/chats", "/chats/:id", "/chats/:id/pin", "/worktrees", "/stop", "/suggest"].map((path) => ({
+    return ["/chat", "/inspect", "/compact", "/tokens", "/models", "/model", "/jobs", "/chats", "/chats/:id", "/chats/:id/pin", "/worktrees", "/stop", "/suggest", "/approvals", "/approve"].map((path) => ({
       source: path,
       destination: `${BACKEND_URL}${path}`,
     }));

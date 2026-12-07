@@ -1431,3 +1431,45 @@ button.danger {
   white-space: pre;
   overflow-x: auto;
 }
+
+.approvals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 50vh;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+
+.approval-card {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+  font-size: 0.875rem;
+}
+
+.approval-card pre {
+  max-height: 160px;
+  margin: 8px 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.approval-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.approval-buttons button {
+  padding: 6px 16px;
+  font-size: 0.875rem;
+}

@@ -8,8 +8,10 @@ from functools import partial
 import httpx
 
 from backend import jobs, team
+from backend.approvals import NEEDS_APPROVAL, Ask
 from backend.model import stream_model
 from backend.prompts import (
+    DENIED_TOOL_TEXT,
     EXPLORE_RULE,
     HARD_NAG_TEXT,
     JOB_STARTED_TEXT,
@@ -50,6 +52,8 @@ def agent_loop(
     session_id: str | None = None,
     background: bool = True,
     stop: threading.Event = NEVER,
+    ask: Ask | None = None,
+    who: str = "",
 ) -> Generator[dict, None, tuple[str, bool]]:
     """Call the model and run its tools until it answers; returns (answer, finished)."""
     calls, nagged = 0, False
@@ -57,6 +61,9 @@ def agent_loop(
 
     def run_tool(name: str, arguments: str) -> str:
         return tools.run(name, arguments) if name in allowed else f"Error: you don't have a tool called {name}."
+
+    def needs_approval(name: str) -> bool:
+        return ask is not None and name in NEEDS_APPROVAL and name in allowed
 
     while not stop.is_set():
         stopped = calls >= HARD_NAG
@@ -76,7 +83,11 @@ def agent_loop(
                 if kind == "tool_call":
                     name, arguments = piece["function"]["name"], piece["function"]["arguments"]
                     early = (
-                        not stopped and len(pending) < room and name not in LEAD_TOOLS and all(f for _, f in pending)
+                        not stopped
+                        and len(pending) < room
+                        and name not in LEAD_TOOLS
+                        and not needs_approval(name)
+                        and all(f for _, f in pending)
                     )
                     if early:
                         yield {"tool": {"name": name, "arguments": arguments}}
@@ -103,15 +114,17 @@ def agent_loop(
                 else:
                     yield {"tool": {"name": name, "arguments": arguments}}
                     if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas and session_id and background:
-                        result = yield from start_subagents(arguments, steps, session_id, stop)
+                        result = yield from start_subagents(arguments, steps, session_id, stop, ask)
                     elif name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
-                        result = yield from run_subagents(arguments, steps, stop)
+                        result = yield from run_subagents(arguments, steps, stop, ask)
                     elif name == "team" and session_id:
-                        result = yield from team_tool(arguments, steps, session_id, stop)
+                        result = yield from team_tool(arguments, steps, session_id, stop, ask)
                     elif name == "check_background" and session_id:
                         result = jobs.status(session_id)
                     elif name == "unload_skill" and name in allowed:
                         result = unload_skill(messages, arguments)
+                    elif needs_approval(name) and not ask(who, name, arguments):
+                        result = DENIED_TOOL_TEXT
                     else:
                         result = run_tool(name, arguments)
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
@@ -171,19 +184,21 @@ def parse_tasks(arguments: str) -> tuple[list[str], bool] | str:
 
 
 def start_subagents(
-    arguments: str, steps: list[dict], session_id: str, stop: threading.Event
+    arguments: str, steps: list[dict], session_id: str, stop: threading.Event, ask: Ask | None
 ) -> Generator[dict, None, str]:
     """Start a background job and return at once; the browser polls /jobs for its report."""
     parsed = parse_tasks(arguments)
     if isinstance(parsed, str):
         return parsed
     tasks, explore = parsed
-    job = jobs.start(session_id, tasks, lambda task, number: run_subagent(task, number, steps, explore, stop))
+    job = jobs.start(session_id, tasks, lambda task, number: run_subagent(task, number, steps, explore, stop, ask))
     yield {"agents": tasks, "job": job["id"]}
     return JOB_STARTED_TEXT.format(job=job["id"], count=len(tasks))
 
 
-def run_subagents(arguments: str, steps: list[dict], stop: threading.Event) -> Generator[dict, None, str]:
+def run_subagents(
+    arguments: str, steps: list[dict], stop: threading.Event, ask: Ask | None
+) -> Generator[dict, None, str]:
     """Run the sub agents in parallel and wait (inside a plan, where the next step needs them)."""
     parsed = parse_tasks(arguments)
     if isinstance(parsed, str):
@@ -193,7 +208,7 @@ def run_subagents(arguments: str, steps: list[dict], stop: threading.Event) -> G
     yield {"agents": tasks}
     results = [""] * len(tasks)
     with ThreadPoolExecutor(len(tasks)) as pool:
-        jobs = {pool.submit(run_subagent, task, i + 1, steps, explore, stop): i for i, task in enumerate(tasks)}
+        jobs = {pool.submit(run_subagent, task, i + 1, steps, explore, stop, ask): i for i, task in enumerate(tasks)}
         for i in jobs.values():
             yield {"agent": {"index": i, "status": "running"}}
         for job in as_completed(jobs):
@@ -208,7 +223,12 @@ def run_subagents(arguments: str, steps: list[dict], stop: threading.Event) -> G
 
 
 def run_subagent(
-    task: str, number: int, steps: list[dict], explore: bool = False, stop: threading.Event = NEVER
+    task: str,
+    number: int,
+    steps: list[dict],
+    explore: bool = False,
+    stop: threading.Event = NEVER,
+    ask: Ask | None = None,
 ) -> tuple[str, bool]:
     schemas = [s for s in AGENT_SCHEMAS if s["function"]["name"] in EXPLORE_TOOLS] if explore else AGENT_SCHEMAS
     rules = f"{SUBAGENT_RULES} {EXPLORE_RULE}" if explore else SUBAGENT_RULES
@@ -219,7 +239,7 @@ def run_subagent(
     # Its own list, since sub agents run in parallel.
     own: list[dict] = []
     try:
-        return run_to_end(agent_loop(messages, own, schemas, stop=stop))
+        return run_to_end(agent_loop(messages, own, schemas, stop=stop, ask=ask, who=f"Sub agent {number}"))
     except httpx.HTTPError:
         return "", False
     finally:
@@ -228,7 +248,9 @@ def run_subagent(
         steps.extend(own)
 
 
-def team_tool(arguments: str, steps: list[dict], session_id: str, stop: threading.Event) -> Generator[dict, None, str]:
+def team_tool(
+    arguments: str, steps: list[dict], session_id: str, stop: threading.Event, ask: Ask | None
+) -> Generator[dict, None, str]:
     try:
         args = json.loads(arguments or "{}")
         tasks = args.get("tasks") or []
@@ -250,7 +272,7 @@ def team_tool(arguments: str, steps: list[dict], session_id: str, stop: threadin
         return problem
 
     reports = []
-    for report in crew.run(tasks, steps, partial(run_teammate, stop=stop)):
+    for report in crew.run(tasks, steps, partial(run_teammate, stop=stop, ask=ask)):
         yield {"report": team.report_line(report)}
         result = "done" if report["ok"] else "not finished"
         reports.append(f"[{report['name']}] {report['task']}\n{result}: {report['text']}")
@@ -260,11 +282,13 @@ def team_tool(arguments: str, steps: list[dict], session_id: str, stop: threadin
     return "\n\n".join(reports)
 
 
-def run_teammate(messages: list[dict], steps: list[dict], name: str, stop: threading.Event = NEVER) -> tuple[str, bool]:
+def run_teammate(
+    messages: list[dict], steps: list[dict], name: str, stop: threading.Event = NEVER, ask: Ask | None = None
+) -> tuple[str, bool]:
     """One teammate task, run quietly: only its report reaches the lead."""
     own: list[dict] = []
     try:
-        return run_to_end(agent_loop(messages, own, AGENT_SCHEMAS, stop=stop))
+        return run_to_end(agent_loop(messages, own, AGENT_SCHEMAS, stop=stop, ask=ask, who=name))
     except httpx.HTTPError:
         return "", False
     finally:

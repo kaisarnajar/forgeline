@@ -2,13 +2,14 @@
 
 import json
 from datetime import datetime
+from functools import partial
 
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import chats, jobs, model, team
+from backend import approvals, chats, jobs, model, team
 from backend.agent import MAIN_SCHEMAS, agent_loop
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
@@ -36,6 +37,7 @@ class ChatRequest(BaseModel):
     session_id: str = "default"
     plan: bool = False  # /plan: always plan, instead of letting the planner decide
     notification: bool = False  # the last message is a finished job's report: no planning
+    approval: bool = False  # approval mode: tools that change things wait for the user
 
 
 class ModelChoice(BaseModel):
@@ -54,6 +56,12 @@ class Pin(BaseModel):
     pinned: bool
 
 
+class ApprovalAnswer(BaseModel):
+    session_id: str
+    id: int
+    allowed: bool
+
+
 def new_turn(session_id: str, user: str) -> dict:
     turn = {"time": datetime.now().strftime("%H:%M:%S"), "user": user, "steps": []}
     sessions.setdefault(session_id, []).append(turn)
@@ -70,6 +78,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
     messages += [m.model_dump() for m in request.messages]
     turn = new_turn(request.session_id, request.messages[-1].content)
     stop = new_flag(request.session_id)
+    ask = partial(approvals.ask, request.session_id, stop) if request.approval else None
 
     def events():
         try:
@@ -82,9 +91,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 yield event({"text": refused})
                 return
             if request.notification:
-                loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop)
+                loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask)
             else:
-                loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop)
+                loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
             for data in loop:
                 yield event(data)
         except httpx.HTTPError as error:
@@ -101,6 +110,16 @@ def chat(request: ChatRequest) -> StreamingResponse:
 @app.post("/stop")
 def stop_reply(request: StopRequest) -> dict:
     return {"stopped": request_stop(request.session_id)}
+
+
+@app.get("/approvals")
+def list_approvals(session_id: str = "default") -> list[dict]:
+    return approvals.listing(session_id)
+
+
+@app.post("/approve")
+def answer_approval(answer: ApprovalAnswer) -> dict:
+    return {"ok": approvals.answer(answer.session_id, answer.id, answer.allowed)}
 
 
 @app.post("/compact")
@@ -193,6 +212,7 @@ def delete_chat(chat_id: str) -> dict:
     sessions.pop(chat_id, None)
     jobs.jobs.pop(chat_id, None)
     team.teams.pop(chat_id, None)  # its teammates' threads just stay idle
+    approvals.deny_all(chat_id)
     return {"ok": True}
 
 

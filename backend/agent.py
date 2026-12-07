@@ -7,7 +7,7 @@ from functools import partial
 
 import httpx
 
-from backend import jobs, team
+from backend import jobs, mcp_client, team
 from backend.approvals import NEEDS_APPROVAL, Ask
 from backend.model import stream_model
 from backend.prompts import (
@@ -32,6 +32,8 @@ from backend.tools import (
 )
 
 tools = setup_tools()
+# Before the schema lists below, so MCP tools reach the lead, sub agents and teammates alike.
+mcp_client.connect(tools, NEEDS_APPROVAL, EXPLORE_TOOLS)
 # Sub agents and teammates lack the lead's tools, so they can't nest or talk to each other.
 AGENT_SCHEMAS = tools.schemas + [UNLOAD_SKILL_SCHEMA]
 MAIN_SCHEMAS = AGENT_SCHEMAS + [SUBAGENTS_SCHEMA, TEAM_SCHEMA, CHECK_BACKGROUND_SCHEMA]

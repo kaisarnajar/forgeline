@@ -1,6 +1,7 @@
 """Forgeline backend: the HTTP endpoints; the work happens in the modules they call."""
 
 import json
+from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import partial
 
@@ -9,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import approvals, chats, jobs, model, team
+from backend import approvals, chats, jobs, mcp_client, model, team
 from backend.agent import MAIN_SCHEMAS, agent_loop
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
@@ -21,7 +22,13 @@ from backend.prompts import build_system_prompt
 from backend.token_count import breakdown, latest_request
 from backend.tools import all_worktrees
 
-app = FastAPI(title="Forgeline")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    mcp_client.close()  # stops the stdio MCP servers along with the backend
+
+
+app = FastAPI(title="Forgeline", lifespan=lifespan)
 
 # Per session id, one turn per user message (or /compact) with its model calls, for /inspect.
 sessions: dict[str, list[dict]] = {}
@@ -235,6 +242,11 @@ def worktrees() -> dict:
         return {"text": all_worktrees()}
     except (ValueError, OSError) as error:
         raise HTTPException(status_code=502, detail=f"Could not list worktrees: {error}")
+
+
+@app.get("/mcp")
+def mcp_servers() -> dict:
+    return {"text": mcp_client.status_text()}
 
 
 @app.get("/tokens")

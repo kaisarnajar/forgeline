@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "your-token" },
+      "tools": ["search_repositories", "get_file_contents", "create_issue"]
+    },
+    "docs": {
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer your-token" },
+      "trust": true
+    },
+    "paused": {
+      "command": "uvx",
+      "args": ["some-mcp-server"],
+      "disabled": true
+    }
+  }
+}

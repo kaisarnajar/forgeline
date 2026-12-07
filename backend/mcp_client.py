@@ -1,0 +1,228 @@
+"""MCP: connect to the servers in mcp.json and offer their tools to the agent.
+
+The SDK is async and the backend is threaded, so every server lives on one event loop in a
+background thread; tool calls hop onto it and wait for the answer.
+"""
+
+import asyncio
+import json
+import os
+import re
+import threading
+from contextlib import AsyncExitStack
+from pathlib import Path
+
+from mcp import ClientSession, StdioServerParameters, types
+from mcp.client.stdio import stdio_client
+from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+
+from backend.tools import ToolRegistry, cut_off
+
+# Outside the workspace, so the agent can't change which servers and tools it has.
+CONFIG_FILE = Path(os.getenv("FORGELINE_MCP_CONFIG", Path(__file__).parent.parent / "mcp.json"))
+CONNECT_SECONDS = 30
+CALL_SECONDS = 120
+MAX_NAME = 64  # OpenAI-style tool names: letters, digits, _ and -, at most 64 characters
+MAX_DESCRIPTION = 1000  # characters; every description is sent with every request
+
+
+class Server:
+    def __init__(self, name: str, config: dict) -> None:
+        self.name, self.config = name, config
+        self.status, self.error = "connecting", ""
+        self.tools: list[tuple[str, types.Tool]] = []  # (Forgeline's name for it, the MCP tool)
+        self.session: ClientSession | None = None
+        self.ready = threading.Event()  # set once connected, or once it failed
+        self.closed = asyncio.Event()  # set (on the loop) to disconnect
+
+
+loop = asyncio.new_event_loop()
+threading.Thread(target=loop.run_forever, name="mcp", daemon=True).start()
+servers: list[Server] = []
+config_error = ""
+
+
+def connect(registry: ToolRegistry, needs_approval: set[str], read_only: set[str]) -> None:
+    """Connect to every server in mcp.json and register its tools.
+
+    Each tool asks before it runs unless its server is trusted; tools the server marks as
+    read-only also go to explore sub agents.
+    """
+    global config_error
+    try:
+        configs = load_config()
+    except (OSError, ValueError) as error:
+        config_error = f"Could not read {CONFIG_FILE.name}: {error}"
+        return
+    for name, config in configs.items():
+        server = Server(name, config)
+        servers.append(server)
+        asyncio.run_coroutine_threadsafe(serve(server), loop)
+    for server in servers:  # they connect in parallel; this waits for the slowest
+        if not server.ready.wait(CONNECT_SECONDS):
+            server.status, server.error = "failed", f"didn't connect within {CONNECT_SECONDS} seconds"
+            loop.call_soon_threadsafe(server.closed.set)  # give up on it
+        for name, tool in server.tools if server.status == "connected" else []:
+            registry.register(tool_schema(name, tool, server.name), tool_handler(server, tool.name))
+            if not server.config.get("trust"):
+                needs_approval.add(name)
+            if tool.annotations and tool.annotations.read_only_hint:
+                read_only.add(name)
+
+
+def load_config() -> dict[str, dict]:
+    """The "mcpServers" of mcp.json (the format Claude Desktop uses); {} if there's no file."""
+    if not CONFIG_FILE.exists():
+        return {}
+    configs = json.loads(CONFIG_FILE.read_text()).get("mcpServers", {})
+    if not isinstance(configs, dict):
+        raise ValueError('"mcpServers" must be an object')
+    for name, config in configs.items():
+        if not isinstance(config, dict) or not (config.get("command") or config.get("url")):
+            raise ValueError(f'server "{name}" needs a "command" or a "url"')
+    return {name: config for name, config in configs.items() if not config.get("disabled")}
+
+
+async def serve(server: Server) -> None:
+    """Connect, list the tools, then hold the connection open until close() is called."""
+    try:
+        async with AsyncExitStack() as stack:
+            config = server.config
+            if config.get("url"):
+                http = await stack.enter_async_context(create_mcp_http_client(headers=config.get("headers")))
+                streams = streamable_http_client(config["url"], http_client=http)
+            else:
+                params = StdioServerParameters(
+                    command=config["command"], args=config.get("args", []), env=config.get("env"), cwd=config.get("cwd")
+                )
+                streams = stdio_client(params)
+            read, write = await stack.enter_async_context(streams)
+            session = await stack.enter_async_context(ClientSession(read, write))
+            await session.initialize()
+            server.tools = pick_tools(server, await list_tools(session))
+            server.session, server.status = session, "connected"
+            server.ready.set()
+            await server.closed.wait()
+    except Exception as error:  # noqa: BLE001 - any failure just marks this server as failed
+        server.error = describe_error(error)
+    finally:
+        server.session = None
+        if server.status == "connected" and not server.closed.is_set():
+            server.error = server.error or "the connection was lost"
+        server.status = "closed" if server.closed.is_set() and not server.error else "failed"
+        server.ready.set()
+
+
+async def list_tools(session: ClientSession) -> list[types.Tool]:
+    tools, cursor = [], None
+    while True:
+        page = await session.list_tools(params=types.PaginatedRequestParams(cursor=cursor) if cursor else None)
+        tools += page.tools
+        cursor = page.next_cursor
+        if not cursor:
+            return tools
+
+
+def pick_tools(server: Server, tools: list[types.Tool]) -> list[tuple[str, types.Tool]]:
+    """Keep the tools in the server's "tools" allow-list (all if none), named mcp__server__tool."""
+    wanted = server.config.get("tools")
+    picked, seen = [], set()
+    for tool in tools:
+        if wanted is not None and tool.name not in wanted:
+            continue
+        name = re.sub(r"[^a-zA-Z0-9_-]", "_", f"mcp__{server.name}__{tool.name}")[:MAX_NAME]
+        if name not in seen:
+            seen.add(name)
+            picked.append((name, tool))
+    return picked
+
+
+def tool_schema(name: str, tool: types.Tool, server: str) -> dict:
+    """An MCP tool in the OpenAI "tools" format: its inputSchema is already a JSON schema."""
+    description = (tool.description or tool.title or tool.name).strip()
+    parameters = dict(tool.input_schema or {})
+    parameters.setdefault("type", "object")
+    parameters.setdefault("properties", {})
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": f"{description[:MAX_DESCRIPTION]} (from the {server} MCP server)",
+            "parameters": parameters,
+        },
+    }
+
+
+def tool_handler(server: Server, tool: str):
+    def run(**arguments) -> str:
+        return call(server, tool, arguments)
+
+    return run
+
+
+def call(server: Server, tool: str, arguments: dict) -> str:
+    """Run one MCP tool and return its result as text; problems come back as an error message."""
+    session = server.session
+    if session is None:
+        return f"Error: the {server.name} MCP server isn't connected ({server.error or server.status})."
+    request = session.call_tool(tool, arguments, read_timeout_seconds=CALL_SECONDS)
+    try:
+        result = asyncio.run_coroutine_threadsafe(request, loop).result(CALL_SECONDS + 5)
+    except Exception as error:  # noqa: BLE001 - a timeout, a protocol error or a lost connection
+        return f"Error: the {server.name} MCP server failed: {describe_error(error)}"
+    return result_text(result)
+
+
+def result_text(result) -> str:
+    """A tool result's content as text: text as is, other kinds as a short note."""
+    if not isinstance(result, types.CallToolResult):
+        return "Error: the MCP server asked for input, which Forgeline doesn't support yet."
+    parts = []
+    for item in result.content:
+        if isinstance(item, types.TextContent):
+            parts.append(item.text)
+        elif isinstance(item, types.ImageContent | types.AudioContent):
+            parts.append(f"[{item.type}: {item.mime_type}, not shown]")
+        elif isinstance(item, types.EmbeddedResource) and isinstance(item.resource, types.TextResourceContents):
+            parts.append(item.resource.text)
+        else:
+            parts.append(f"[{getattr(item, 'type', 'content')}: {getattr(item, 'uri', '')}]".strip())
+    if not parts and result.structured_content is not None:
+        parts.append(json.dumps(result.structured_content))
+    text = "\n".join(parts) or "(no output)"
+    return cut_off(f"Error: {text}" if result.is_error else text)
+
+
+def describe_error(error: BaseException) -> str:
+    """The real cause, since anyio wraps errors in exception groups."""
+    while isinstance(error, BaseExceptionGroup) and error.exceptions:
+        error = error.exceptions[0]
+    return f"{type(error).__name__}: {error}" if str(error) else type(error).__name__
+
+
+def status_text() -> str:
+    """For /mcp: each server, whether it's connected, and its tools."""
+    if config_error:
+        return config_error
+    if not servers:
+        return f"No MCP servers. Add them to {CONFIG_FILE.name} (see mcp.example.json) and restart the backend."
+    lines = []
+    for server in servers:
+        if server.status != "connected":
+            lines.append(f"{server.name}: {server.status}: {server.error}")
+            continue
+        asks = "runs without asking (trusted)" if server.config.get("trust") else "asks before each call"
+        lines.append(f"{server.name}: connected, {len(server.tools)} tools, {asks}")
+        lines += [f"  - {name}" for name, _ in server.tools]
+    return "\n".join(lines)
+
+
+def close() -> None:
+    """Disconnect every server (stdio servers are stopped)."""
+    for server in servers:
+        loop.call_soon_threadsafe(server.closed.set)
+    for server in servers:
+        for _ in range(50):
+            if server.session is None:
+                break
+            threading.Event().wait(0.1)

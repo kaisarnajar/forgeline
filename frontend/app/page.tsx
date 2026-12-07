@@ -355,6 +355,13 @@ export default function ChatPage() {
     addMessage("listing", data.text);
   }
 
+  async function showMcpServers() {
+    const response = await fetch("/mcp");
+    const data = await response.json();
+    if (!response.ok) return addMessage("error", data.detail ?? "Could not list MCP servers.");
+    addMessage("listing", data.text);
+  }
+
   const commands = [
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
@@ -363,6 +370,7 @@ export default function ChatPage() {
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
     { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
     { name: "/worktrees", description: "List the git worktrees in the workspace", run: showWorktrees },
+    { name: "/mcp", description: "List the MCP servers and their tools", run: showMcpServers },
     { name: "/approval", description: "Turn asking before changes on or off", run: toggleApproval },
   ];
   type Command = (typeof commands)[number];

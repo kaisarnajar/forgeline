@@ -66,6 +66,34 @@ tasks can build on earlier ones.
 | `check_background` | Checks whether background sub agents are still running |
 | `team` | Hires teammates, runs tasks through them, or shows their status |
 
+### MCP servers
+
+Forgeline connects to [MCP](https://modelcontextprotocol.io) servers and gives
+their tools to the agent, sub agents and teammates. List them in `mcp.json` at
+the project root, in the same format as Claude Desktop (see
+[mcp.example.json](mcp.example.json)); it's ignored by git, since it can hold
+tokens:
+
+```json
+{
+  "mcpServers": {
+    "github": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"],
+                "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "your-token" } },
+    "docs":   { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer your-token" } }
+  }
+}
+```
+
+- `command` + `args` (+ `env`, `cwd`) starts a local server; `url` (+ `headers`)
+  connects to one over HTTP.
+- Tools are named `mcp__<server>__<tool>`. `tools: [...]` keeps only those tools:
+  each description is sent with every request, so fewer saves tokens.
+- MCP servers run with your permissions, outside the sandbox, so every MCP tool
+  asks first in approval mode, unless its server has `"trust": true`.
+- Tools a server marks read-only also go to `explore` sub agents.
+- `"disabled": true` skips a server. Servers connect when the backend starts;
+  restart it after changing `mcp.json`. `/mcp` shows each server and its tools.
+
 ## Context and safety
 
 - **Sandbox.** File tools only reach [workspace/](workspace/). Commands come
@@ -120,6 +148,7 @@ tasks can build on earlier ones.
 | `/plan <task>` | Plans the task first, then does it step by step |
 | `/worktrees` | Lists every repo in the workspace with its worktrees |
 | `/approval` | Turns asking before changes on or off |
+| `/mcp` | Lists the MCP servers, whether they connected, and their tools |
 
 ![The slash command list](docs/screenshots/commands.png)
 
@@ -163,6 +192,7 @@ Set these before starting the backend:
 | `FORGELINE_COMPRESS_AT` | `6000` tokens |
 | `FORGELINE_SOFT_NAG` | `8` tool calls: remind the model to wrap up |
 | `FORGELINE_HARD_NAG` | `16` tool calls: no more tools, sum up |
+| `FORGELINE_MCP_CONFIG` | `mcp.json` in the project root |
 
 For example, Claude:
 

@@ -1,3 +1,4 @@
 fastapi
 uvicorn
 httpx
+mcp>=2  # the code uses the 2.x client API

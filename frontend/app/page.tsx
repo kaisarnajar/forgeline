@@ -135,6 +135,12 @@ export default function ChatPage() {
     if (data.tool && data.tool.name !== "run_subagents") addMessage("tool", describeTool(data.tool));
     if (data.report) addMessage("info", data.report); // a teammate's report: [name] ✓ …
     if (data.hook) addMessage(data.hook.status === "failed" ? "error" : "info", describeHook(data.hook));
+    if (data.hook?.event === "UserPromptSubmit" && data.hook.status === "blocked") {
+      setMessages((prev) => {
+        const sent = prev.findLastIndex((m) => m.role === "user");
+        return prev.map((m, i) => (i === sent ? { ...m, blocked: true } : m));
+      });
+    }
     if (data.reasoning) appendToReply("reasoning", data.reasoning);
     if (data.text) appendToReply("text", data.text);
     if (data.reasoning || data.text) setStreamedTokens((n) => n + 1);

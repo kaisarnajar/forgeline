@@ -9,6 +9,7 @@ export type ChatMessage = {
   tasks?: Task[];
   job?: number;
   delivered?: boolean; // on that card, once the job's report went to the main agent
+  blocked?: boolean; // a user message a hook blocked: never sent to the model again
 };
 
 export type ChatSummary = { id: string; title: string; pinned: boolean };

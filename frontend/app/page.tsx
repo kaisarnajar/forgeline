@@ -12,7 +12,6 @@ import MessageList from "./MessageList";
 import PickList from "./PickList";
 import Sidebar from "./Sidebar";
 import StatusLine from "./StatusLine";
-import { suggestNext } from "./suggest";
 import { Approval, ChatMessage, ChatSummary, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
 export default function ChatPage() {
@@ -384,9 +383,6 @@ export default function ChatPage() {
   ];
   type Command = (typeof commands)[number];
 
-  const nextPrompts =
-    loading || input ? [] : suggestNext(messages.filter((m) => m.role === "user").map((m) => m.text));
-
   const suggestions = input.startsWith("/") && !input.includes(" ") ? commands.filter((c) => c.name.startsWith(input)) : [];
   const [highlighted, setHighlighted] = useState(0);
 
@@ -603,16 +599,6 @@ export default function ChatPage() {
           />
         )}
         {approvals.length > 0 && <ApprovalCards approvals={approvals} onAnswer={answerApproval} />}
-        {nextPrompts.length > 0 && (
-          <div className="next-prompts">
-            <span>Try next:</span>
-            {nextPrompts.map((prompt) => (
-              <button key={prompt} type="button" onClick={() => sendMessage(prompt)}>
-                {prompt}
-              </button>
-            ))}
-          </div>
-        )}
         <div className="composer">
           <textarea
             id="chat-input"

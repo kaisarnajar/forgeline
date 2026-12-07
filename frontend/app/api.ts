@@ -48,6 +48,15 @@ export function toHistory(messages: ChatMessage[]) {
   return [...summary, ...recent];
 }
 
+// A hook's chat line, like "Hook blocked edit_file: config/ is protected".
+export function describeHook(hook: { event: string; status: string; text: string; tool: string; who: string }) {
+  const where = [hook.tool, hook.who].filter(Boolean).join(", ");
+  const label = `${hook.event}${where ? ` (${where})` : ""}`;
+  if (hook.status === "blocked") return `Hook blocked ${hook.tool || "this message"}: ${hook.text}`;
+  if (hook.status === "failed") return `Hook failed in ${label}: ${hook.text}`;
+  return `Hook in ${label}: ${hook.text}`;
+}
+
 // Shows one argument, never e.g. a whole file.
 export function describeTool(tool: { name: string; arguments: string }) {
   try {

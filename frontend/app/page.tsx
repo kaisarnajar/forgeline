@@ -2,7 +2,7 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import ApprovalCards from "./ApprovalCards";
-import { deleteChat, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory } from "./api";
+import { deleteChat, describeHook, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import Header from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
@@ -133,6 +133,7 @@ export default function ChatPage() {
     // run_subagents shows as the Sub agents card instead.
     if (data.tool && data.tool.name !== "run_subagents") addMessage("tool", describeTool(data.tool));
     if (data.report) addMessage("info", data.report); // a teammate's report: [name] ✓ …
+    if (data.hook) addMessage(data.hook.status === "failed" ? "error" : "info", describeHook(data.hook));
     if (data.reasoning) appendToReply("reasoning", data.reasoning);
     if (data.text) appendToReply("text", data.text);
     if (data.reasoning || data.text) setStreamedTokens((n) => n + 1);
@@ -362,6 +363,13 @@ export default function ChatPage() {
     addMessage("listing", data.text);
   }
 
+  async function showHooks() {
+    const response = await fetch("/hooks");
+    const data = await response.json();
+    if (!response.ok) return addMessage("error", data.detail ?? "Could not list hooks.");
+    addMessage("listing", data.text);
+  }
+
   const commands = [
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
@@ -371,6 +379,7 @@ export default function ChatPage() {
     { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
     { name: "/worktrees", description: "List the git worktrees in the workspace", run: showWorktrees },
     { name: "/mcp", description: "List the MCP servers and their tools", run: showMcpServers },
+    { name: "/hooks", description: "List the hooks that run at each event", run: showHooks },
     { name: "/approval", description: "Turn asking before changes on or off", run: toggleApproval },
   ];
   type Command = (typeof commands)[number];

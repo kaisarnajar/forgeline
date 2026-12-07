@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import approvals, chats, jobs, mcp_client, model, team
+from backend import approvals, chats, hooks, jobs, mcp_client, model, team
 from backend.agent import MAIN_SCHEMAS, agent_loop
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
@@ -89,6 +89,14 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
     def events():
         try:
+            # A background job's report is ours, not the user's: user hooks only see the user's messages.
+            if not request.notification:
+                blocked, context, notes = hooks.user_prompt_submit(messages[-1]["content"], request.session_id)
+                yield from (event({"hook": n}) for n in notes)
+                if blocked:
+                    return
+                if context:
+                    messages[-1]["content"] += f"\n\n[Added by a hook]\n{context}"
             summary = auto_compact(messages, turn["steps"])
             if summary:
                 yield event({"summary": summary})
@@ -103,6 +111,8 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
             for data in loop:
                 yield event(data)
+            if not stop.is_set():  # the reply finished, rather than being stopped
+                yield from (event({"hook": n}) for n in hooks.stop(request.session_id))
         except httpx.HTTPError as error:
             yield event({"error": f"Model request failed: {error}"})
 
@@ -247,6 +257,11 @@ def worktrees() -> dict:
 @app.get("/mcp")
 def mcp_servers() -> dict:
     return {"text": mcp_client.status_text()}
+
+
+@app.get("/hooks")
+def hook_list() -> dict:
+    return {"text": hooks.status_text()}
 
 
 @app.get("/tokens")

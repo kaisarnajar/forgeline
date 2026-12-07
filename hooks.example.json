@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "command": "python3 ../examples/hooks/no_secrets.py" }
+    ],
+    "PreToolUse": [
+      { "matcher": "write_file|edit_file|delete_file|move_file", "command": "python3 ../examples/hooks/protect.py" }
+    ],
+    "PostToolUse": [
+      { "matcher": "write_file|edit_file", "command": "python3 ../examples/hooks/check_syntax.py" }
+    ],
+    "Stop": [
+      { "command": "python3 -m unittest discover -q 2>&1 | tail -1" }
+    ]
+  }
+}

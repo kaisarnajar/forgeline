@@ -21,3 +21,6 @@ docs/*
 
 # MCP servers: may hold API tokens. mcp.example.json shows the format.
 mcp.json
+
+# Hooks: your own commands, run at agent events. hooks.example.json shows the format.
+hooks.json

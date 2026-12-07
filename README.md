@@ -94,6 +94,41 @@ tokens:
 - `"disabled": true` skips a server. Servers connect when the backend starts;
   restart it after changing `mcp.json`. `/mcp` shows each server and its tools.
 
+### Hooks
+
+Hooks are your own shell commands, run at four moments of the agent's work. List
+them in `hooks.json` at the project root (see
+[hooks.example.json](hooks.example.json) and [examples/hooks/](examples/hooks/));
+it's read on every event, so edits apply at once:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "command": "python3 ../examples/hooks/no_secrets.py" }],
+    "PreToolUse":  [{ "matcher": "write_file|edit_file", "command": "python3 ../examples/hooks/protect.py" }],
+    "PostToolUse": [{ "matcher": "write_file|edit_file", "command": "python3 ../examples/hooks/check_syntax.py" }],
+    "Stop":        [{ "command": "python3 -m unittest discover -q 2>&1 | tail -1" }]
+  }
+}
+```
+
+| Event | When | What the hook can do |
+|---|---|---|
+| `UserPromptSubmit` | Before your message goes to the model | Block it, or add context (its output) |
+| `PreToolUse` | Before a tool runs, and before its approval card | Block it; the model gets the reason |
+| `PostToolUse` | After a tool ran | Add its output to the tool's result |
+| `Stop` | When the reply is finished | Report something in the chat |
+
+- A hook gets the event as JSON on stdin (the prompt, or the tool, its arguments
+  and result) and runs in the workspace folder, with `FORGELINE_TOOL` and
+  `FORGELINE_FILE` set.
+- Exit 0 is OK; exit 2 blocks (stderr is the reason); anything else is a failed
+  hook, shown in the chat while the work carries on. Hooks stop after 60 seconds.
+- `matcher` is a regular expression on the tool name, so `mcp__.*` matches every
+  MCP tool. Tool hooks run for sub agents and teammates too.
+- Hooks aren't sandboxed: they're your commands, with your permissions.
+  `/hooks` lists them.
+
 ## Context and safety
 
 - **Sandbox.** File tools only reach [workspace/](workspace/). Commands come
@@ -149,6 +184,7 @@ tokens:
 | `/worktrees` | Lists every repo in the workspace with its worktrees |
 | `/approval` | Turns asking before changes on or off |
 | `/mcp` | Lists the MCP servers, whether they connected, and their tools |
+| `/hooks` | Lists the hooks that run at each event |
 
 ![The slash command list](docs/screenshots/commands.png)
 
@@ -193,6 +229,7 @@ Set these before starting the backend:
 | `FORGELINE_SOFT_NAG` | `8` tool calls: remind the model to wrap up |
 | `FORGELINE_HARD_NAG` | `16` tool calls: no more tools, sum up |
 | `FORGELINE_MCP_CONFIG` | `mcp.json` in the project root |
+| `FORGELINE_HOOKS_CONFIG` | `hooks.json` in the project root |
 
 For example, Claude:
 

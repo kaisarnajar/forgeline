@@ -7,7 +7,7 @@ from functools import partial
 
 import httpx
 
-from backend import jobs, mcp_client, team
+from backend import hooks, jobs, mcp_client, team
 from backend.approvals import NEEDS_APPROVAL, Ask
 from backend.model import stream_model
 from backend.prompts import (
@@ -67,6 +67,38 @@ def agent_loop(
     def needs_approval(name: str) -> bool:
         return ask is not None and name in NEEDS_APPROVAL and name in allowed
 
+    def run_early(name: str, arguments: str) -> tuple[str, list[dict]]:
+        """A tool started while the reply streams (no approval needed), with its hooks."""
+        blocked, notes = hooks.pre_tool_use(name, arguments, session_id, who)
+        if blocked:
+            return blocked, notes
+        result, more = hooks.post_tool_use(name, arguments, run_tool(name, arguments), session_id, who)
+        return result, notes + more
+
+    def run_late(name: str, arguments: str) -> Generator[dict, None, str]:
+        """A tool run after the reply: PreToolUse hooks, the approval card, the tool, PostToolUse hooks."""
+        blocked, notes = hooks.pre_tool_use(name, arguments, session_id, who)
+        yield from ({"hook": n} for n in notes)
+        if blocked:
+            return blocked
+        if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas and session_id and background:
+            result = yield from start_subagents(arguments, steps, session_id, stop, ask)
+        elif name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
+            result = yield from run_subagents(arguments, steps, stop, ask)
+        elif name == "team" and session_id:
+            result = yield from team_tool(arguments, steps, session_id, stop, ask)
+        elif name == "check_background" and session_id:
+            result = jobs.status(session_id)
+        elif name == "unload_skill" and name in allowed:
+            result = unload_skill(messages, arguments)
+        elif needs_approval(name) and not ask(who, name, arguments):
+            return DENIED_TOOL_TEXT  # it didn't run, so no PostToolUse
+        else:
+            result = run_tool(name, arguments)
+        result, notes = hooks.post_tool_use(name, arguments, result, session_id, who)
+        yield from ({"hook": n} for n in notes)
+        return result
+
     while not stop.is_set():
         stopped = calls >= HARD_NAG
         room = HARD_NAG - calls  # one reply can ask for many tools; only this many run
@@ -93,7 +125,7 @@ def agent_loop(
                     )
                     if early:
                         yield {"tool": {"name": name, "arguments": arguments}}
-                    pending.append((piece, worker.submit(run_tool, name, arguments) if early else None))
+                    pending.append((piece, worker.submit(run_early, name, arguments) if early else None))
                 else:
                     text += piece if kind == "text" else ""
                     yield {kind: piece}
@@ -112,23 +144,11 @@ def agent_loop(
                     messages.append({"role": "tool", "tool_call_id": call["id"], "content": skipped})
                     continue
                 if started:
-                    result = started.result()
+                    result, notes = started.result()
+                    yield from ({"hook": n} for n in notes)
                 else:
                     yield {"tool": {"name": name, "arguments": arguments}}
-                    if name == "run_subagents" and SUBAGENTS_SCHEMA in schemas and session_id and background:
-                        result = yield from start_subagents(arguments, steps, session_id, stop, ask)
-                    elif name == "run_subagents" and SUBAGENTS_SCHEMA in schemas:
-                        result = yield from run_subagents(arguments, steps, stop, ask)
-                    elif name == "team" and session_id:
-                        result = yield from team_tool(arguments, steps, session_id, stop, ask)
-                    elif name == "check_background" and session_id:
-                        result = jobs.status(session_id)
-                    elif name == "unload_skill" and name in allowed:
-                        result = unload_skill(messages, arguments)
-                    elif needs_approval(name) and not ask(who, name, arguments):
-                        result = DENIED_TOOL_TEXT
-                    else:
-                        result = run_tool(name, arguments)
+                    result = yield from run_late(name, arguments)
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
                 calls += 1
 

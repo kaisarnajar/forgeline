@@ -328,11 +328,15 @@ def config_file(path) -> str:
         return ""
 
 
-def settings_page() -> dict:
+def available_models() -> list[str]:
     try:
-        models = list_models()
+        return list_models()
     except httpx.HTTPError:
-        models = []  # the page then takes any model name
+        return []  # then any model name is taken
+
+
+def settings_page() -> dict:
+    models = available_models()
     return {
         "settings": settings.listing({"workspace": str(WORKSPACE)}),
         "models": models,
@@ -354,6 +358,10 @@ def put_settings(change: SettingsChange) -> dict:
     values = dict(change.values)
     if not str(values.get("api_key", "x")).strip():
         values.pop("api_key")  # an empty key field means "keep the current key"
+    side_model = str(values.get("side_model", "")).strip()
+    models = available_models() if side_model else []
+    if models and side_model not in models:
+        return {"errors": {"side_model": "isn't one of the available models"}, **settings_page()}
     new_model = values.get("model")
     errors = settings.save({k: v for k, v in values.items() if k != "model"})
     if not errors and new_model and new_model != model.current_model:

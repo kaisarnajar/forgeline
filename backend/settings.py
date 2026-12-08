@@ -20,12 +20,16 @@ class Setting:
     label: str
     help: str
     minimum: int = 1
+    optional: bool = False  # True: an empty value is allowed
     restart: bool = False  # True: read once at startup, so a change needs a backend restart
 
 
 SETTINGS = [
     Setting("model", "FORGELINE_MODEL", "devstral-small-2:24b", "text", "Model & provider", "Model",
             "The model to use. /model switches it too."),
+    Setting("side_model", "FORGELINE_SIDE_MODEL", "", "text", "Model & provider", "Side model",
+            "A smaller, faster model for the safety check, suggestions and summaries. Empty: the main model.",
+            optional=True),
     Setting("base_url", "FORGELINE_BASE_URL", "http://localhost:11434/v1", "text", "Model & provider", "API URL",
             "Any OpenAI-compatible API. Ollama: http://localhost:11434/v1"),
     Setting("api_key", "FORGELINE_API_KEY", "ollama", "secret", "Model & provider", "API key",
@@ -70,7 +74,7 @@ def convert(setting: Setting, value) -> str | int | bool:
             raise ValueError("must be true or false")
         return text in ("1", "true", "yes", "on")
     text = str(value).strip()
-    if not text and setting.kind != "secret":
+    if not text and setting.kind != "secret" and not setting.optional:
         raise ValueError("can't be empty")
     return text
 

@@ -67,11 +67,11 @@ def switch_model(name: str) -> None:
 
 
 def stream_model(
-    messages: list[dict], steps: list[dict], tools: list[dict], purpose: str | None = None
+    messages: list[dict], steps: list[dict], tools: list[dict], purpose: str | None = None, model: str = ""
 ) -> Iterator[tuple[str, Any]]:
     """Yield text, reasoning and each tool call as soon as it's complete, then usage; log to steps."""
     payload = {
-        "model": current_model,
+        "model": model or current_model,
         "messages": list(messages),  # a copy, so Inspect keeps what was sent at this step
         "stream": True,
         "stream_options": {"include_usage": True},
@@ -123,9 +123,10 @@ def stream_model(
 
 
 def ask_model(prompt: str, text: str, steps: list[dict], purpose: str) -> str:
-    """One call with no tools (a summary, the plan, the safety check...): the model's text answer."""
+    """One call with no tools (a summary, the safety check, a suggestion) on the side model: its text answer."""
     request = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
-    return "".join(piece for kind, piece in stream_model(request, steps, [], purpose) if kind == "text").strip()
+    stream = stream_model(request, steps, [], purpose, settings.get("side_model"))
+    return "".join(piece for kind, piece in stream if kind == "text").strip()
 
 
 def count_tokens(messages: list[dict], tools: list[dict]) -> int:

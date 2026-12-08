@@ -131,7 +131,7 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
                       row={row}
                       value={shown(row)}
                       error={errors[row.key]}
-                      models={row.key === "model" ? data.models : []}
+                      models={row.key === "model" || row.key === "side_model" ? data.models : []}
                       onChange={(value) => setDraft((prev) => ({ ...prev, [row.key]: value }))}
                     />
                   ))}

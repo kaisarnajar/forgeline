@@ -112,6 +112,10 @@ approval mode and workspace, and edits `mcp.json` and `hooks.json`. It saves to
 `settings.json` (git-ignored); [settings.example.json](settings.example.json) shows
 every setting.
 
+**Side model.** An optional smaller, faster model for the safety check, next-prompt
+suggestions and summaries; the planner and the agent keep the main model. Empty
+means the main model does everything.
+
 Each setting can also come from an environment variable (`FORGELINE_MODEL`,
 `FORGELINE_BASE_URL`, `FORGELINE_API_KEY`, ...). For example, Claude:
 

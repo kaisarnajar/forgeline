@@ -1,5 +1,6 @@
 {
   "model": "qwen3:8b",
+  "side_model": "",
   "base_url": "http://localhost:11434/v1",
   "api_key": "ollama",
   "compress_at": 6000,

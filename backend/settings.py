@@ -1,6 +1,4 @@
-"""Settings: each value comes from settings.json (saved by the settings page), else its
-environment variable, else its default. Most are read when they're used, so a change applies at once.
-"""
+"""Settings: each value comes from settings.json, else its environment variable, else its default."""
 
 import json
 import os
@@ -134,10 +132,7 @@ def mask(secret: str) -> str:
 
 
 def listing(running: dict[str, str]) -> list[dict]:
-    """Every setting for the settings page; secrets are masked.
-
-    `running` holds values read once at startup, to tell when a change waits for a restart.
-    """
+    """Every setting for the settings page, secrets masked; `running` has values read once at startup."""
     rows = []
     for s in SETTINGS:
         value = get(s.key)

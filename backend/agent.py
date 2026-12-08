@@ -32,8 +32,7 @@ from backend.tools import (
 )
 
 tools = setup_tools()
-# Filled by build_schemas(), and refilled in place on Reconnect, since other modules import them.
-# Sub agents and teammates lack the lead's tools, so they can't nest or talk to each other.
+# Refilled in place on Reconnect, since other modules import them. AGENT_SCHEMAS lack the lead's tools.
 AGENT_SCHEMAS: list[dict] = []
 MAIN_SCHEMAS: list[dict] = []
 
@@ -83,15 +82,11 @@ def agent_loop(
     who: str = "",
     deferred: dict[str, dict] | None = None,
 ) -> Generator[dict, None, tuple[str, bool]]:
-    """Call the model and run its tools until it answers; returns (answer, finished).
-
-    `deferred` are the tools this agent may load with tool_search (all of them by default).
-    """
+    """Call the model and run its tools until it answers; returns (answer, finished)."""
     calls, nagged = 0, False
-    # Read when each reply starts, so the settings page applies to the next one. After the hard
-    # nag the model gets no tools, so it must answer and the loop always ends.
+    # Read per reply, so a settings change applies to the next one.
     soft_nag, hard_nag = settings.get("soft_nag"), settings.get("hard_nag")
-    deferred = tool_search.deferred if deferred is None else deferred
+    deferred = tool_search.deferred if deferred is None else deferred  # what tool_search may load
     if TOOL_SEARCH_SCHEMA not in schemas:
         deferred = {}  # nothing to load them with
     loaded: dict[str, dict] = {}  # deferred tools loaded so far; sent from the next request on
@@ -152,7 +147,7 @@ def agent_loop(
         return result
 
     while not stop.is_set():
-        stopped = calls >= hard_nag
+        stopped = calls >= hard_nag  # then the model gets no tools, so it must answer and the loop ends
         room = hard_nag - calls  # one reply can ask for many tools; only this many run
         text = ""
         # Normal tools start at once on one worker (in order); lead tools and all after them wait.
@@ -314,16 +309,22 @@ def run_subagent(
         {"role": "system", "content": build_system_prompt()},
         {"role": "user", "content": f"{task}\n\n{rules}"},
     ]
-    # Its own list, since sub agents run in parallel.
-    own: list[dict] = []
+    return run_quietly(messages, steps, schemas, number, f"Sub agent {number}", stop, ask, deferred)
+
+
+def run_quietly(
+    messages: list[dict], steps: list[dict], schemas: list[dict], label: int | str, who: str,
+    stop: threading.Event, ask: Ask | None, deferred: dict[str, dict] | None = None,
+) -> tuple[str, bool]:
+    """A sub agent's or teammate's loop, run to the end without its events; Inspect labels its calls."""
+    own: list[dict] = []  # its own list, since they run in parallel
     try:
-        loop = agent_loop(messages, own, schemas, stop=stop, ask=ask, who=f"Sub agent {number}", deferred=deferred)
-        return run_to_end(loop)
+        return run_to_end(agent_loop(messages, own, schemas, stop=stop, ask=ask, who=who, deferred=deferred))
     except httpx.HTTPError:
         return "", False
     finally:
         for step in own:
-            step["subagent"] = number
+            step["subagent"] = label
         steps.extend(own)
 
 
@@ -365,12 +366,4 @@ def run_teammate(
     messages: list[dict], steps: list[dict], name: str, stop: threading.Event = NEVER, ask: Ask | None = None
 ) -> tuple[str, bool]:
     """One teammate task, run quietly: only its report reaches the lead."""
-    own: list[dict] = []
-    try:
-        return run_to_end(agent_loop(messages, own, AGENT_SCHEMAS, stop=stop, ask=ask, who=name))
-    except httpx.HTTPError:
-        return "", False
-    finally:
-        for step in own:
-            step["subagent"] = name  # Inspect labels the calls with its name
-        steps.extend(own)
+    return run_quietly(messages, steps, AGENT_SCHEMAS, name, name, stop, ask)

@@ -47,42 +47,62 @@ function agentName(agent: Step["subagent"]) {
   return typeof agent === "string" ? `${agent} · ` : `Sub agent ${agent} · `;
 }
 
+const LABELS: Partial<Record<Step["purpose"], string>> = {
+  plan: "Planning call",
+  safety: "Safety check",
+  summary: "Summary call",
+  suggestion: "Suggestion call",
+};
+
+const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
+  plan: "Plan",
+  safety: "Verdict",
+  summary: "Summary (sent instead of the earlier messages from now on)",
+  suggestion: "Suggested next prompt (shown in the input box)",
+};
+
+function outcome(step: Step) {
+  const message = step.response?.choices?.[0]?.message;
+  const text = (message?.content ?? "").trim();
+  if (step.response === null) return "waiting…";
+  if (step.response.errors) return "error";
+  if (message?.tool_calls?.length) return `→ ${message.tool_calls.map((call) => call.function.name).join(", ")}`;
+  switch (step.purpose) {
+    case "plan":
+      return text === "NO PLAN" ? "→ no plan" : "→ plan";
+    case "safety":
+      // An empty reply with a finish reason means the provider's filter blocked the check.
+      return (!text && step.response.choices?.[0]?.finish_reason) || text.toUpperCase().startsWith("UNSAFE") ? "→ refused" : "→ safe";
+    case "summary":
+      return "→ summary";
+    case "suggestion":
+      return "→ next prompt";
+  }
+  return step.subagent ? "→ result" : "→ answer";
+}
+
+function about(turn: Turn, step: Step, callNumber: number) {
+  if (step.purpose === "plan") return "Your request was sent to the model to split into steps, or to reply NO PLAN if it is small.";
+  if (step.purpose === "safety") return "Your message was first checked for harmful requests: SAFE carries on, UNSAFE is refused.";
+  if (step.purpose === "suggestion") return "After the reply, the latest messages were sent so the model could guess your next prompt.";
+  if (step.purpose === "summary") {
+    return turn.user === "/compact"
+      ? "You ran /compact, so the whole chat was sent to the model to be summarized."
+      : "The chat was over the token limit, so the earlier messages were summarized first.";
+  }
+  if (callNumber > 1) return "Sent everything before again, now with the tool results.";
+  if (typeof step.subagent === "string") return "Sent the teammate's history and its new assignment.";
+  if (step.subagent) return "Sent the system prompt and its task (a fresh context).";
+  return "Sent the system prompt and your message.";
+}
+
 function describe(turn: Turn, i: number) {
   const step = turn.steps[i];
-  const message = step.response?.choices?.[0]?.message;
   const sameAgent = (s: Step) => s.purpose === "agent" && s.subagent === step.subagent;
   const callNumber = turn.steps.slice(0, i + 1).filter(sameAgent).length;
-
   const kind = step.purpose !== "agent" ? step.purpose : step.subagent ? "sub" : "main";
-  const label =
-    step.purpose === "plan"
-      ? "Planning call"
-      : step.purpose === "safety"
-      ? "Safety check"
-      : step.purpose === "summary"
-        ? "Summary call"
-      : step.purpose === "suggestion"
-        ? "Suggestion call"
-        : `${agentName(step.subagent)}Model call ${callNumber}`;
-  const outcome =
-    step.response === null
-      ? "waiting…"
-      : step.response.errors
-        ? "error"
-        : message?.tool_calls?.length
-          ? `→ ${message.tool_calls.map((call) => call.function.name).join(", ")}`
-          : step.purpose === "plan"
-            ? message?.content.trim() === "NO PLAN" ? "→ no plan" : "→ plan"
-            : step.purpose === "safety"
-            ? (!message?.content.trim() && step.response.choices?.[0]?.finish_reason) || message?.content.trim().toUpperCase().startsWith("UNSAFE") ? "→ refused" : "→ safe"
-            : step.purpose === "summary"
-              ? "→ summary"
-            : step.purpose === "suggestion"
-              ? "→ next prompt"
-              : step.subagent
-                ? "→ result"
-                : "→ answer";
-  return { kind, label, outcome, callNumber, tokens: step.response?.usage?.prompt_tokens };
+  const label = LABELS[step.purpose] ?? `${agentName(step.subagent)}Model call ${callNumber}`;
+  return { kind, label, outcome: outcome(step), callNumber, tokens: step.response?.usage?.prompt_tokens };
 }
 
 function StepDetails({ turn, index }: { turn: Turn; index: number }) {
@@ -92,25 +112,6 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
   const sameAgent = (s: Step) => s.purpose === "agent" && s.subagent === step.subagent;
   // Tool results arrive in the same agent's next call, as "tool" messages.
   const nextMessages = turn.steps.slice(index + 1).find(sameAgent)?.request.messages ?? [];
-
-  const about =
-    step.purpose === "plan"
-      ? "Your request was sent to the model to split into steps, or to reply NO PLAN if it is small."
-      : step.purpose === "safety"
-      ? "Your message was first checked for harmful requests: SAFE carries on, UNSAFE is refused."
-      : step.purpose === "suggestion"
-        ? "After the reply, the latest messages were sent so the model could guess your next prompt."
-      : step.purpose === "summary"
-        ? turn.user === "/compact"
-          ? "You ran /compact, so the whole chat was sent to the model to be summarized."
-          : "The chat was over the token limit, so the earlier messages were summarized first."
-        : callNumber > 1
-          ? "Sent everything before again, now with the tool results."
-          : typeof step.subagent === "string"
-            ? "Sent the teammate's history and its new assignment."
-            : step.subagent
-            ? "Sent the system prompt and its task (a fresh context)."
-            : "Sent the system prompt and your message.";
 
   let result: ReactNode;
   if (step.response === null) result = <Entry kind="waiting" title="Waiting for the model..." />;
@@ -136,18 +137,7 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
       </div>
     ));
   else {
-    const title =
-      step.purpose === "plan"
-        ? "Plan"
-        : step.purpose === "safety"
-        ? "Verdict"
-        : step.purpose === "summary"
-          ? "Summary (sent instead of the earlier messages from now on)"
-        : step.purpose === "suggestion"
-          ? "Suggested next prompt (shown in the input box)"
-          : step.subagent
-            ? "Result (sent back to the main agent)"
-            : "Final answer";
+    const title = ANSWER_TITLES[step.purpose] ?? (step.subagent ? "Result (sent back to the main agent)" : "Final answer");
     result = (
       <Entry kind="answer" title={title}>
         <pre>{message?.content || "(still writing...)"}</pre>
@@ -158,7 +148,7 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
   return (
     <>
       <p className="inspect-about">
-        {about} ({step.request.messages.length} messages)
+        {about(turn, step, callNumber)} ({step.request.messages.length} messages)
       </p>
       {message?.reasoning && (
         <details className="inspect-reasoning">

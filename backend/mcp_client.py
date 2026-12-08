@@ -1,8 +1,4 @@
-"""MCP: connect to the servers in mcp.json and offer their tools to the agent.
-
-The SDK is async and the backend is threaded, so every server lives on one event loop in a
-background thread; tool calls hop onto it and wait for the answer.
-"""
+"""MCP: connect to the servers in mcp.json and offer their tools to the agent."""
 
 import asyncio
 import json
@@ -36,6 +32,7 @@ class Server:
         self.closed = asyncio.Event()  # set (on the loop) to disconnect
 
 
+# The SDK is async and the backend threaded: every server lives on this loop, in its own thread.
 loop = asyncio.new_event_loop()
 threading.Thread(target=loop.run_forever, name="mcp", daemon=True).start()
 servers: list[Server] = []
@@ -43,11 +40,7 @@ config_error = ""
 
 
 def connect(registry: ToolRegistry, needs_approval: set[str], read_only: set[str]) -> None:
-    """Connect to every server in mcp.json and register its tools.
-
-    Each tool asks before it runs unless its server is trusted; tools the server marks as
-    read-only also go to explore sub agents.
-    """
+    """Connect every server in mcp.json and register its tools (approval unless trusted; read-only ones to explore)."""
     global config_error
     try:
         configs = load_config()
@@ -87,19 +80,6 @@ def check_config(data) -> dict[str, dict]:
         if not isinstance(config, dict) or not (config.get("command") or config.get("url")):
             raise ValueError(f'server "{name}" needs a "command" or a "url"')
     return configs
-
-
-def check_text(text: str) -> str:
-    """For the settings page: why this mcp.json text is invalid, or "" if it's fine (or empty)."""
-    if not text.strip():
-        return ""
-    try:
-        check_config(json.loads(text))
-    except json.JSONDecodeError as error:
-        return f"Not valid JSON: {error}"
-    except ValueError as error:
-        return str(error)
-    return ""
 
 
 async def serve(server: Server) -> None:

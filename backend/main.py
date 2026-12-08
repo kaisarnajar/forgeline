@@ -88,10 +88,12 @@ def chat(request: ChatRequest) -> StreamingResponse:
     stop = new_flag(request.session_id)
     ask = partial(approvals.ask, request.session_id, stop) if request.approval else None
 
+    # A finished background job's report is ours, not the user's: no user hooks, safety check or planning.
+    from_user = not request.notification
+
     def events():
         try:
-            # A background job's report is ours, not the user's: user hooks only see the user's messages.
-            if not request.notification:
+            if from_user:
                 blocked, context, notes = hooks.user_prompt_submit(messages[-1]["content"], request.session_id)
                 yield from (event({"hook": n}) for n in notes)
                 if blocked:
@@ -101,15 +103,14 @@ def chat(request: ChatRequest) -> StreamingResponse:
             summary = auto_compact(messages, turn["steps"])
             if summary:
                 yield event({"summary": summary})
-            # A background job's report is ours, not the user's: only the user's messages are checked.
-            refused = "" if request.notification else refusal(messages[-1]["content"], turn["steps"])
-            if refused:
-                yield event({"text": refused})
-                return
-            if request.notification:
-                loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask)
-            else:
+            if from_user:
+                refused = refusal(messages[-1]["content"], turn["steps"])
+                if refused:
+                    yield event({"text": refused})
+                    return
                 loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
+            else:
+                loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask)
             for data in loop:
                 yield event(data)
             if not stop.is_set():  # the reply finished, rather than being stopped
@@ -203,11 +204,15 @@ def list_chats() -> list[dict]:
     return chats.listing()
 
 
-@app.get("/chats/{chat_id}")
-def get_chat(chat_id: str) -> dict:
+def saved_chat(chat_id: str) -> dict:
     if chat_id not in chats.chats:
         raise HTTPException(status_code=404, detail="No such chat.")
     return chats.chats[chat_id]
+
+
+@app.get("/chats/{chat_id}")
+def get_chat(chat_id: str) -> dict:
+    return saved_chat(chat_id)
 
 
 @app.put("/chats/{chat_id}")
@@ -218,8 +223,7 @@ def save_chat(chat_id: str, chat: SavedChat) -> dict:
 
 @app.put("/chats/{chat_id}/pin")
 def pin_chat(chat_id: str, pin: Pin) -> dict:
-    if chat_id not in chats.chats:
-        raise HTTPException(status_code=404, detail="No such chat.")
+    saved_chat(chat_id)
     chats.pin(chat_id, pin.pinned)
     return {"ok": True}
 
@@ -361,19 +365,24 @@ def put_settings(change: SettingsChange) -> dict:
     return {"errors": errors, **settings_page()}
 
 
-def save_config(path, text: str, problem: str) -> None:
-    if problem:
-        raise HTTPException(status_code=400, detail=problem)
-    if text.strip():
-        path.write_text(text if text.endswith("\n") else text + "\n")
-    else:
+def save_config(path, text: str, check) -> None:
+    """Save mcp.json or hooks.json if `check` accepts it (400 with the reason if not); empty removes it."""
+    if not text.strip():
         path.unlink(missing_ok=True)
+        return
+    try:
+        check(json.loads(text))
+    except json.JSONDecodeError as error:
+        raise HTTPException(status_code=400, detail=f"Not valid JSON: {error}")
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    path.write_text(text if text.endswith("\n") else text + "\n")
 
 
 @app.put("/settings/mcp")
 def put_mcp_config(body: ConfigText) -> dict:
     """Save mcp.json; the servers change on Reconnect."""
-    save_config(mcp_client.CONFIG_FILE, body.config, mcp_client.check_text(body.config))
+    save_config(mcp_client.CONFIG_FILE, body.config, mcp_client.check_config)
     return settings_page()
 
 
@@ -387,5 +396,5 @@ def reconnect_mcp() -> dict:
 @app.put("/settings/hooks")
 def put_hooks_config(body: ConfigText) -> dict:
     """Save hooks.json; hooks read it on every event, so this applies at once."""
-    save_config(hooks.CONFIG_FILE, body.config, hooks.check_text(body.config))
+    save_config(hooks.CONFIG_FILE, body.config, hooks.check_config)
     return settings_page()

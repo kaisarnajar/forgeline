@@ -1,10 +1,4 @@
-"""Hooks: the user's own shell commands, run at four moments of the agent's work.
-
-Each gets the event as JSON on stdin. Exit 0 is OK (its stdout is passed on where the event
-allows it), exit 2 blocks (UserPromptSubmit and PreToolUse; stderr is the reason), and anything
-else is a failed hook, which is shown but doesn't stop the work. hooks.json is read on every
-event, so edits apply at once.
-"""
+"""Hooks: the user's shell commands run at four moments; exit 0 is OK, 2 blocks, anything else fails."""
 
 import json
 import os
@@ -33,19 +27,6 @@ def load_config() -> dict[str, list[dict]]:
     except json.JSONDecodeError as error:
         raise ValueError(f"{CONFIG_FILE.name} isn't valid: {error}")
     return check_config(data)
-
-
-def check_text(text: str) -> str:
-    """For the settings page: why this hooks.json text is invalid, or "" if it's fine (or empty)."""
-    if not text.strip():
-        return ""
-    try:
-        check_config(json.loads(text))
-    except json.JSONDecodeError as error:
-        return f"Not valid JSON: {error}"
-    except ValueError as error:
-        return str(error)
-    return ""
 
 
 def check_config(data) -> dict[str, list[dict]]:

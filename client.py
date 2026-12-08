@@ -1,7 +1,4 @@
-"""Send one message to the backend and print the reply as it streams in.
-
-Usage: python client.py "your message"
-"""
+"""Send one message to the backend and print the reply as it streams in: python client.py "Hi"."""
 
 import json
 import os

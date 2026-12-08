@@ -6,7 +6,7 @@ from collections.abc import Generator
 from backend import settings
 from backend.agent import agent_loop
 from backend.approvals import Ask
-from backend.model import stream_model
+from backend.model import ask_model, stream_model
 from backend.prompts import (
     EARLIER_RESULTS_TEXT,
     NO_PLAN_RULE,
@@ -45,9 +45,7 @@ def plan_and_execute(
         if stop.is_set():
             return
         progress = "\n".join(done) or "Nothing yet."
-        if len(carried) // 4 > settings.get("compress_at") // 2:  # about 4 characters per token; half the room at most
-            carried = shorten_results(carried, steps)
-        earlier = EARLIER_RESULTS_TEXT.format(results=carried.strip()) if carried else ""
+        carried, earlier = earlier_results(carried, steps)
         instructions = (
             f"{request}\n\nWe're doing this in steps:\n{plan}\n\nDone so far:\n{progress}\n\n{earlier}"
             f"Do only step {i + 1} now: {task}\n{STEP_RULES}"
@@ -72,9 +70,7 @@ def plan_and_execute(
     if stop.is_set():
         return
     progress = "\n".join(done)
-    if len(carried) // 4 > settings.get("compress_at") // 2:
-        carried = shorten_results(carried, steps)
-    earlier = EARLIER_RESULTS_TEXT.format(results=carried.strip()) if carried else ""
+    carried, earlier = earlier_results(carried, steps)
     report = f"{request}\n\nWe did this in steps. What each step did:\n{progress}\n\n{earlier}{REPORT_PROMPT}"
     yield {"section": "Summary"}
     yield from agent_loop(history + [{"role": "user", "content": report}], steps, stop=stop, ask=ask)
@@ -100,11 +96,16 @@ def tool_results(messages: list[dict]) -> str:
     )
 
 
+def earlier_results(carried: str, steps: list[dict]) -> tuple[str, str]:
+    """The carried tool results (shortened if they take over half the room) and their prompt text."""
+    if len(carried) // 4 > settings.get("compress_at") // 2:  # about 4 characters per token
+        carried = shorten_results(carried, steps)
+    return carried, EARLIER_RESULTS_TEXT.format(results=carried.strip()) if carried else ""
+
+
 def shorten_results(results: str, steps: list[dict]) -> str:
     """Summarize carried tool results that grew too big; keeps them as they are if that fails."""
-    request = [{"role": "system", "content": SHORTEN_RESULTS_PROMPT}, {"role": "user", "content": results}]
-    reply = "".join(piece for kind, piece in stream_model(request, steps, [], "summary") if kind == "text")
-    return reply.strip() or results
+    return ask_model(SHORTEN_RESULTS_PROMPT, results, steps, "summary") or results
 
 
 def describe_call(call: dict) -> str:

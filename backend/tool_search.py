@@ -1,9 +1,4 @@
-"""Tool search: deferred tools are listed by name only, and loaded when the model searches for them.
-
-Every tool definition is sent with every request, and MCP servers can bring dozens. Deferring
-them keeps the context small: the system prompt lists their names, and tool_search loads the
-ones the model needs for the rest of the reply.
-"""
+"""Tool search: deferred tools are only listed by name, and loaded when the model searches for them."""
 
 import re
 

@@ -16,7 +16,6 @@ type SettingRow = {
 
 type ConfigFile = { file: string; config: string; status: string };
 
-// The backend's /settings answer.
 export type SettingsData = {
   settings: SettingRow[];
   models: string[];
@@ -33,7 +32,6 @@ type Props = {
 
 const SOURCES = { "settings.json": "saved here", environment: "from the environment", default: "default" };
 
-// The settings page: model and provider, limits, approval, workspace, MCP servers and hooks.
 export default function SettingsPanel({ open, onClose, onSaved }: Props) {
   const [data, setData] = useState<SettingsData | null>(null);
   const [draft, setDraft] = useState<Record<string, string | number | boolean>>({}); // edited, not saved yet

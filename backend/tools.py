@@ -20,8 +20,7 @@ import httpx
 
 from backend import settings
 
-# The sandbox: the only folder the tools can reach, so the agent can't change Forgeline itself.
-# Read once at startup: everything below builds on it, so changing it needs a restart.
+# The only folder the tools can reach; read once at startup, so changing it needs a restart.
 WORKSPACE = Path(settings.get("workspace")).expanduser().resolve()
 WORKSPACE.mkdir(parents=True, exist_ok=True)
 
@@ -127,10 +126,7 @@ def matches_glob(relative_path: str, pattern: str) -> bool:
 
 
 def read_file(path: str, offset: int = 1, limit: int = 2000) -> str:
-    try:
-        target = safe_path(path)
-    except ValueError as error:
-        return f"Error: {error}"
+    target = safe_path(path)
     if not target.is_file():
         return f"Error: {path} is not a file."
     try:
@@ -147,20 +143,14 @@ def read_file(path: str, offset: int = 1, limit: int = 2000) -> str:
 
 
 def write_file(path: str, content: str) -> str:
-    try:
-        target = writable_path(path)
-    except ValueError as error:
-        return f"Error: {error}"
+    target = writable_path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     return f"Wrote {len(content)} characters to {path}."
 
 
 def edit_file(path: str, old_string: str, new_string: str) -> str:
-    try:
-        target = writable_path(path)
-    except ValueError as error:
-        return f"Error: {error}"
+    target = writable_path(path)
     if not target.is_file():
         return f"Error: {path} is not a file."
     if not old_string:
@@ -180,10 +170,7 @@ def edit_file(path: str, old_string: str, new_string: str) -> str:
 
 
 def delete_file(path: str) -> str:
-    try:
-        target = writable_path(path)
-    except ValueError as error:
-        return f"Error: {error}"
+    target = writable_path(path)
     if target == WORKSPACE:
         return "Error: the workspace itself cannot be deleted."
     if target.is_file():
@@ -198,10 +185,7 @@ def delete_file(path: str) -> str:
 
 
 def move_file(source: str, destination: str) -> str:
-    try:
-        old, new = writable_path(source), writable_path(destination)
-    except ValueError as error:
-        return f"Error: {error}"
+    old, new = writable_path(source), writable_path(destination)
     if not old.exists():
         return f"Error: {source} does not exist."
     if old == WORKSPACE or new.is_relative_to(old):
@@ -214,10 +198,7 @@ def move_file(source: str, destination: str) -> str:
 
 
 def list_files(pattern: str, path: str = "") -> str:
-    try:
-        folder = safe_path(path)
-    except ValueError as error:
-        return f"Error: {error}"
+    folder = safe_path(path)
     if not folder.is_dir():
         return f"Error: {path} is not a folder."
 
@@ -235,10 +216,7 @@ def list_files(pattern: str, path: str = "") -> str:
 
 
 def search_files(pattern: str, path: str = "", file_pattern: str = "") -> str:
-    try:
-        folder = safe_path(path)
-    except ValueError as error:
-        return f"Error: {error}"
+    folder = safe_path(path)
     if not folder.is_dir():
         return f"Error: {path} is not a folder."
     try:
@@ -302,10 +280,7 @@ def run_command(command: str) -> str:
 
 def run_python(path: str) -> str:
     """Run a script, or a folder's unit tests, in the sandbox."""
-    try:
-        target = safe_path(path)
-    except ValueError as error:
-        return f"Error: {error}"
+    target = safe_path(path)
     if target.is_dir():
         folder, args = target, ["-m", "unittest", "discover"]
     elif target.suffix == ".py" and target.is_file():
@@ -399,8 +374,6 @@ def fetch_url(url: str) -> str:
                     text = html_to_text(text)
                 return f"Status {response.status_code}\n{cut_off(text or '(empty page)')}"
         return "Error: too many redirects."
-    except ValueError as error:
-        return f"Error: {error}"
     except httpx.HTTPError as error:
         return f"Error: could not fetch {url}: {error}"
 
@@ -813,6 +786,8 @@ class ToolRegistry:
             return handler(**json.loads(arguments or "{}"))
         except (json.JSONDecodeError, TypeError) as error:
             return f"Error: bad arguments for {name}: {error}"
+        except ValueError as error:  # tools raise it for a problem the model should read, like a path outside
+            return f"Error: {error}"
 
 
 def setup_tools() -> ToolRegistry:

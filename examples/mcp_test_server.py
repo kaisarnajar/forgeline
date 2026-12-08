@@ -1,8 +1,4 @@
-"""A tiny MCP server for testing Forgeline's MCP client.
-
-stdio:  python examples/mcp_test_server.py
-HTTP:   python examples/mcp_test_server.py http 8765
-"""
+"""A tiny MCP server for testing Forgeline's MCP client; add "http 8765" to serve over HTTP."""
 
 import sys
 

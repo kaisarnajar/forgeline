@@ -18,6 +18,10 @@ def api_key() -> str:
     return settings.get("api_key")  # Ollama ignores the key
 
 
+def auth() -> dict:
+    return {"Authorization": f"Bearer {api_key()}"}
+
+
 def ollama_url() -> str:
     return base_url().removesuffix("/v1")  # Ollama's own API, used by /model
 
@@ -34,7 +38,7 @@ def list_models() -> list[str]:
     """The chat models Ollama has downloaded (not cloud or embedding-only ones), or the hosted API's."""
     if not is_ollama():
         # Anthropic wants x-api-key and a version; the others read the Bearer key.
-        headers = {"Authorization": f"Bearer {api_key()}", "x-api-key": api_key(), "anthropic-version": "2023-06-01"}
+        headers = {**auth(), "x-api-key": api_key(), "anthropic-version": "2023-06-01"}
         response = httpx.get(f"{base_url()}/models", headers=headers, timeout=10)
         response.raise_for_status()
         return sorted(m["id"] for m in response.json()["data"])
@@ -82,13 +86,8 @@ def stream_model(
     steps.append(step)
 
     try:
-        with httpx.stream(
-            "POST",
-            f"{base_url()}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key()}"},
-            json=payload,
-            timeout=300,  # local models can be slow
-        ) as response:
+        # Local models can be slow, hence the long timeout.
+        with httpx.stream("POST", f"{base_url()}/chat/completions", headers=auth(), json=payload, timeout=300) as response:
             if response.is_error:
                 response.read()
                 chunks.append({"status": response.status_code, "body": response.text})
@@ -123,17 +122,18 @@ def stream_model(
         yield "tool_call", call
 
 
+def ask_model(prompt: str, text: str, steps: list[dict], purpose: str) -> str:
+    """One call with no tools (a summary, the plan, the safety check...): the model's text answer."""
+    request = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
+    return "".join(piece for kind, piece in stream_model(request, steps, [], purpose) if kind == "text").strip()
+
+
 def count_tokens(messages: list[dict], tools: list[dict]) -> int:
     """Prompt size as the model counts it, via a 1-token reply (no counting endpoint exists)."""
     payload = {"model": current_model, "messages": messages, "max_tokens": 1}
     if tools:
         payload["tools"] = tools
-    response = httpx.post(
-        f"{base_url()}/chat/completions",
-        headers={"Authorization": f"Bearer {api_key()}"},
-        json=payload,
-        timeout=300,
-    )
+    response = httpx.post(f"{base_url()}/chat/completions", headers=auth(), json=payload, timeout=300)
     response.raise_for_status()
     return response.json()["usage"]["prompt_tokens"]
 

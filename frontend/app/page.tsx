@@ -136,10 +136,7 @@ export default function ChatPage() {
     if (data.report) addMessage("info", data.report); // a teammate's report: [name] ✓ …
     if (data.hook) addMessage(data.hook.status === "failed" ? "error" : "info", describeHook(data.hook));
     if (data.hook?.event === "UserPromptSubmit" && data.hook.status === "blocked") {
-      setMessages((prev) => {
-        const sent = prev.findLastIndex((m) => m.role === "user");
-        return prev.map((m, i) => (i === sent ? { ...m, blocked: true } : m));
-      });
+      setMessages((prev) => prev.map((m, i) => (i === lastSent(prev) ? { ...m, blocked: true } : m)));
     }
     if (data.reasoning) appendToReply("reasoning", data.reasoning);
     if (data.text) appendToReply("text", data.text);
@@ -154,7 +151,7 @@ export default function ChatPage() {
       // Auto-compact ran: the summary note goes before the message just sent.
       const note = "The chat got long, so the earlier messages were summarized to save space.";
       setMessages((prev) => {
-        const sent = prev.findLastIndex((m) => m.role === "user");
+        const sent = lastSent(prev);
         return [...prev.slice(0, sent), { role: "info", text: note, summary: data.summary }, ...prev.slice(sent)];
       });
     }
@@ -356,24 +353,10 @@ export default function ChatPage() {
     }
   }
 
-  async function showWorktrees() {
-    const response = await fetch("/worktrees");
+  async function showListing(url: string, what: string) {
+    const response = await fetch(url);
     const data = await response.json();
-    if (!response.ok) return addMessage("error", data.detail ?? "Could not list worktrees.");
-    addMessage("listing", data.text);
-  }
-
-  async function showMcpServers() {
-    const response = await fetch("/mcp");
-    const data = await response.json();
-    if (!response.ok) return addMessage("error", data.detail ?? "Could not list MCP servers.");
-    addMessage("listing", data.text);
-  }
-
-  async function showHooks() {
-    const response = await fetch("/hooks");
-    const data = await response.json();
-    if (!response.ok) return addMessage("error", data.detail ?? "Could not list hooks.");
+    if (!response.ok) return addMessage("error", data.detail ?? `Could not list ${what}.`);
     addMessage("listing", data.text);
   }
 
@@ -384,9 +367,9 @@ export default function ChatPage() {
     { name: "/tokens", description: "Show where the chat's tokens go", run: toggleBreakdown },
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
     { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
-    { name: "/worktrees", description: "List the git worktrees in the workspace", run: showWorktrees },
-    { name: "/mcp", description: "List the MCP servers and their tools", run: showMcpServers },
-    { name: "/hooks", description: "List the hooks that run at each event", run: showHooks },
+    { name: "/worktrees", description: "List the git worktrees in the workspace", run: () => showListing("/worktrees", "worktrees") },
+    { name: "/mcp", description: "List the MCP servers and their tools", run: () => showListing("/mcp", "MCP servers") },
+    { name: "/hooks", description: "List the hooks that run at each event", run: () => showListing("/hooks", "hooks") },
     { name: "/settings", description: "Open the settings: model, limits, approval, MCP servers, hooks", run: () => setSettingsOpen(true) },
     { name: "/approval", description: "Turn asking before changes on or off", run: toggleApproval },
   ];
@@ -403,10 +386,9 @@ export default function ChatPage() {
 
   function onInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (modelList && modelList.models.length > 0) {
-      const count = modelList.models.length;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
-        setModelHighlighted((modelHighlighted + (event.key === "ArrowDown" ? 1 : -1) + count) % count);
+        setModelHighlighted(step(modelHighlighted, event.key, modelList.models.length));
         return;
       }
       if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -431,8 +413,7 @@ export default function ChatPage() {
     const current = suggestions[highlighted] ?? suggestions[0];
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      const count = suggestions.length;
-      setHighlighted((highlighted + (event.key === "ArrowDown" ? 1 : -1) + count) % count);
+      setHighlighted(step(highlighted, event.key, suggestions.length));
     } else if (event.key === "Tab") {
       event.preventDefault();
       setInput(current.name);
@@ -555,119 +536,128 @@ export default function ChatPage() {
         onCancel={() => setToDelete(null)}
       />
       <div className="chat-area">
-      <Header
-        model={currentModel}
-        loading={loading}
-        onModelClick={openModelPicker}
-        onNewChat={clearChat}
-        onInspect={openInspect}
-        onSettings={() => setSettingsOpen(true)}
-      />
+        <Header
+          model={currentModel}
+          loading={loading}
+          onModelClick={openModelPicker}
+          onNewChat={clearChat}
+          onInspect={openInspect}
+          onSettings={() => setSettingsOpen(true)}
+        />
 
-      <InspectPanel
-        open={inspectOpen}
-        turns={turns}
-        selected={selected}
-        onSelect={setSelected}
-        onClose={() => setInspectOpen(false)}
-      />
+        <InspectPanel
+          open={inspectOpen}
+          turns={turns}
+          selected={selected}
+          onSelect={setSelected}
+          onClose={() => setInspectOpen(false)}
+        />
 
-      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} onSaved={applySettings} />
+        <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} onSaved={applySettings} />
 
-      <MessageList
-        messages={messages}
-        loading={loading}
-        onExample={(prompt) => sendMessage(prompt)}
-        listRef={scroll.ref}
-        onScroll={scroll.onScroll}
-      />
+        <MessageList
+          messages={messages}
+          loading={loading}
+          onExample={(prompt) => sendMessage(prompt)}
+          listRef={scroll.ref}
+          onScroll={scroll.onScroll}
+        />
 
-      <StatusLine
-        loading={loading}
-        usage={usage}
-        replyTokens={replyTokens}
-        streamedTokens={streamedTokens}
-        breakdown={breakdown}
-        open={breakdownOpen}
-        onToggle={toggleBreakdown}
-        onClose={() => setBreakdownOpen(false)}
-      />
+        <StatusLine
+          loading={loading}
+          usage={usage}
+          replyTokens={replyTokens}
+          streamedTokens={streamedTokens}
+          breakdown={breakdown}
+          open={breakdownOpen}
+          onToggle={toggleBreakdown}
+          onClose={() => setBreakdownOpen(false)}
+        />
 
-      <form id="chat-form" onSubmit={send}>
-        {modelList && (
-          <PickList
-            items={modelList.models}
-            highlighted={modelHighlighted}
-            onPick={chooseModel}
-            onHighlight={setModelHighlighted}
-            listRef={modelPickerRef}
-            label={(name) => (
-              <>
-                {name === modelList.current ? "● " : "○ "}
-                {name}
-                {name === modelList.current && " (current)"}
-              </>
-            )}
-          />
-        )}
-        {suggestions.length > 0 && (
-          <PickList
-            items={suggestions}
-            highlighted={highlighted}
-            onPick={runCommand}
-            onHighlight={setHighlighted}
-            label={(command) => (
-              <>
-                <strong>{command.name}</strong> <span className="command-description">{command.description}</span>
-              </>
-            )}
-          />
-        )}
-        {approvals.length > 0 && <ApprovalCards approvals={approvals} onAnswer={answerApproval} />}
-        <div className="composer">
-          <textarea
-            id="chat-input"
-            ref={inputRef}
-            rows={1}
-            value={input}
-            onChange={(event) => {
-              setInput(event.target.value);
-              setHighlighted(0);
-            }}
-            onKeyDown={onInputKeyDown}
-            placeholder={nextPrompt || "Ask Forgeline anything..."}
-            autoComplete="off"
-            autoFocus
-          />
-          {replying ? (
-            // Enter still submits the form during a reply, so commands like /inspect keep working.
-            <button type="button" className="send-button stop-button" onClick={stopReply} aria-label="Stop" title="Stop">
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-                <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" />
-              </svg>
-            </button>
-          ) : (
-            // Never disabled, so Enter works for /inspect during e.g. /compact; "busy" only dims it.
-            <button type="submit" className={`send-button ${loading || !input.trim() ? "busy" : ""}`} aria-label="Send">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path
-                  d="M12 19V5M5 12l7-7 7 7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
+        <form id="chat-form" onSubmit={send}>
+          {modelList && (
+            <PickList
+              items={modelList.models}
+              highlighted={modelHighlighted}
+              onPick={chooseModel}
+              onHighlight={setModelHighlighted}
+              listRef={modelPickerRef}
+              label={(name) => (
+                <>
+                  {name === modelList.current ? "● " : "○ "}
+                  {name}
+                  {name === modelList.current && " (current)"}
+                </>
+              )}
+            />
           )}
-        </div>
-        <p className="composer-hint">
-          {approvalMode ? "Asks before changes" : "Changes without asking"} ·{" "}
-          {nextPrompt && !input ? "Tab to use the suggestion · " : ""}Enter to send · Shift+Enter for a new line · / for commands
-        </p>
-      </form>
+          {suggestions.length > 0 && (
+            <PickList
+              items={suggestions}
+              highlighted={highlighted}
+              onPick={runCommand}
+              onHighlight={setHighlighted}
+              label={(command) => (
+                <>
+                  <strong>{command.name}</strong> <span className="command-description">{command.description}</span>
+                </>
+              )}
+            />
+          )}
+          {approvals.length > 0 && <ApprovalCards approvals={approvals} onAnswer={answerApproval} />}
+          <div className="composer">
+            <textarea
+              id="chat-input"
+              ref={inputRef}
+              rows={1}
+              value={input}
+              onChange={(event) => {
+                setInput(event.target.value);
+                setHighlighted(0);
+              }}
+              onKeyDown={onInputKeyDown}
+              placeholder={nextPrompt || "Ask Forgeline anything..."}
+              autoComplete="off"
+              autoFocus
+            />
+            {replying ? (
+              // type="button": Enter still submits the form, so /inspect works mid-reply.
+              <button type="button" className="send-button stop-button" onClick={stopReply} aria-label="Stop" title="Stop">
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                  <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" />
+                </svg>
+              </button>
+            ) : (
+              // Never disabled, so Enter works for /inspect during e.g. /compact; "busy" only dims it.
+              <button type="submit" className={`send-button ${loading || !input.trim() ? "busy" : ""}`} aria-label="Send">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path
+                    d="M12 19V5M5 12l7-7 7 7"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            )}
+          </div>
+          <p className="composer-hint">
+            {approvalMode ? "Asks before changes" : "Changes without asking"} ·{" "}
+            {nextPrompt && !input ? "Tab to use the suggestion · " : ""}Enter to send · Shift+Enter for a new line · / for commands
+          </p>
+        </form>
       </div>
     </div>
   );
+}
+
+// Arrow keys move a highlight through a list, wrapping at both ends.
+function step(index: number, key: string, count: number) {
+  return (index + (key === "ArrowDown" ? 1 : -1) + count) % count;
+}
+
+function lastSent(messages: ChatMessage[]) {
+  return messages.findLastIndex((m) => m.role === "user");
 }

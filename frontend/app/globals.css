@@ -1017,7 +1017,6 @@ button.status-text:hover {
   text-align: center;
 }
 
-/* "busy" only dims, so Enter still sends commands like /inspect mid-reply. */
 button.send-button {
   display: grid;
   place-items: center;
@@ -1496,7 +1495,6 @@ button.danger {
   font-size: 0.9rem;
 }
 
-/* A checkbox sits next to its label. */
 .settings-field.toggle {
   grid-template-columns: auto 1fr;
   align-items: center;

@@ -2,7 +2,7 @@ import httpx
 
 from backend import settings
 from backend.agent import MAIN_SCHEMAS
-from backend.model import count_tokens, stream_model
+from backend.model import ask_model, count_tokens
 from backend.prompts import SUMMARY_PROMPT
 
 MAX_SUMMARY_TOOL_CHARS = 500  # tool results are the bulk of the context; the summary needs the gist
@@ -25,12 +25,7 @@ def auto_compact(messages: list[dict], steps: list[dict]) -> str:
 
 def summarize(conversation: list[dict], steps: list[dict]) -> str:
     transcript = "\n\n".join(describe_message(m) for m in conversation)
-    request = [
-        {"role": "system", "content": SUMMARY_PROMPT},
-        {"role": "user", "content": f"The conversation:\n\n{transcript}"},
-    ]
-    reply = "".join(piece for kind, piece in stream_model(request, steps, [], "summary") if kind == "text")
-    return reply.strip()
+    return ask_model(SUMMARY_PROMPT, f"The conversation:\n\n{transcript}", steps, "summary")
 
 
 def summary_message(summary: str) -> dict:

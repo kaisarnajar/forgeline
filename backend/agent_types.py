@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from backend.tools import WORKSPACE, parse_skill, safe_path
+from backend.tools import WORKSPACE, parse_front_matter, safe_path
 
 BUILT_IN = {"explore": "read-only tools, for looking into code", "general": "all tools, for changing files"}
 BUNDLED_AGENTS = Path(__file__).parent.parent / "agents"  # ship with Forgeline; the workspace's win by name
@@ -28,7 +28,7 @@ def find() -> dict[str, dict]:
 
 def add(types: dict[str, dict], file: Path) -> None:
     try:
-        fields, instructions = parse_skill(file.read_text(encoding="utf-8"))
+        fields, instructions = parse_front_matter(file.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError):
         return
     name = fields.get("name") or file.stem

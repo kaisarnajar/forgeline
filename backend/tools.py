@@ -491,10 +491,11 @@ SKILLS_FOLDER = "skills"  # relative to the workspace
 BUNDLED_SKILLS = Path(__file__).parent.parent / "skills"
 
 
-def parse_skill(text: str) -> tuple[dict, str]:
-    if not text.startswith("---"):
+def parse_front_matter(text: str) -> tuple[dict, str]:
+    parts = text.split("---", 2)
+    if not text.startswith("---") or len(parts) < 3:  # no front matter, or no closing ---
         return {}, text.strip()
-    _, front_matter, instructions = text.split("---", 2)
+    _, front_matter, instructions = parts
     fields = {}
     for line in front_matter.strip().splitlines():
         key, colon, value = line.partition(":")
@@ -525,7 +526,7 @@ def find_skills() -> dict[str, dict]:
 
 
 def add_skill(skills: dict[str, dict], file: Path, text: str) -> None:
-    fields, instructions = parse_skill(text)
+    fields, instructions = parse_front_matter(text)
     name = fields.get("name") or file.parent.name
     skills[name] = {"description": fields.get("description", ""), "instructions": instructions}
 

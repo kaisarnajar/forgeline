@@ -10,13 +10,13 @@ MAX_TEAMMATES = 4
 RUN_SECONDS = 600  # the longest a run blocks the lead
 REPORT_CHARS = 200  # how much of a report the chat shows
 
-# (teammate's messages, steps for Inspect, its name) -> (answer, finished)
-Work = Callable[[list[dict], list[dict], str], tuple[str, bool]]
+# (teammate's messages, steps for Inspect, its name, its agent type) -> (answer, finished)
+Work = Callable[[list[dict], list[dict], str, str], tuple[str, bool]]
 
 
 class Teammate:
-    def __init__(self, name: str, role: str, messages: list[dict]):
-        self.name, self.role = name, role
+    def __init__(self, name: str, role: str, messages: list[dict], agent_type: str):
+        self.name, self.role, self.agent_type = name, role, agent_type
         self.messages = messages
         self.working = False
         self.done = 0
@@ -28,15 +28,15 @@ class Team:
         self.queue: deque[str] = deque()
         self.lock = threading.Lock()  # so two teammates never take the same task
 
-    def hire(self, name: str, role: str, messages: list[dict]) -> str:
+    def hire(self, name: str, role: str, messages: list[dict], agent_type: str = "general") -> str:
         if not name or not role:
             return "Error: give the teammate a name and a role."
         if name in self.roster:
             return f"Error: {name} is already on the team."
         if len(self.roster) >= MAX_TEAMMATES:
             return f"Error: the team is full ({MAX_TEAMMATES} teammates)."
-        self.roster[name] = Teammate(name, role, messages)
-        return f"Hired {name} ({role})."
+        self.roster[name] = Teammate(name, role, messages, agent_type)
+        return f"Hired {name} ({role}, {agent_type})."
 
     def cannot_run(self, tasks: list[str]) -> str | None:
         if not self.roster:
@@ -73,7 +73,7 @@ class Team:
                 teammate.working = True
             teammate.messages.append({"role": "user", "content": task})
             try:
-                answer, finished = work(teammate.messages, steps, teammate.name)
+                answer, finished = work(teammate.messages, steps, teammate.name, teammate.agent_type)
             except Exception:  # a crash fails just this task
                 answer, finished = "", False
             # The loop doesn't add its final answer to the history; the next task needs it.
@@ -86,7 +86,7 @@ class Team:
         if not self.roster:
             return "The team is empty. Hire a teammate first."
         lines = [
-            f"{t.name} ({t.role}): {'working' if t.working else 'idle'}, {t.done} tasks done"
+            f"{t.name} ({t.role}, {t.agent_type}): {'working' if t.working else 'idle'}, {t.done} tasks done"
             for t in self.roster.values()
         ]
         return "\n".join(lines + [f"{len(self.queue)} tasks waiting in the queue."])

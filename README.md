@@ -38,9 +38,25 @@ Then open http://localhost:3000.
   step gets the earlier steps' results. `/plan <task>` always plans.
 - **Sub agents.** Up to 4 work in parallel, each with a fresh context. In a normal
   chat they run in the background and report back later; inside a plan, the step
-  waits. Each task can be `explore` (read-only) or `general`.
+  waits. Each task picks an agent type: `explore` (read-only), `general`, or a
+  custom one.
 - **Teams.** Up to 4 named teammates take tasks from a shared queue and keep their
-  history between tasks, so later tasks build on earlier ones.
+  history between tasks, so later tasks build on earlier ones. Each can be hired
+  as an agent type too.
+- **Custom agent types.** A Markdown file in `agents/` (Forgeline's or the
+  workspace's) sets a type's instructions, its tools and its model. Leave out
+  `tools` for every tool, and `model` for the main model. See
+  [agents/reviewer.md](agents/reviewer.md):
+
+  ```markdown
+  ---
+  name: reviewer
+  description: Reviews code for bugs and unclear parts; read-only
+  tools: read_file, list_files, search_files
+  model: qwen3:8b
+  ---
+  You are a careful code reviewer...
+  ```
 
 ![A plan with five finished steps](docs/screenshots/plan.png)
 

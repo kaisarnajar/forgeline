@@ -1,7 +1,7 @@
 import platform
 from pathlib import Path
 
-from backend import tool_search
+from backend import agent_types, tool_search
 from backend.tools import WORKSPACE, WORKTREES_FOLDER, cut_off, safe_path, skills_prompt, walk_files
 
 # Read on every request, so edits apply to the next message without a restart.
@@ -12,7 +12,7 @@ USER_AGENT_FILE = Path.home() / ".forgeline" / AGENT_FILE  # the user's, for eve
 
 def build_system_prompt() -> str:
     prompt = f"{SYSTEM_PROMPT_FILE.read_text().strip()}\n\n{environment()}"
-    for section in (skills_prompt(), tool_search.prompt_section()):
+    for section in (skills_prompt(), agent_types.prompt_section(), tool_search.prompt_section()):
         if section:
             prompt = f"{prompt}\n\n{section}"
     found = instruction_files()

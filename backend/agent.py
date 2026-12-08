@@ -6,7 +6,7 @@ from functools import partial
 
 import httpx
 
-from backend import hooks, jobs, mcp_client, settings, team, tool_search
+from backend import agent_types, hooks, jobs, mcp_client, settings, team, tool_search
 from backend.tool_search import TOOL_SEARCH_SCHEMA
 from backend.approvals import NEEDS_APPROVAL, Ask
 from backend.model import stream_model
@@ -81,6 +81,7 @@ def agent_loop(
     ask: Ask | None = None,
     who: str = "",
     deferred: dict[str, dict] | None = None,
+    model: str = "",
 ) -> Generator[dict, None, tuple[str, bool]]:
     """Call the model and run its tools until it answers; returns (answer, finished)."""
     calls, nagged = 0, False
@@ -153,7 +154,7 @@ def agent_loop(
         # Normal tools start at once on one worker (in order); lead tools and all after them wait.
         pending: list[tuple[dict, Future | None]] = []
         with ThreadPoolExecutor(1) as worker:
-            stream = stream_model(messages, steps, [] if stopped else schemas + list(loaded.values()))
+            stream = stream_model(messages, steps, [] if stopped else schemas + list(loaded.values()), model=model)
             for kind, piece in stream:
                 if stop.is_set():
                     stream.close()  # closes the connection, so the model stops writing too
@@ -242,20 +243,30 @@ def run_to_end(loop: Generator):
             return end.value
 
 
-def parse_tasks(arguments: str) -> tuple[list[str], list[bool]] | str:
-    """run_subagents' tasks and, for each, whether it's explore (read-only); or an error for the model."""
-    tasks, explore = [], []
+def parse_tasks(arguments: str) -> tuple[list[str], list[str]] | str:
+    """run_subagents' tasks and each one's agent type; or an error for the model."""
+    tasks, types = [], []
     try:
         for task in json.loads(arguments)["tasks"][:MAX_SUBAGENTS]:
             if isinstance(task, dict):
                 tasks.append(str(task["task"]))
-                explore.append(task.get("agent_type") == "explore")
+                types.append(str(task.get("agent_type") or "general"))
             else:  # small models often send plain strings: general
                 tasks.append(str(task))
-                explore.append(False)
+                types.append("general")
     except (json.JSONDecodeError, KeyError, TypeError) as error:
         return f"Error: bad arguments for run_subagents: {error}"
-    return (tasks, explore) if tasks else "Error: give at least one task."
+    if not tasks:
+        return "Error: give at least one task."
+    for agent_type in types:
+        if error := agent_types.unknown(agent_type):
+            return error
+    return tasks, types
+
+
+def card_labels(tasks: list[str], types: list[str]) -> list[str]:
+    """The tasks as the Sub agents card shows them, with the type unless it's general."""
+    return [task if kind == "general" else f"[{kind}] {task}" for task, kind in zip(tasks, types)]
 
 
 def start_subagents(
@@ -265,13 +276,13 @@ def start_subagents(
     parsed = parse_tasks(arguments)
     if isinstance(parsed, str):
         return parsed
-    tasks, explore = parsed
+    tasks, types = parsed
 
     def work(task: str, number: int) -> tuple[str, bool]:
-        return run_subagent(task, number, steps, explore[number - 1], stop, ask)
+        return run_subagent(task, number, steps, types[number - 1], stop, ask)
 
     job = jobs.start(session_id, tasks, work)
-    yield {"agents": tasks, "job": job["id"]}
+    yield {"agents": card_labels(tasks, types), "job": job["id"]}
     return JOB_STARTED_TEXT.format(job=job["id"], count=len(tasks))
 
 
@@ -282,12 +293,12 @@ def run_subagents(
     parsed = parse_tasks(arguments)
     if isinstance(parsed, str):
         return parsed
-    tasks, explore = parsed
+    tasks, types = parsed
 
-    yield {"agents": tasks}
+    yield {"agents": card_labels(tasks, types)}
     results = [""] * len(tasks)
     with ThreadPoolExecutor(len(tasks)) as pool:
-        jobs = {pool.submit(run_subagent, task, i + 1, steps, explore[i], stop, ask): i for i, task in enumerate(tasks)}
+        jobs = {pool.submit(run_subagent, task, i + 1, steps, types[i], stop, ask): i for i, task in enumerate(tasks)}
         for i in jobs.values():
             yield {"agent": {"index": i, "status": "running"}}
         for job in as_completed(jobs):
@@ -301,37 +312,50 @@ def run_subagents(
     )
 
 
+def agent_setup(agent_type: str) -> tuple[list[dict], dict[str, dict], str, str]:
+    """A sub agent's or teammate's tools, deferred tools, extra rules and model, by its type."""
+    if agent_type == "explore":  # read-only tools only, and only read-only deferred tools to search for
+        deferred = {name: s for name, s in tool_search.deferred.items() if name in EXPLORE_TOOLS}
+        keep = EXPLORE_TOOLS | ({"tool_search"} if deferred else set())
+        return [s for s in AGENT_SCHEMAS if s["function"]["name"] in keep], deferred, EXPLORE_RULE, ""
+    custom = agent_types.find().get(agent_type)
+    if custom is None:  # general, or a type whose file was removed meanwhile
+        return AGENT_SCHEMAS, tool_search.deferred, "", ""
+    if custom["tools"] is None:
+        return AGENT_SCHEMAS, tool_search.deferred, custom["instructions"], custom["model"]
+    # Listed tools are sent from the start, MCP ones too, so it needn't search for them.
+    available = {s["function"]["name"]: s for s in AGENT_SCHEMAS + list(tool_search.deferred.values())}
+    schemas = [available[name] for name in custom["tools"] if name in available]
+    return schemas, {}, custom["instructions"], custom["model"]
+
+
 def run_subagent(
     task: str,
     number: int,
     steps: list[dict],
-    explore: bool = False,
+    agent_type: str = "general",
     stop: threading.Event = NEVER,
     ask: Ask | None = None,
 ) -> tuple[str, bool]:
-    schemas, deferred = AGENT_SCHEMAS, tool_search.deferred
-    if explore:  # read-only tools only, and only read-only deferred tools to search for
-        deferred = {name: s for name, s in deferred.items() if name in EXPLORE_TOOLS}
-        keep = EXPLORE_TOOLS | ({"tool_search"} if deferred else set())
-        schemas = [s for s in AGENT_SCHEMAS if s["function"]["name"] in keep]
-    rules = f"{SUBAGENT_RULES} {EXPLORE_RULE}" if explore else SUBAGENT_RULES
+    schemas, deferred, rules, model = agent_setup(agent_type)
     messages = [
         {"role": "system", "content": build_system_prompt()},
-        {"role": "user", "content": f"{task}\n\n{rules}"},
+        {"role": "user", "content": f"{task}\n\n{SUBAGENT_RULES} {rules}".strip()},
     ]
-    return run_quietly(messages, steps, schemas, number, f"Sub agent {number}", stop, ask, deferred)
+    return run_quietly(messages, steps, schemas, number, f"Sub agent {number}", stop, ask, deferred, model)
 
 
 def run_quietly(
     messages: list[dict], steps: list[dict], schemas: list[dict], label: int | str, who: str,
-    stop: threading.Event, ask: Ask | None, deferred: dict[str, dict] | None = None,
+    stop: threading.Event, ask: Ask | None, deferred: dict[str, dict] | None = None, model: str = "",
 ) -> tuple[str, bool]:
     """A sub agent's or teammate's loop, run to the end without its events; Inspect labels its calls."""
     own: list[dict] = []  # its own list, since they run in parallel
+    loop = agent_loop(messages, own, schemas, stop=stop, ask=ask, who=who, deferred=deferred, model=model)
     try:
-        return run_to_end(agent_loop(messages, own, schemas, stop=stop, ask=ask, who=who, deferred=deferred))
-    except httpx.HTTPError:
-        return "", False
+        return run_to_end(loop)
+    except httpx.HTTPError as error:  # e.g. a type's model that isn't available
+        return f"Model request failed: {error}", False
     finally:
         for step in own:
             step["subagent"] = label
@@ -351,8 +375,12 @@ def team_tool(
     action = args.get("action")
     if action == "hire":
         member, role = str(args.get("teammate", "")).strip(), str(args.get("role", "")).strip()
-        rules = TEAMMATE_RULES.format(name=member, role=role)
-        return crew.hire(member, role, [{"role": "system", "content": f"{build_system_prompt()}\n\n{rules}"}])
+        agent_type = str(args.get("agent_type") or "general")
+        if error := agent_types.unknown(agent_type):
+            return error
+        rules = f"{TEAMMATE_RULES.format(name=member, role=role)} {agent_setup(agent_type)[2]}".strip()
+        system = {"role": "system", "content": f"{build_system_prompt()}\n\n{rules}"}
+        return crew.hire(member, role, [system], agent_type)
     if action == "status":
         return crew.status()
     if action != "run":
@@ -373,7 +401,9 @@ def team_tool(
 
 
 def run_teammate(
-    messages: list[dict], steps: list[dict], name: str, stop: threading.Event = NEVER, ask: Ask | None = None
+    messages: list[dict], steps: list[dict], name: str, agent_type: str,
+    stop: threading.Event = NEVER, ask: Ask | None = None,
 ) -> tuple[str, bool]:
     """One teammate task, run quietly: only its report reaches the lead."""
-    return run_quietly(messages, steps, AGENT_SCHEMAS, name, name, stop, ask)
+    schemas, deferred, _, model = agent_setup(agent_type)  # its rules went into its history at hire
+    return run_quietly(messages, steps, schemas, name, name, stop, ask, deferred, model)

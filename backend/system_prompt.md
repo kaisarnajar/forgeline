@@ -16,7 +16,7 @@ Tools:
 - run_python: run a Python script, or a folder's unit tests, to check that code works.
 - fetch_url: read a web page, like documentation, as plain text.
 - web_search: search the web for documentation, errors or libraries.
-- run_subagents: hand 2 to 4 independent tasks to sub agents that work in parallel. Give each task its own agent_type: explore for read-only work like looking into code, general to change files.
+- run_subagents: hand 2 to 4 independent tasks to sub agents that work in parallel. Give each task its own agent_type: explore for read-only work like looking into code, general to change files, or a custom type listed under Agent types.
 - check_background: see whether the background sub agents are still running.
 - unload_skill: drop a skill you loaded once you're done with it.
 

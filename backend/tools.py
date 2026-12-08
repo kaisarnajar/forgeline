@@ -726,9 +726,9 @@ SUBAGENTS_SCHEMA = schema(
                     "task": {"type": "string", "description": "One complete task description"},
                     "agent_type": {
                         "type": "string",
-                        "enum": ["explore", "general"],
                         "description": "explore: read-only (find, read, search; can't change files), for "
-                        "looking into code. general (default): all tools, for tasks that create or edit files.",
+                        "looking into code. general (default): all tools, for tasks that create or edit files. "
+                        "Or a custom type from the system prompt's agent types.",
                     },
                 },
                 "required": ["task"],
@@ -752,7 +752,7 @@ EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "run_command", "fetc
 # "teammate", not "name": Ollama's parser drops calls with a "name" argument.
 TEAM_SCHEMA = schema(
     "team",
-    "Run a team of teammates. action=hire adds one (give teammate and role). action=run hands "
+    "Run a team of teammates. action=hire adds one (give teammate, role and optionally agent_type). action=run hands "
     "the team a list of tasks: they go into a shared queue, each free teammate takes the next "
     "one itself, and you get every report when the queue is done. action=status lists the "
     "team. Unlike sub agents, teammates keep their history across tasks, so later tasks can "
@@ -761,6 +761,10 @@ TEAM_SCHEMA = schema(
         "action": {"type": "string", "enum": ["hire", "run", "status"]},
         "teammate": {"type": "string", "description": "hire: the new teammate's name, e.g. sam"},
         "role": {"type": "string", "description": "hire: what it's for, e.g. python developer"},
+        "agent_type": {
+            "type": "string",
+            "description": "hire: explore, general (default) or a custom type; sets its tools, rules and model",
+        },
         "tasks": {
             "type": "array",
             "items": {"type": "string"},

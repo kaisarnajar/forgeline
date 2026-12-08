@@ -719,14 +719,20 @@ SUBAGENTS_SCHEMA = schema(
     {
         "tasks": {
             "type": "array",
-            "items": {"type": "string"},
-            "description": "One complete task description per sub agent",
-        },
-        "agent_type": {
-            "type": "string",
-            "enum": ["explore", "general"],
-            "description": "explore: read-only (find, read, search; can't change files), for "
-            "looking into code. general (default): all tools, for tasks that create or edit files.",
+            "description": "One per sub agent; each task picks its own agent_type",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "task": {"type": "string", "description": "One complete task description"},
+                    "agent_type": {
+                        "type": "string",
+                        "enum": ["explore", "general"],
+                        "description": "explore: read-only (find, read, search; can't change files), for "
+                        "looking into code. general (default): all tools, for tasks that create or edit files.",
+                    },
+                },
+                "required": ["task"],
+            },
         },
     },
     ["tasks"],

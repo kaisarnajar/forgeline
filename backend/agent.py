@@ -242,14 +242,20 @@ def run_to_end(loop: Generator):
             return end.value
 
 
-def parse_tasks(arguments: str) -> tuple[list[str], bool] | str:
-    """run_subagents' tasks and whether they're explore (read-only), or an error for the model."""
+def parse_tasks(arguments: str) -> tuple[list[str], list[bool]] | str:
+    """run_subagents' tasks and, for each, whether it's explore (read-only); or an error for the model."""
+    tasks, explore = [], []
     try:
-        args = json.loads(arguments)
-        tasks = [str(task) for task in args["tasks"]][:MAX_SUBAGENTS]
+        for task in json.loads(arguments)["tasks"][:MAX_SUBAGENTS]:
+            if isinstance(task, dict):
+                tasks.append(str(task["task"]))
+                explore.append(task.get("agent_type") == "explore")
+            else:  # small models often send plain strings: general
+                tasks.append(str(task))
+                explore.append(False)
     except (json.JSONDecodeError, KeyError, TypeError) as error:
         return f"Error: bad arguments for run_subagents: {error}"
-    return (tasks, args.get("agent_type") == "explore") if tasks else "Error: give at least one task."
+    return (tasks, explore) if tasks else "Error: give at least one task."
 
 
 def start_subagents(
@@ -260,7 +266,11 @@ def start_subagents(
     if isinstance(parsed, str):
         return parsed
     tasks, explore = parsed
-    job = jobs.start(session_id, tasks, lambda task, number: run_subagent(task, number, steps, explore, stop, ask))
+
+    def work(task: str, number: int) -> tuple[str, bool]:
+        return run_subagent(task, number, steps, explore[number - 1], stop, ask)
+
+    job = jobs.start(session_id, tasks, work)
     yield {"agents": tasks, "job": job["id"]}
     return JOB_STARTED_TEXT.format(job=job["id"], count=len(tasks))
 
@@ -277,7 +287,7 @@ def run_subagents(
     yield {"agents": tasks}
     results = [""] * len(tasks)
     with ThreadPoolExecutor(len(tasks)) as pool:
-        jobs = {pool.submit(run_subagent, task, i + 1, steps, explore, stop, ask): i for i, task in enumerate(tasks)}
+        jobs = {pool.submit(run_subagent, task, i + 1, steps, explore[i], stop, ask): i for i, task in enumerate(tasks)}
         for i in jobs.values():
             yield {"agent": {"index": i, "status": "running"}}
         for job in as_completed(jobs):

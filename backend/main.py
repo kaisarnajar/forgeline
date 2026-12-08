@@ -20,7 +20,8 @@ from backend.stop import new_flag, request_stop
 from backend.suggest import suggest_next
 from backend.prompts import build_system_prompt
 from backend.token_count import breakdown, latest_request
-from backend.tools import WORKSPACE, all_worktrees
+from backend.workspace import WORKSPACE
+from backend.worktrees import all_worktrees
 
 
 @asynccontextmanager

@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from backend.tools import WORKSPACE, parse_front_matter, safe_path
+from backend.skills import parse_front_matter
+from backend.workspace import WORKSPACE, safe_path
 
 BUILT_IN = {"explore": "read-only tools, for looking into code", "general": "all tools, for changing files"}
 BUNDLED_AGENTS = Path(__file__).parent.parent / "agents"  # ship with Forgeline; the workspace's win by name

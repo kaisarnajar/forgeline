@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from backend.tools import WORKSPACE, cut_off
+from backend.workspace import WORKSPACE, cut_off
 
 # Outside the workspace, so the agent can't change or remove its own hooks.
 CONFIG_FILE = Path(os.getenv("FORGELINE_HOOKS_CONFIG", Path(__file__).parent.parent / "hooks.json"))

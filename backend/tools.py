@@ -1,32 +1,30 @@
 """Tools the model can call. To add one: write it, give it a schema, register it in setup_tools()."""
 
-import ipaddress
 import json
 import os
 import re
 import shlex
 import signal
-import socket
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
-from fnmatch import fnmatch
-from html.parser import HTMLParser
-from itertools import product
+from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
-import httpx
+from backend.skills import load_skill
+from backend.web import MAX_SEARCH_RESULTS, fetch_url, web_search
+from backend.workspace import (
+    COMMAND_TIMEOUT,
+    GIT_ENV,
+    WORKSPACE,
+    cut_off,
+    matches_glob,
+    safe_path,
+    walk_files,
+    writable_path,
+)
+from backend.worktrees import worktree
 
-from backend import settings
-
-# The only folder the tools can reach; read once at startup, so changing it needs a restart.
-WORKSPACE = Path(settings.get("workspace")).expanduser().resolve()
-WORKSPACE.mkdir(parents=True, exist_ok=True)
-
-MAX_FILE_CHARS = 6000  # so one tool result can't fill the context
 MAX_RESULTS = 200
-SKIPPED_FOLDERS = {".git", "node_modules", ".venv", "__pycache__", ".next"}
 MAX_SEARCH_FILE_SIZE = 1_000_000  # bytes; skips logs and data dumps
 
 # Allowed programs, each with its only allowed first arguments (None = any).
@@ -49,9 +47,6 @@ ALLOWED_COMMANDS = {
 # Arguments that would let an allowed program change files or run other programs.
 BLOCKED_ARGUMENTS = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls"}
 SHELL_CHARACTERS = set(";&|<>`$\n")
-COMMAND_TIMEOUT = 15  # seconds
-# Stops git in workspace/ from finding Forgeline's own repository above it.
-GIT_ENV = {**os.environ, "GIT_CEILING_DIRECTORIES": str(WORKSPACE.parent)}
 PYTHON_TIMEOUT = 30  # seconds
 PYTHON = os.path.realpath(sys.executable)
 # macOS sandbox: no network, writes only in the workspace, and no reading the home folder (API keys).
@@ -63,63 +58,6 @@ PYTHON_SANDBOX = """(version 1)
 (deny file-read* (subpath (param "HOME")))
 (allow file-read-metadata)
 (allow file-read* (subpath (param "WORKSPACE")) (subpath (param "PYTHON_HOME")))"""
-FETCH_TIMEOUT = 15  # seconds
-MAX_FETCH_BYTES = 2_000_000
-MAX_REDIRECTS = 5
-SEARCH_URL = "https://html.duckduckgo.com/html/"
-MAX_SEARCH_RESULTS = 8
-SKIPPED_HTML_TAGS = {"script", "style", "noscript", "svg", "template"}
-BLOCK_HTML_TAGS = {
-    "p", "div", "br", "li", "tr", "pre", "table", "ul", "ol", "blockquote", "title",
-    "section", "article", "header", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
-}
-WORKTREES_FOLDER = "worktrees"  # inside each repo: worktrees/<branch>
-BRANCH_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-
-
-# ---- Helpers ----
-
-
-def cut_off(text: str) -> str:
-    if len(text) <= MAX_FILE_CHARS:
-        return text
-    return text[:MAX_FILE_CHARS] + f"\n... (cut off: {len(text)} characters in total)"
-
-
-def safe_path(path: str) -> Path:
-    """The sandbox check for every file tool; raises ValueError outside the workspace."""
-    # resolve() follows "..", absolute paths and symlinks, so all escapes land outside WORKSPACE.
-    target = (WORKSPACE / path).resolve()
-    if not target.is_relative_to(WORKSPACE):
-        raise ValueError(
-            f"{path} is outside the workspace. All file operations must stay inside the workspace folder."
-        )
-    return target
-
-
-def writable_path(path: str) -> Path:
-    """Like safe_path, but also refuses .git, where a change could break the repo or run hooks."""
-    target = safe_path(path)
-    if ".git" in target.relative_to(WORKSPACE).parts:
-        raise ValueError(f"{path} is inside .git, which cannot be changed.")
-    return target
-
-
-def walk_files(folder: Path) -> Iterator[Path]:
-    """Every file under folder, in a stable order, skipping SKIPPED_FOLDERS."""
-    for root, folders, files in os.walk(folder):
-        folders[:] = sorted(f for f in folders if f not in SKIPPED_FOLDERS)
-        for name in sorted(files):
-            yield Path(root) / name
-
-
-def matches_glob(relative_path: str, pattern: str) -> bool:
-    """fnmatch where every "**/" is optional, so src/**/*.py also matches src/app.py."""
-    first, *rest = pattern.split("**/")
-    for kept in product(["**/", ""], repeat=len(rest)):
-        if fnmatch(relative_path, first + "".join(k + piece for k, piece in zip(kept, rest))):
-            return True
-    return False
 
 
 # ---- Tools ----
@@ -306,251 +244,6 @@ def run_python(path: str) -> str:
         process.communicate()
         return f"Error: it ran longer than {PYTHON_TIMEOUT} seconds and was stopped."
     return f"Exit code {process.returncode}\n{cut_off(output or '(no output)')}"
-
-
-class PageText(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.parts: list[str] = []
-        self.skipping = 0
-
-    def handle_starttag(self, tag: str, attrs: list) -> None:
-        if tag in SKIPPED_HTML_TAGS:
-            self.skipping += 1
-        elif tag in BLOCK_HTML_TAGS:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in SKIPPED_HTML_TAGS:
-            self.skipping = max(0, self.skipping - 1)
-        elif tag in BLOCK_HTML_TAGS:
-            self.parts.append("\n")
-
-    def handle_data(self, data: str) -> None:
-        if not self.skipping:
-            self.parts.append(data)
-
-
-def html_to_text(html: str) -> str:
-    parser = PageText()
-    parser.feed(html)
-    parser.close()
-    lines = (" ".join(line.split()) for line in "".join(parser.parts).splitlines())
-    return "\n".join(line for line in lines if line)
-
-
-def check_url(url: str) -> None:
-    """Raises ValueError unless the URL is http(s) on a public address."""
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ValueError("only http and https URLs work.")
-    try:
-        addresses = {info[4][0] for info in socket.getaddrinfo(parts.hostname, None)}
-    except socket.gaierror:
-        raise ValueError(f"could not find {parts.hostname}.")
-    if not all(ipaddress.ip_address(address.split("%")[0]).is_global for address in addresses):
-        raise ValueError(f"{parts.hostname} is a local or private address.")
-
-
-def fetch_url(url: str) -> str:
-    """Read a web page as text."""
-    try:
-        for _ in range(MAX_REDIRECTS + 1):
-            check_url(url)
-            with httpx.stream("GET", url, timeout=FETCH_TIMEOUT, headers={"User-Agent": "Forgeline"}) as response:
-                if response.is_redirect:
-                    url = str(response.url.join(response.headers["location"]))
-                    continue
-                kind = response.headers.get("content-type", "")
-                if kind and not kind.startswith("text/") and "json" not in kind and "xml" not in kind:
-                    return f"Error: {url} is not a text page ({kind})."
-                body = bytearray()
-                for chunk in response.iter_bytes():
-                    body += chunk
-                    if len(body) > MAX_FETCH_BYTES:
-                        break
-                text = bytes(body[:MAX_FETCH_BYTES]).decode(response.encoding or "utf-8", errors="replace")
-                if "html" in kind:
-                    text = html_to_text(text)
-                return f"Status {response.status_code}\n{cut_off(text or '(empty page)')}"
-        return "Error: too many redirects."
-    except httpx.HTTPError as error:
-        return f"Error: could not fetch {url}: {error}"
-
-
-class SearchResults(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.results: list[dict] = []
-        self.field = ""
-
-    def handle_starttag(self, tag: str, attrs: list) -> None:
-        attributes = dict(attrs)
-        classes = (attributes.get("class") or "").split()
-        if tag == "a" and "result__a" in classes:
-            href = attributes.get("href") or ""
-            url = parse_qs(urlsplit(href).query).get("uddg", [href])[0]
-            self.results.append({"title": "", "url": url, "snippet": ""})
-            self.field = "title"
-        elif tag == "a" and "result__snippet" in classes and self.results:
-            self.field = "snippet"
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "a":
-            self.field = ""
-
-    def handle_data(self, data: str) -> None:
-        if self.field:
-            self.results[-1][self.field] += data
-
-
-def web_search(query: str) -> str:
-    """Search the web with DuckDuckGo."""
-    try:
-        response = httpx.post(SEARCH_URL, data={"q": query}, headers={"User-Agent": "Mozilla/5.0"}, timeout=FETCH_TIMEOUT)
-        response.raise_for_status()
-    except httpx.HTTPError as error:
-        return f"Error: the search failed: {error}"
-    parser = SearchResults()
-    parser.feed(response.text)
-    results = [r for r in parser.results if "duckduckgo.com/y.js" not in r["url"]][:MAX_SEARCH_RESULTS]
-    if not results:
-        return f"No results for {query}."
-    return "\n\n".join(
-        f"{i}. {' '.join(r['title'].split())}\n   {r['url']}\n   {' '.join(r['snippet'].split())}"
-        for i, r in enumerate(results, 1)
-    )
-
-
-# ---- Worktrees ----
-
-
-def git(repo: Path, *args: str) -> str:
-    """Run git in a repo; returns its output, or raises ValueError with git's error."""
-    result = subprocess.run(
-        ["git", *args], cwd=repo, env=GIT_ENV, capture_output=True, text=True, timeout=COMMAND_TIMEOUT
-    )
-    if result.returncode != 0:
-        raise ValueError(result.stderr.strip() or f"git {args[0]} failed")
-    return result.stdout
-
-
-def git_repo(path: str) -> Path:
-    """The repo at path; raises ValueError unless it's a git repo's main folder."""
-    repo = safe_path(path)
-    if not (repo / ".git").is_dir():  # a worktree has a .git file, not a folder
-        raise ValueError(f"{path} is not a git repository. Worktrees need one first (Forgeline doesn't run git init).")
-    return repo
-
-
-def list_worktrees(repo: Path) -> str:
-    lines = []
-    for line in git(repo, "worktree", "list").splitlines():
-        folder, rest = line.split(maxsplit=1)
-        path = Path(folder).resolve()
-        shown = path.relative_to(WORKSPACE).as_posix() if path.is_relative_to(WORKSPACE) else str(path)
-        lines.append(f"{shown}  {rest}")
-    return "\n".join(lines)
-
-
-def worktree(action: str, repo: str = ".", branch: str = "") -> str:
-    try:
-        folder = git_repo(repo)
-        if action == "list":
-            return list_worktrees(folder)
-        if action != "create":
-            return "Error: action must be create or list."
-        if not BRANCH_PATTERN.fullmatch(branch):
-            return "Error: give a branch name of letters, digits, dots, dashes or underscores, e.g. exp-a."
-        git(folder, "worktree", "add", f"{WORKTREES_FOLDER}/{branch}", "-b", branch)
-    except (ValueError, OSError, subprocess.TimeoutExpired) as error:
-        return f"Error: {error}"
-
-    # Keep the worktrees out of the main folder's git status.
-    exclude = folder / ".git" / "info" / "exclude"
-    exclude.parent.mkdir(exist_ok=True)
-    current = exclude.read_text(errors="replace") if exclude.exists() else ""
-    if f"/{WORKTREES_FOLDER}/" not in current:
-        with exclude.open("a") as file:
-            file.write(f"\n/{WORKTREES_FOLDER}/\n")
-    path = (folder / WORKTREES_FOLDER / branch).relative_to(WORKSPACE).as_posix()
-    return f"Created {path} on the new branch {branch}. Work there; the main folder is untouched.\n\n{list_worktrees(folder)}"
-
-
-def all_worktrees() -> str:
-    """Every repo in the workspace (itself, or a folder one level down) with its worktrees."""
-    repos = [WORKSPACE] + sorted(p for p in WORKSPACE.iterdir() if (p / ".git").is_dir())
-    found = [list_worktrees(repo) for repo in repos if (repo / ".git").is_dir()]
-    return "\n\n".join(found) or "No git repositories in the workspace."
-
-
-# ---- Skills ----
-
-SKILLS_FOLDER = "skills"  # relative to the workspace
-# Skills that ship with Forgeline; a workspace skill with the same name replaces one of these.
-BUNDLED_SKILLS = Path(__file__).parent.parent / "skills"
-
-
-def parse_front_matter(text: str) -> tuple[dict, str]:
-    parts = text.split("---", 2)
-    if not text.startswith("---") or len(parts) < 3:  # no front matter, or no closing ---
-        return {}, text.strip()
-    _, front_matter, instructions = parts
-    fields = {}
-    for line in front_matter.strip().splitlines():
-        key, colon, value = line.partition(":")
-        if colon:
-            fields[key.strip()] = value.strip().strip("\"'")
-    return fields, instructions.strip()
-
-
-def find_skills() -> dict[str, dict]:
-    """Every skill by name, read on each call; workspace skills override bundled ones."""
-    skills = {}
-    for file in sorted(BUNDLED_SKILLS.glob("*/SKILL.md")):
-        try:
-            add_skill(skills, file, file.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            continue
-    try:
-        folder = safe_path(SKILLS_FOLDER)
-    except ValueError:
-        return skills  # skills/ is a symlink pointing outside the workspace
-    for file in sorted(folder.glob("*/SKILL.md")):
-        try:
-            # safe_path again: a skill folder could be a symlink pointing outside.
-            add_skill(skills, file, safe_path(str(file.relative_to(WORKSPACE))).read_text(encoding="utf-8"))
-        except (ValueError, OSError, UnicodeDecodeError):
-            continue
-    return skills
-
-
-def add_skill(skills: dict[str, dict], file: Path, text: str) -> None:
-    fields, instructions = parse_front_matter(text)
-    name = fields.get("name") or file.parent.name
-    skills[name] = {"description": fields.get("description", ""), "instructions": instructions}
-
-
-def skills_prompt() -> str:
-    skills = find_skills()
-    if not skills:
-        return ""
-    lines = "\n".join(f"- {name}: {skill['description']}" for name, skill in skills.items())
-    return (
-        "Skills:\n"
-        "Skills hold detailed instructions for specific tasks. Only their names and "
-        "descriptions are listed here. When a task matches a skill, call load_skill "
-        "with its name first, then follow its instructions.\n"
-        f"{lines}"
-    )
-
-
-def load_skill(skill: str) -> str:
-    skills = find_skills()
-    if skill not in skills:
-        available = ", ".join(skills) or "none"
-        return f"Error: there is no skill called {skill}. Available skills: {available}."
-    return cut_off(skills[skill]["instructions"]) or "(this skill has no instructions)"
 
 
 # ---- Tool schemas ----

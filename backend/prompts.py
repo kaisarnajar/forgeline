@@ -2,7 +2,9 @@ import platform
 from pathlib import Path
 
 from backend import agent_types, tool_search
-from backend.tools import WORKSPACE, WORKTREES_FOLDER, cut_off, safe_path, skills_prompt, walk_files
+from backend.skills import skills_prompt
+from backend.workspace import WORKSPACE, cut_off, safe_path, walk_files
+from backend.worktrees import WORKTREES_FOLDER
 
 # Read on every request, so edits apply to the next message without a restart.
 SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"

@@ -12,7 +12,8 @@ from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
-from backend.tools import ToolRegistry, cut_off
+from backend.tools import ToolRegistry
+from backend.workspace import cut_off
 
 # Outside the workspace, so the agent can't change which servers and tools it has.
 CONFIG_FILE = Path(os.getenv("FORGELINE_MCP_CONFIG", Path(__file__).parent.parent / "mcp.json"))

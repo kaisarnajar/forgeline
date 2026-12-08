@@ -227,7 +227,8 @@ Click **Settings** in the header (or type `/settings`) to change the model, API
 URL and key, limits, approval mode and workspace, and to edit `mcp.json` and
 `hooks.json`. Most changes apply at once; MCP servers apply on **Reconnect**,
 and the workspace after a restart. The page saves to `settings.json` (ignored
-by git, readable only by you, since it can hold an API key).
+by git, readable only by you, since it can hold an API key);
+[settings.example.json](settings.example.json) shows every setting.
 
 Each setting comes from `settings.json`, else its environment variable, else its
 default. So these still work, set before starting the backend:

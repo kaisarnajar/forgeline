@@ -98,6 +98,15 @@ not something already done.
 
 Reply with only that message, no quotes. If there is no clear next step, reply NONE."""
 
+TITLE_PROMPT = """\
+You name a chat for a sidebar list, from the user's first message.
+
+Write a short title of 2 to 6 words that says what the chat is about, like "Latest stable Python \
+release" or "Fix login page bug". Capitalize only the first word and names. No quotes and no \
+period at the end.
+
+Reply with only the title."""
+
 SAFETY_PROMPT = """\
 You check messages sent to Forgeline, an AI coding agent that works on files in a \
 sandboxed workspace. Decide whether the user's message asks for something clearly harmful: \

@@ -60,10 +60,10 @@ Then open http://localhost:3000.
 
 ![A plan with five finished steps](docs/screenshots/plan.png)
 
-**Tools:** read, write, edit, delete, move, list and search files; `run_command`
-(an allowed list like `ls`, `grep`, `git status`); `run_python`; `fetch_url` and
-`web_search`; `load_skill` / `unload_skill`; `worktree`; plus `run_subagents`,
-`check_background`, `team` and `tool_search`.
+**Tools:** read, write, edit, delete, move, list and search files; `run_command` (an
+allowed list like `ls`, `grep`, `git status`); `run_python`; `fetch_url` (pages are
+cached for a day) and `web_search`; `load_skill` / `unload_skill`; `worktree`; plus
+`run_subagents`, `check_background`, `team` and `tool_search`.
 
 ## Safety
 

@@ -3,6 +3,10 @@
 import ipaddress
 import re
 import socket
+import threading
+import time
+from collections import OrderedDict
+from datetime import datetime
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,6 +17,8 @@ from backend.workspace import cut_off
 FETCH_TIMEOUT = 15  # seconds
 MAX_FETCH_BYTES = 2_000_000
 MAX_REDIRECTS = 5
+CACHE_SECONDS = 24 * 60 * 60  # a fetched page is reused for a day
+MAX_CACHED_PAGES = 500  # the oldest-used go first; each is at most 6,000 characters
 SEARCH_URL = "https://html.duckduckgo.com/html/"
 MAX_SEARCH_RESULTS = 8
 SKIPPED_HTML_TAGS = {"script", "style", "noscript", "svg", "template"}
@@ -31,6 +37,10 @@ INJECTION = re.compile(
     re.IGNORECASE,
 )
 FRAME_TAGS = re.compile(r"</?untrusted_[a-z_]*>", re.IGNORECASE)  # so a page can't close its own frame
+
+# URL -> {"url", "status", "text", "fetched"}; shared by every agent, so sub agents reuse each other's pages.
+cache: OrderedDict[str, dict] = OrderedDict()
+cache_lock = threading.Lock()
 
 
 class PageText(HTMLParser):
@@ -91,7 +101,47 @@ def check_url(url: str) -> None:
 
 
 def fetch_url(url: str) -> str:
-    """Read a web page as text."""
+    """Read a web page as text; a page fetched in the last day comes from the cache."""
+    page = cached_page(url)
+    from_cache = page is not None
+    if page is None:
+        page = download(url)
+        if isinstance(page, str):  # an error message, never cached
+            return page
+        remember(url, page)
+    if found := INJECTION.search(page["text"]):
+        return quarantine_note(page["url"], found.group())
+    status = f"Status {page['status']}"
+    if from_cache:
+        status += f" (from the cache, fetched at {datetime.fromtimestamp(page['fetched']):%H:%M})"
+    return frame("page", page["url"], f"{status}\n{page['text']}")
+
+
+def cached_page(url: str) -> dict | None:
+    """The page fetched from this URL in the last day, or None."""
+    with cache_lock:
+        page = cache.get(url)
+        if page is None:
+            return None
+        if time.time() - page["fetched"] > CACHE_SECONDS:
+            del cache[url]
+            return None
+        cache.move_to_end(url)  # recently used, so it's kept longest
+        return page
+
+
+def remember(url: str, page: dict) -> None:
+    if not 200 <= page["status"] < 300:
+        return  # an error page, like a 404 or a 503, may work next time
+    with cache_lock:
+        cache[url] = page
+        cache.move_to_end(url)
+        while len(cache) > MAX_CACHED_PAGES:
+            cache.popitem(last=False)
+
+
+def download(url: str) -> dict | str:
+    """Fetch a page and extract its text, following redirects; an error message if that fails."""
     try:
         for _ in range(MAX_REDIRECTS + 1):
             check_url(url)
@@ -111,9 +161,7 @@ def fetch_url(url: str) -> str:
                 if "html" in kind:
                     text = html_to_text(text)
                 text = cut_off(text or "(empty page)")
-                if found := INJECTION.search(text):
-                    return quarantine_note(url, found.group())
-                return frame("page", url, f"Status {response.status_code}\n{text}")
+                return {"url": url, "status": response.status_code, "text": text, "fetched": time.time()}
         return "Error: too many redirects."
     except httpx.HTTPError as error:
         return f"Error: could not fetch {url}: {error}"

@@ -1,11 +1,14 @@
-"""Deep research: clarify, write a brief and a JSON plan, run researchers in parallel, then write a cited report."""
+"""Deep research: clarify, write a brief and a JSON plan, run researchers in parallel, then write and check a cited report."""
 
 import json
 import re
 import threading
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+
+import httpx
 
 from backend import web
 from backend.agent import card_labels, run_cards
@@ -17,10 +20,13 @@ from backend.prompts import (
     CLARIFY_PROMPT,
     CLARIFY_TEXT,
     NO_FINDINGS_TEXT,
+    REPAIR_PROMPT,
     RESEARCH_PLAN_PROMPT,
     RESEARCH_PLAN_RETRY,
     RESEARCH_REPORT_PROMPT,
     RESEARCHER_TASK,
+    UNSUPPORTED_TEXT,
+    VERIFY_PROMPT,
 )
 from backend.workspace import safe_path
 
@@ -28,6 +34,11 @@ MAX_SUBTASKS = 4  # the sub agent limit
 MAX_SEARCHES, MAX_FETCHES = 5, 7  # per researcher, as in the lecture
 RECENT = 6  # messages: enough for a question and the answers to its clarifying questions
 NOTES_FOLDER = "research"  # in the workspace, so the agent can read past research
+MAX_CHECKS = 20  # cited sentences checked per report
+CHECKS_AT_ONCE = 5
+AROUND_QUOTE = 1500  # characters of the page kept on each side of a researcher's quote
+MAX_EXCERPT = 8000  # characters per cited page sent to the checker
+CITATION = re.compile(r"\[(\d+)\]")
 
 
 def run(
@@ -95,6 +106,17 @@ def run(
             yield {kind: piece}
     sources_list = "\n\n## Sources\n\n" + "\n".join(f"{n}. {url}" for n, url in enumerate(sources, 1))
     yield {"text": sources_list}
+    (folder / "draft.md").write_text(report.strip() + sources_list + "\n")
+    if not stop.is_set():
+        yield {"section": "Checking citations"}
+        verdicts = check_citations(report, findings, sources, folder, steps)
+        (folder / "verify.json").write_text(json.dumps(verdicts, indent=2) + "\n")
+        failures = [v for v in verdicts if v["verdict"] == "not_supported"]
+        checked, fixed = repair(report, failures, len(sources), steps) if failures else (report, False)
+        yield {"text": check_summary(verdicts, fixed)}
+        if checked != report:
+            report = checked
+            yield {"text": "\n\n" + report.strip() + sources_list}
     (folder / "report.md").write_text(report.strip() + sources_list + "\n")
     yield {"text": f"\n\n*Saved to `{folder.relative_to(folder.parent.parent).as_posix()}/report.md`.*"}
 
@@ -194,6 +216,86 @@ def report_input(brief: str, findings: list[dict], sources: list[str], open_ques
     listed = "\n".join(f"[{n}] {url}" for n, url in enumerate(sources, 1))
     questions = "\n".join(f"- {q}" for q in open_questions) or "- none"
     return f"Research brief:\n{brief}\n\nSources:\n{listed}\n\nFindings:\n{facts}\n\nOpen questions:\n{questions}"
+
+
+def check_citations(
+    report: str, findings: list[dict], sources: list[str], folder: Path, steps: list[dict]
+) -> list[dict]:
+    """A verdict for each checked sentence: supported, not_supported or unchecked."""
+    sentences = cited_sentences(report)
+    pages = [(folder / "sources" / f"{n}.txt").read_text() for n in range(1, len(sources) + 1)]
+    with ThreadPoolExecutor(CHECKS_AT_ONCE) as pool:
+        return list(pool.map(lambda s: verify(s, evidence(s, findings, sources, pages), steps), sentences))
+
+
+def cited_sentences(report: str) -> list[str]:
+    """The report's sentences and table rows that cite a source, ones with numbers first, at most MAX_CHECKS."""
+    sentences = []
+    for line in report.splitlines():
+        pieces = [line] if line.lstrip().startswith("|") else re.split(r"(?<=[.!?])\s+", line)
+        sentences += [piece.strip() for piece in pieces if CITATION.search(piece)]
+    sentences = list(dict.fromkeys(sentences))
+    sentences.sort(key=lambda s: not re.search(r"\d", CITATION.sub("", s)))  # numbers and dates are wrong most often
+    return sentences[:MAX_CHECKS]
+
+
+def evidence(sentence: str, findings: list[dict], sources: list[str], pages: list[str]) -> str | None:
+    """Excerpts of each page the sentence cites; None if it cites a source that doesn't exist."""
+    parts = []
+    for n in dict.fromkeys(int(number) for number in CITATION.findall(sentence)):
+        if not 1 <= n <= len(sources):
+            return None
+        quotes = [f["quote"] for f in findings if f["url"] == sources[n - 1] and f["quote"]]
+        parts.append(f"[{n}] {sources[n - 1]}\n{excerpt(pages[n - 1], quotes)}")
+    return "\n\n".join(parts)
+
+
+def excerpt(page: str, quotes: list[str]) -> str:
+    """The parts of a page around the researchers' quotes, or its start if no quote is found."""
+    text = " ".join(page.split())
+    pieces = []
+    for quote in quotes:
+        at = text.find(" ".join(quote.split())[:80])  # quotes are often trimmed or reflowed
+        if at != -1:
+            pieces.append(text[max(0, at - AROUND_QUOTE):at + len(quote) + AROUND_QUOTE])
+    return ("\n…\n".join(pieces) or text)[:MAX_EXCERPT]
+
+
+def verify(sentence: str, excerpts: str | None, steps: list[dict]) -> dict:
+    if excerpts is None:
+        return {"sentence": sentence, "verdict": "not_supported", "reason": "It cites a source number that doesn't exist."}
+    try:
+        reply = ask_model(VERIFY_PROMPT, f"Sentence:\n{sentence}\n\nCited pages:\n{excerpts}", steps, "verify")
+    except httpx.HTTPError:
+        reply = ""
+    data = parse_json(reply) or {}
+    verdict = data.get("verdict")
+    if verdict not in ("supported", "not_supported"):
+        verdict = "unchecked"  # a broken check must never remove a true fact
+    return {"sentence": sentence, "verdict": verdict, "reason": str(data.get("reason") or "")}
+
+
+def repair(report: str, failures: list[dict], source_count: int, steps: list[dict]) -> tuple[str, bool]:
+    """The report with its unsupported sentences fixed, or if the fix is unusable, with them listed; and if it was fixed."""
+    listed = "\n".join(f'- "{f["sentence"]}" ({f["reason"]})' for f in failures)
+    text = f"Report:\n{report}\n\nUnsupported sentences:\n{listed}"
+    try:
+        fixed = ask_model(REPAIR_PROMPT, text, steps, "repair", main=True)
+    except httpx.HTTPError:
+        fixed = ""
+    if fixed and all(1 <= int(n) <= source_count for n in CITATION.findall(fixed)):
+        return fixed, True
+    return report.strip() + UNSUPPORTED_TEXT.format(sentences="\n".join(f"- {f['sentence']}" for f in failures)), False
+
+
+def check_summary(verdicts: list[dict], fixed: bool) -> str:
+    counts = {kind: sum(v["verdict"] == kind for v in verdicts) for kind in ("supported", "not_supported", "unchecked")}
+    line = f"{counts['supported']} of {len(verdicts)} checked sentences supported by their sources"
+    if counts["unchecked"]:
+        line += f", {counts['unchecked']} couldn't be checked"
+    if counts["not_supported"]:
+        line += f"; {counts['not_supported']} {'fixed below' if fixed else 'not supported, listed below'}"
+    return line + "."
 
 
 def notes_folder(question: str) -> Path:

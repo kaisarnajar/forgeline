@@ -197,6 +197,23 @@ Rules:
 - After each fact, cite its source number in brackets, like [2]. Cite only the numbered sources.
 - Say plainly where sources disagree or where something couldn't be found.
 - Don't write a sources list; it's added after your report."""
+VERIFY_PROMPT = """\
+You check one sentence of a research report against excerpts of the pages it cites.
+
+"supported": the excerpts state what the sentence says, including every number, date and name.
+"not_supported": the excerpts say something else, say less, or don't mention it.
+
+Reply with only JSON: {"verdict": "supported" or "not_supported", "reason": "one short sentence"}"""
+REPAIR_PROMPT = """\
+You fix a research report. Some of its sentences aren't supported by the pages they cite; \
+each comes with the reason.
+
+Rewrite each one so it says only what its source supports, or remove it if nothing is left. \
+Keep everything else exactly as it is, including the [n] citations. Don't add new facts or a \
+sources list.
+
+Reply with only the fixed report in Markdown."""
+UNSUPPORTED_TEXT = "\n\n**Not supported by their sources** (the report couldn't be fixed):\n\n{sentences}"
 NO_FINDINGS_TEXT = (
     "The researchers found no usable sources (every finding needs a page they actually read), so there's no report."
 )

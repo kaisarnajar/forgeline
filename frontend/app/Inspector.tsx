@@ -20,7 +20,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "report"; // summary = compaction; safety = the check on each new message
+  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "report" | "verify" | "repair"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
 };
 
@@ -56,6 +56,8 @@ const LABELS: Partial<Record<Step["purpose"], string>> = {
   brief: "Research brief call",
   research_plan: "Research plan call",
   report: "Report call",
+  verify: "Citation check",
+  repair: "Report repair call",
 };
 
 const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
@@ -66,7 +68,9 @@ const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
   clarify: "Clear enough to research?",
   brief: "Research brief (saved as brief.md)",
   research_plan: "Research plan (checked, then saved as plan.json)",
-  report: "Report (streamed to the chat, saved as report.md)",
+  report: "Report (streamed to the chat, saved as draft.md)",
+  verify: "Verdict (saved in verify.json)",
+  repair: "Fixed report (saved as report.md)",
 };
 
 function outcome(step: Step) {
@@ -93,6 +97,10 @@ function outcome(step: Step) {
       return "→ plan";
     case "report":
       return "→ report";
+    case "verify":
+      return /"not_supported"/.test(text) ? "→ not supported" : /"supported"/.test(text) ? "→ supported" : "→ unchecked";
+    case "repair":
+      return "→ fixed report";
   }
   return step.subagent ? "→ result" : "→ answer";
 }
@@ -105,6 +113,8 @@ function about(turn: Turn, step: Step, callNumber: number) {
   if (step.purpose === "brief") return "The question was rewritten into a research brief for the researchers.";
   if (step.purpose === "research_plan") return "The brief was split into a JSON plan: one subtask per researcher.";
   if (step.purpose === "report") return "The researchers' findings, with numbered sources, were sent to write the cited report.";
+  if (step.purpose === "verify") return "One cited sentence of the report was checked against excerpts of the pages it cites.";
+  if (step.purpose === "repair") return "The report was sent back with its unsupported sentences, to fix or remove them.";
   if (step.purpose === "summary") {
     return turn.user === "/compact"
       ? "You ran /compact, so the whole chat was sent to the model to be summarized."

@@ -122,10 +122,10 @@ def stream_model(
         yield "tool_call", call
 
 
-def ask_model(prompt: str, text: str, steps: list[dict], purpose: str) -> str:
-    """One call with no tools (a summary, the safety check, a suggestion) on the side model: its text answer."""
+def ask_model(prompt: str, text: str, steps: list[dict], purpose: str, main: bool = False) -> str:
+    """One call with no tools: its text answer. The side model by default; main=True for planning and writing."""
     request = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
-    stream = stream_model(request, steps, [], purpose, settings.get("side_model"))
+    stream = stream_model(request, steps, [], purpose, "" if main else settings.get("side_model"))
     return "".join(piece for kind, piece in stream if kind == "text").strip()
 
 

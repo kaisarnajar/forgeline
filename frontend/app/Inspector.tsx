@@ -20,7 +20,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion"; // summary = compaction; safety = the check on each new message
+  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "report"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
 };
 
@@ -52,6 +52,10 @@ const LABELS: Partial<Record<Step["purpose"], string>> = {
   safety: "Safety check",
   summary: "Summary call",
   suggestion: "Suggestion call",
+  clarify: "Clarify call",
+  brief: "Research brief call",
+  research_plan: "Research plan call",
+  report: "Report call",
 };
 
 const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
@@ -59,6 +63,10 @@ const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
   safety: "Verdict",
   summary: "Summary (sent instead of the earlier messages from now on)",
   suggestion: "Suggested next prompt (shown in the input box)",
+  clarify: "Clear enough to research?",
+  brief: "Research brief (saved as brief.md)",
+  research_plan: "Research plan (checked, then saved as plan.json)",
+  report: "Report (streamed to the chat, saved as report.md)",
 };
 
 function outcome(step: Step) {
@@ -77,6 +85,14 @@ function outcome(step: Step) {
       return "→ summary";
     case "suggestion":
       return "→ next prompt";
+    case "clarify":
+      return /"clear"\s*:\s*false/.test(text) ? "→ questions" : "→ clear";
+    case "brief":
+      return "→ brief";
+    case "research_plan":
+      return "→ plan";
+    case "report":
+      return "→ report";
   }
   return step.subagent ? "→ result" : "→ answer";
 }
@@ -85,6 +101,10 @@ function about(turn: Turn, step: Step, callNumber: number) {
   if (step.purpose === "plan") return "Your request was sent to the model to split into steps, or to reply NO PLAN if it is small.";
   if (step.purpose === "safety") return "Your message was first checked for harmful requests: SAFE carries on, UNSAFE is refused.";
   if (step.purpose === "suggestion") return "After the reply, the latest messages were sent so the model could guess your next prompt.";
+  if (step.purpose === "clarify") return "Research first checks whether the question is clear, or whether to ask you something.";
+  if (step.purpose === "brief") return "The question was rewritten into a research brief for the researchers.";
+  if (step.purpose === "research_plan") return "The brief was split into a JSON plan: one subtask per researcher.";
+  if (step.purpose === "report") return "The researchers' findings, with numbered sources, were sent to write the cited report.";
   if (step.purpose === "summary") {
     return turn.user === "/compact"
       ? "You ran /compact, so the whole chat was sent to the model to be summarized."

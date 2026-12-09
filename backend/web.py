@@ -134,8 +134,9 @@ def remember(url: str, page: dict) -> None:
     if not 200 <= page["status"] < 300:
         return  # an error page, like a 404 or a 503, may work next time
     with cache_lock:
-        cache[url] = page
-        cache.move_to_end(url)
+        for key in {url, page["url"]}:  # the asked URL, and the final one after redirects
+            cache[key] = page
+            cache.move_to_end(key)
         while len(cache) > MAX_CACHED_PAGES:
             cache.popitem(last=False)
 

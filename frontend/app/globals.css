@@ -314,6 +314,7 @@ button.ghost:hover {
 .inspector-call.summary { --dot: var(--part-summary); }
 .inspector-call.safety { --dot: var(--error); }
 .inspector-call.suggestion { --dot: var(--part-answers); }
+.inspector-call.clarify, .inspector-call.brief, .inspector-call.research_plan, .inspector-call.report { --dot: var(--response); }
 .inspector-call.sub { --dot: var(--tool-result); }
 
 .inspector-dot {

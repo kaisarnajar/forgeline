@@ -140,6 +140,67 @@ You shorten tool results from earlier steps of a task, so later steps can still 
 Keep one entry per tool call, with its name and file or command. For each, keep what a later \
 step would need: what a file contains or does, important names and values, and any errors. \
 Drop the rest. Under 500 words, plain text."""
+CLARIFY_PROMPT = """\
+You decide whether a research question is clear enough to research on the web. Read the \
+conversation; the user's latest message is the question, or their answers to questions asked earlier.
+
+Ask only if the answer would change the research a lot, like the region, the time span, or \
+what it is for. Don't ask about details a report can cover anyway.
+
+Reply with only JSON: {"clear": true}, or {"clear": false, "questions": ["one short question", ...]} \
+with at most 3 questions."""
+CLARIFY_TEXT = (
+    "Before I start researching, a few questions:\n\n{questions}\n\nAnswer them with /research and your answers."
+)
+
+BRIEF_PROMPT = """\
+You turn a research question into a research brief for a team of web researchers. Read the \
+conversation; use the user's answers to any earlier questions.
+
+Write the brief in plain text, under 200 words:
+- the question, restated precisely
+- what to cover, and what is out of scope
+- which facts to separate from opinions
+- if it asks "which is best", to recommend by use case rather than pick one winner"""
+
+RESEARCH_PLAN_PROMPT = """\
+You split a research brief into subtasks for 1 to 4 web researchers who work in parallel and \
+can't see each other's work. Use 1 subtask for a simple fact, one per subject for a comparison, \
+and up to 4 for a broad survey.
+
+Reply with only JSON in this format:
+{"subtasks": [{"objective": "one sentence",
+               "queries": ["1 to 3 starting searches"],
+               "deliverable": "what the finding must contain",
+               "budget": {"searches": 5, "fetches": 7}}],
+ "sufficiency": "what done looks like for the whole brief"}
+
+A budget is at most 5 searches and 7 fetches; give less to an easy subtask."""
+RESEARCH_PLAN_RETRY = "{brief}\n\nYour last plan couldn't be used: {problem}. Reply with only the JSON plan."
+
+RESEARCHER_TASK = """\
+Research brief, for context:
+{brief}
+
+Your part: {objective}
+Start with these searches: {queries}
+Your finding must contain: {deliverable}"""
+
+RESEARCH_REPORT_PROMPT = """\
+You write a research report from the researchers' findings, for the user who asked the question.
+
+Write Markdown with: a short summary first, then the body, a comparison table when it fits, \
+and open questions last.
+
+Rules:
+- Use only the findings. Never add facts that aren't in them.
+- After each fact, cite its source number in brackets, like [2]. Cite only the numbered sources.
+- Say plainly where sources disagree or where something couldn't be found.
+- Don't write a sources list; it's added after your report."""
+NO_FINDINGS_TEXT = (
+    "The researchers found no usable sources (every finding needs a page they actually read), so there's no report."
+)
+
 REPORT_PROMPT = (
     "All steps have run. Briefly tell me what was done, as a short list. Base it only on what "
     "the steps actually did with their tools, and say plainly if anything failed or is missing."

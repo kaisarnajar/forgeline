@@ -68,6 +68,23 @@ allowed list like `ls`, `grep`, `git status`); `run_python`; `fetch_url` (pages 
 cached for a day) and `web_search`; `load_skill` / `unload_skill`; `worktree`; plus
 `run_subagents`, `check_background`, `team` and `tool_search`.
 
+## Deep research
+
+`/research <question>` researches a question on the web and writes a report in which
+every fact is cited.
+
+1. **Clarify** (side model): a vague question gets up to 3 questions back first.
+2. **Brief and plan** (main model): the question becomes a brief, then a JSON plan of 1
+   to 4 subtasks, checked in code, with budgets of at most 5 searches and 7 fetches.
+3. **Research**: one [researcher](agents/researcher.md) sub agent per subtask, in
+   parallel. A finding counts only if its page was really fetched.
+4. **Report** (main model): written from the findings only, with `[n]` citations and a
+   numbered sources list.
+
+Each run saves its notes to `workspace/research/<date>-<slug>/` (`brief.md`,
+`plan.json`, `findings/`, `sources/`, `report.md`), which is kept out of git, so the
+agent can read past research later.
+
 ## Safety
 
 - **Sandbox.** File tools only reach [workspace/](workspace/). Commands run one at a
@@ -123,7 +140,7 @@ reason), anything else is shown as failed. `matcher` is a regex on the tool name
   next-prompt suggestions (Tab), saved chats in the sidebar (in memory for now),
   and a model picker.
 - **Slash commands:** `/inspect`, `/clear`, `/model`, `/tokens`, `/compact`,
-  `/plan`, `/worktrees`, `/approval`, `/mcp`, `/hooks`, `/settings`.
+  `/plan`, `/research`, `/worktrees`, `/approval`, `/mcp`, `/hooks`, `/settings`.
 - `python client.py "Hello!"` sends one message from the terminal.
 
 ![Inspect showing a teammate's write_file call](docs/screenshots/inspect.png)

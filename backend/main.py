@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import approvals, chats, hooks, jobs, mcp_client, model, settings, team
+from backend import approvals, chats, hooks, jobs, mcp_client, model, research, settings, team
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
@@ -45,6 +45,7 @@ class ChatRequest(BaseModel):
     messages: list[Message]
     session_id: str = "default"
     plan: bool = False  # /plan: always plan, instead of letting the planner decide
+    research: bool = False  # /research: a deep research run instead of a normal reply
     notification: bool = False  # the last message is a finished job's report: no planning
     approval: bool = False  # approval mode: tools that change things wait for the user
 
@@ -109,7 +110,10 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 if refused:
                     yield event({"text": refused})
                     return
-                loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
+                if request.research:
+                    loop = research.run(messages, turn["steps"], stop, ask)
+                else:
+                    loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
             else:
                 loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask)
             for data in loop:

@@ -303,9 +303,20 @@ def run_subagents(
     if isinstance(parsed, str):
         return parsed
     tasks, types, budgets = parsed
+    results = yield from run_cards(tasks, types, budgets, steps, stop, ask)
+    return "\n\n".join(
+        f"Sub agent {i + 1} ({task}):\n{result or 'Not finished.'}"
+        for i, (task, (result, _)) in enumerate(zip(tasks, results))
+    )
 
-    yield {"agents": card_labels(tasks, types)}
-    results = [""] * len(tasks)
+
+def run_cards(
+    tasks: list[str], types: list[str], budgets: list[dict[str, int]], steps: list[dict],
+    stop: threading.Event, ask: Ask | None, labels: list[str] | None = None,
+) -> Generator[dict, None, list[tuple[str, bool]]]:
+    """Run sub agents in parallel and wait, updating the Sub agents card; returns each one's (answer, finished)."""
+    yield {"agents": labels or card_labels(tasks, types)}
+    results = [("", False)] * len(tasks)
     with ThreadPoolExecutor(len(tasks)) as pool:
         jobs = {pool.submit(run_subagent, task, i + 1, steps, types[i], stop, ask, budgets[i]): i
             for i, task in enumerate(tasks)}
@@ -313,13 +324,9 @@ def run_subagents(
             yield {"agent": {"index": i, "status": "running"}}
         for job in as_completed(jobs):
             i = jobs[job]
-            results[i], finished = job.result()
-            yield {"agent": {"index": i, "status": "done" if finished else "failed"}}
-
-    return "\n\n".join(
-        f"Sub agent {i + 1} ({task}):\n{result or 'Not finished.'}"
-        for i, (task, result) in enumerate(zip(tasks, results))
-    )
+            results[i] = job.result()
+            yield {"agent": {"index": i, "status": "done" if results[i][1] else "failed"}}
+    return results
 
 
 def agent_setup(agent_type: str) -> tuple[list[dict], dict[str, dict], str, str]:

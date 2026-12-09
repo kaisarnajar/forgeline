@@ -72,11 +72,12 @@ export default function ChatPage() {
     setInput("");
     // "/plan <task>" plans the task first, then does it step by step.
     if (text.startsWith("/plan ")) sendMessage(text.slice(6).trim(), true);
+    else if (text.startsWith("/research ")) sendMessage(text.slice(10).trim(), false, false, true);
     else sendMessage(text);
   }
 
   // notification: text is a finished job's report, sent so the main agent can act on it.
-  async function sendMessage(text: string, plan = false, notification = false) {
+  async function sendMessage(text: string, plan = false, notification = false, research = false) {
     const sent: ChatMessage = { role: notification ? "notification" : "user", text };
     unsaved.current = true;
     setLoading(true);
@@ -93,7 +94,7 @@ export default function ChatPage() {
     setReplying(true);
     try {
       const history = toHistory([...messages, sent]);
-      await streamChat({ messages: history, session_id: sessionId, plan, notification, approval: approvalMode }, handleEvent, abort.signal);
+      await streamChat({ messages: history, session_id: sessionId, plan, research, notification, approval: approvalMode }, handleEvent, abort.signal);
       suggestFor.current = sessionId;
     } catch (error) {
       if (abort.signal.aborted) {
@@ -367,6 +368,7 @@ export default function ChatPage() {
     { name: "/tokens", description: "Show where the chat's tokens go", run: toggleBreakdown },
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
     { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
+    { name: "/research", description: "Research a question on the web and write a cited report", run: () => setInput("/research ") },
     { name: "/worktrees", description: "List the git worktrees in the workspace", run: () => showListing("/worktrees", "worktrees") },
     { name: "/mcp", description: "List the MCP servers and their tools", run: () => showListing("/mcp", "MCP servers") },
     { name: "/hooks", description: "List the hooks that run at each event", run: () => showListing("/hooks", "hooks") },

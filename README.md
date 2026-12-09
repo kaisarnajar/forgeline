@@ -73,6 +73,10 @@ Then open http://localhost:3000.
 - **Approval mode** (on by default). Before a tool that changes something runs, a
   card asks you to Allow or Deny it, for sub agents and teammates too.
 - **Safety check.** One quick model call refuses clearly harmful requests first.
+- **Untrusted web content.** Pages and search results reach the model inside an
+  `<untrusted_...>` frame, as data rather than instructions. A page that tries to
+  give the agent orders ("ignore all previous instructions") is quarantined: the
+  model gets only a note.
 
 ## MCP servers
 

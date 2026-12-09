@@ -57,6 +57,7 @@ export default function ChatPage() {
 
   const [approvalMode, setApprovalMode] = useState(true); // ask before tools that change things
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [researchMode, setResearchMode] = useState(false); // every message starts a research run
   const answered = useRef(new Set<number>()); // so a poll in flight doesn't bring a card back
 
   function addMessage(role: ChatMessage["role"], text: string) {
@@ -73,7 +74,7 @@ export default function ChatPage() {
     // "/plan <task>" plans the task first, then does it step by step.
     if (text.startsWith("/plan ")) sendMessage(text.slice(6).trim(), true);
     else if (text.startsWith("/research ")) sendMessage(text.slice(10).trim(), false, false, true);
-    else sendMessage(text);
+    else sendMessage(text, false, false, researchMode);
   }
 
   // notification: text is a finished job's report, sent so the main agent can act on it.
@@ -216,6 +217,17 @@ export default function ChatPage() {
     );
   }
 
+  function toggleResearch() {
+    const on = !researchMode;
+    setResearchMode(on);
+    addMessage(
+      "info",
+      on
+        ? "Research mode on: every message starts a web research run with a cited report."
+        : "Research mode off: messages go to Forgeline as usual.",
+    );
+  }
+
   function setTaskStatus(role: "plan" | "agents", index: number, status: Task["status"]) {
     setMessages((prev) => {
       const at = prev.findLastIndex((m) => m.role === role);
@@ -262,6 +274,7 @@ export default function ChatPage() {
     moves.current++;
     setInbox([]); // undelivered reports are picked up again from /jobs when we come back
     setApprovals([]);
+    setResearchMode(false);
     setTurns([]);
     setSelected(null);
     setUsage(null);
@@ -368,7 +381,7 @@ export default function ChatPage() {
     { name: "/tokens", description: "Show where the chat's tokens go", run: toggleBreakdown },
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
     { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
-    { name: "/research", description: "Research a question on the web and write a cited report", run: () => setInput("/research ") },
+    { name: "/research", description: "Turn research mode on or off; /research <question> researches once", run: toggleResearch },
     { name: "/worktrees", description: "List the git worktrees in the workspace", run: () => showListing("/worktrees", "worktrees") },
     { name: "/mcp", description: "List the MCP servers and their tools", run: () => showListing("/mcp", "MCP servers") },
     { name: "/hooks", description: "List the hooks that run at each event", run: () => showListing("/hooks", "hooks") },
@@ -622,6 +635,15 @@ export default function ChatPage() {
               autoComplete="off"
               autoFocus
             />
+            <button
+              type="button"
+              className={`research-toggle ${researchMode ? "on" : ""}`}
+              onClick={toggleResearch}
+              aria-pressed={researchMode}
+              title="Research mode: every message starts a web research run"
+            >
+              Research
+            </button>
             {replying ? (
               // type="button": Enter still submits the form, so /inspect works mid-reply.
               <button type="button" className="send-button stop-button" onClick={stopReply} aria-label="Stop" title="Stop">
@@ -646,6 +668,7 @@ export default function ChatPage() {
             )}
           </div>
           <p className="composer-hint">
+            {researchMode && <strong className="research-hint">Research on · every message starts a research run · </strong>}
             {approvalMode ? "Asks before changes" : "Changes without asking"} ·{" "}
             {nextPrompt && !input ? "Tab to use the suggestion · " : ""}Enter to send · Shift+Enter for a new line · / for commands
           </p>

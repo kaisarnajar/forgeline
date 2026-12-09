@@ -1033,6 +1033,35 @@ button.send-button.busy {
   opacity: 0.4;
 }
 
+button.research-toggle {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-subtle);
+  font-size: 0.8rem;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+button.research-toggle:hover {
+  background: var(--muted);
+  color: var(--text);
+  filter: none;
+}
+
+button.research-toggle.on {
+  border-color: transparent;
+  background: var(--brand-gradient);
+  color: #fff;
+}
+
+.research-hint {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 button.stop-button {
   background: var(--text);
   color: var(--bg);

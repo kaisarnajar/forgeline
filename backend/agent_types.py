@@ -40,8 +40,26 @@ def add(types: dict[str, dict], file: Path) -> None:
         "description": fields.get("description", ""),
         "tools": [t.strip() for t in tools.split(",") if t.strip()] or None,  # None: every tool
         "model": fields.get("model", ""),  # "": the main model
+        "budget": parse_budget(fields.get("budget", "")),  # e.g. "web_search=5, fetch_url=7"; {}: no limits
         "instructions": instructions,
     }
+
+
+def parse_budget(text: str) -> dict[str, int]:
+    budget = {}
+    for part in text.split(","):
+        tool, _, limit = part.partition("=")
+        if tool.strip() and limit.strip().isdigit():
+            budget[tool.strip()] = int(limit)
+    return budget
+
+
+def budget_for(agent_type: str, card: dict[str, int] | None = None) -> dict[str, int]:
+    """Tool-call limits: the type's budget, which a card's own budget can lower but never raise."""
+    budget = dict(find().get(agent_type, {}).get("budget", {}))
+    for tool, limit in (card or {}).items():
+        budget[tool] = min(limit, budget.get(tool, limit))
+    return budget
 
 
 def names() -> list[str]:

@@ -424,6 +424,12 @@ SUBAGENTS_SCHEMA = schema(
                         "looking into code. general (default): all tools, for tasks that create or edit files. "
                         "Or a custom type from the system prompt's agent types.",
                     },
+                    "budget": {
+                        "type": "object",
+                        "additionalProperties": {"type": "integer"},
+                        "description": "Optional: the most calls this sub agent may make to each tool, "
+                        'e.g. {"web_search": 3, "fetch_url": 4}. It can lower its type\'s budget, not raise it.',
+                    },
                 },
                 "required": ["task"],
             },

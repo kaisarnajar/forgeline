@@ -172,6 +172,7 @@ SOFT_NAG_TEXT = (
     "need. If you do, answer now; if not, carry on, but only with calls that are really needed."
 )
 SKIPPED_TOOL_TEXT = "Not run: you reached the limit of {limit} tool calls."
+BUDGET_TEXT = "Not run: your budget of {limit} {name} calls is used up. Don't call it again; return your findings now."
 DENIED_TOOL_TEXT = (
     "Not run: the user denied this call. Don't try to do the same thing another way; "
     "carry on without it, or ask the user what they want instead."

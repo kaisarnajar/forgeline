@@ -44,10 +44,12 @@ Then open http://localhost:3000.
   history between tasks, so later tasks build on earlier ones. Each can be hired
   as an agent type too.
 - **Custom agent types.** A Markdown file in `agents/` (Forgeline's or the
-  workspace's) sets a type's instructions, its tools and its model. Leave out
-  `tools` for every tool, and `model` for the main model. Forgeline ships
+  workspace's) sets a type's instructions, its tools, its model and an optional
+  `budget` (the most calls per tool, enforced in code; a task can lower it). Leave
+  out `tools` for every tool, and `model` for the main model. Forgeline ships
   [agents/reviewer.md](agents/reviewer.md) and a web
-  [agents/researcher.md](agents/researcher.md):
+  [agents/researcher.md](agents/researcher.md) with
+  `budget: web_search=5, fetch_url=7`:
 
   ```markdown
   ---

@@ -11,6 +11,7 @@ from backend.tool_search import TOOL_SEARCH_SCHEMA
 from backend.approvals import NEEDS_APPROVAL, Ask
 from backend.model import stream_model
 from backend.prompts import (
+    BUDGET_TEXT,
     DENIED_TOOL_TEXT,
     EXPLORE_RULE,
     HARD_NAG_TEXT,
@@ -82,9 +83,11 @@ def agent_loop(
     who: str = "",
     deferred: dict[str, dict] | None = None,
     model: str = "",
+    budget: dict[str, int] | None = None,
 ) -> Generator[dict, None, tuple[str, bool]]:
     """Call the model and run its tools until it answers; returns (answer, finished)."""
     calls, nagged = 0, False
+    budget, used = budget or {}, {}  # tool -> calls allowed / calls run
     # Read per reply, so a settings change applies to the next one.
     soft_nag, hard_nag = settings.get("soft_nag"), settings.get("hard_nag")
     deferred = tool_search.deferred if deferred is None else deferred  # what tool_search may load
@@ -96,6 +99,10 @@ def agent_loop(
     def run_tool(name: str, arguments: str) -> str:
         if name not in allowed:
             return f"Error: you don't have a tool called {name}."
+        if name in budget:  # early and late tools both come here, one at a time, so a plain count works
+            if used.get(name, 0) >= budget[name]:
+                return BUDGET_TEXT.format(limit=budget[name], name=name)
+            used[name] = used.get(name, 0) + 1
         if name in deferred:
             loaded.setdefault(name, deferred[name])  # called without searching: load it anyway
         return tools.run(name, arguments)
@@ -243,25 +250,27 @@ def run_to_end(loop: Generator):
             return end.value
 
 
-def parse_tasks(arguments: str) -> tuple[list[str], list[str]] | str:
-    """run_subagents' tasks and each one's agent type; or an error for the model."""
-    tasks, types = [], []
+def parse_tasks(arguments: str) -> tuple[list[str], list[str], list[dict[str, int]]] | str:
+    """run_subagents' tasks, each one's agent type and its tool-call budget; or an error for the model."""
+    tasks, types, budgets = [], [], []
     try:
         for task in json.loads(arguments)["tasks"][:MAX_SUBAGENTS]:
             if isinstance(task, dict):
                 tasks.append(str(task["task"]))
                 types.append(str(task.get("agent_type") or "general"))
+                budgets.append({str(tool): int(limit) for tool, limit in (task.get("budget") or {}).items()})
             else:  # small models often send plain strings: general
                 tasks.append(str(task))
                 types.append("general")
-    except (json.JSONDecodeError, KeyError, TypeError) as error:
+                budgets.append({})
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError, AttributeError) as error:
         return f"Error: bad arguments for run_subagents: {error}"
     if not tasks:
         return "Error: give at least one task."
     for agent_type in types:
         if error := agent_types.unknown(agent_type):
             return error
-    return tasks, types
+    return tasks, types, budgets
 
 
 def card_labels(tasks: list[str], types: list[str]) -> list[str]:
@@ -276,10 +285,10 @@ def start_subagents(
     parsed = parse_tasks(arguments)
     if isinstance(parsed, str):
         return parsed
-    tasks, types = parsed
+    tasks, types, budgets = parsed
 
     def work(task: str, number: int) -> tuple[str, bool]:
-        return run_subagent(task, number, steps, types[number - 1], stop, ask)
+        return run_subagent(task, number, steps, types[number - 1], stop, ask, budgets[number - 1])
 
     job = jobs.start(session_id, tasks, work)
     yield {"agents": card_labels(tasks, types), "job": job["id"]}
@@ -293,12 +302,13 @@ def run_subagents(
     parsed = parse_tasks(arguments)
     if isinstance(parsed, str):
         return parsed
-    tasks, types = parsed
+    tasks, types, budgets = parsed
 
     yield {"agents": card_labels(tasks, types)}
     results = [""] * len(tasks)
     with ThreadPoolExecutor(len(tasks)) as pool:
-        jobs = {pool.submit(run_subagent, task, i + 1, steps, types[i], stop, ask): i for i, task in enumerate(tasks)}
+        jobs = {pool.submit(run_subagent, task, i + 1, steps, types[i], stop, ask, budgets[i]): i
+            for i, task in enumerate(tasks)}
         for i in jobs.values():
             yield {"agent": {"index": i, "status": "running"}}
         for job in as_completed(jobs):
@@ -336,22 +346,27 @@ def run_subagent(
     agent_type: str = "general",
     stop: threading.Event = NEVER,
     ask: Ask | None = None,
+    budget: dict[str, int] | None = None,
 ) -> tuple[str, bool]:
     schemas, deferred, rules, model = agent_setup(agent_type)
     messages = [
         {"role": "system", "content": build_system_prompt()},
         {"role": "user", "content": f"{task}\n\n{SUBAGENT_RULES} {rules}".strip()},
     ]
-    return run_quietly(messages, steps, schemas, number, f"Sub agent {number}", stop, ask, deferred, model)
+    limits = agent_types.budget_for(agent_type, budget)
+    return run_quietly(messages, steps, schemas, number, f"Sub agent {number}", stop, ask, deferred, model, limits)
 
 
 def run_quietly(
     messages: list[dict], steps: list[dict], schemas: list[dict], label: int | str, who: str,
     stop: threading.Event, ask: Ask | None, deferred: dict[str, dict] | None = None, model: str = "",
+    budget: dict[str, int] | None = None,
 ) -> tuple[str, bool]:
     """A sub agent's or teammate's loop, run to the end without its events; Inspect labels its calls."""
     own: list[dict] = []  # its own list, since they run in parallel
-    loop = agent_loop(messages, own, schemas, stop=stop, ask=ask, who=who, deferred=deferred, model=model)
+    loop = agent_loop(
+        messages, own, schemas, stop=stop, ask=ask, who=who, deferred=deferred, model=model, budget=budget
+    )
     try:
         return run_to_end(loop)
     except httpx.HTTPError as error:  # e.g. a type's model that isn't available
@@ -406,4 +421,5 @@ def run_teammate(
 ) -> tuple[str, bool]:
     """One teammate task, run quietly: only its report reaches the lead."""
     schemas, deferred, _, model = agent_setup(agent_type)  # its rules went into its history at hire
-    return run_quietly(messages, steps, schemas, name, name, stop, ask, deferred, model)
+    limits = agent_types.budget_for(agent_type)  # per task, from its type
+    return run_quietly(messages, steps, schemas, name, name, stop, ask, deferred, model, limits)

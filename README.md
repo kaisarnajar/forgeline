@@ -45,8 +45,9 @@ Then open http://localhost:3000.
   as an agent type too.
 - **Custom agent types.** A Markdown file in `agents/` (Forgeline's or the
   workspace's) sets a type's instructions, its tools and its model. Leave out
-  `tools` for every tool, and `model` for the main model. See
-  [agents/reviewer.md](agents/reviewer.md):
+  `tools` for every tool, and `model` for the main model. Forgeline ships
+  [agents/reviewer.md](agents/reviewer.md) and a web
+  [agents/researcher.md](agents/researcher.md):
 
   ```markdown
   ---

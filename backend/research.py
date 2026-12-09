@@ -65,7 +65,31 @@ def run(
         return
 
     yield {"section": "Researching"}
-    subtasks = plan["subtasks"]
+    results = yield from research(brief, plan["subtasks"], steps, stop, ask)
+    if stop.is_set():
+        return
+    findings, open_questions = collect_findings(results, folder)
+    if not findings:
+        (folder / "report.md").write_text(NO_FINDINGS_TEXT + "\n")
+        yield {"text": NO_FINDINGS_TEXT}
+        return
+    sources = save_sources(findings, folder)
+
+    yield {"section": "Report"}
+    report = yield from write_report(brief, findings, sources, open_questions, steps)
+    sources_list = "\n\n## Sources\n\n" + "\n".join(f"{n}. {url}" for n, url in enumerate(sources, 1))
+    yield {"text": sources_list}
+    (folder / "draft.md").write_text(report.strip() + sources_list + "\n")
+    if not stop.is_set():
+        report = yield from check_report(report, findings, sources, folder, steps, sources_list)
+    (folder / "report.md").write_text(report.strip() + sources_list + "\n")
+    yield {"text": f"\n\n*Saved to `{folder.relative_to(folder.parent.parent).as_posix()}/report.md`.*"}
+
+
+def research(
+    brief: str, subtasks: list[dict], steps: list[dict], stop: threading.Event, ask: Ask | None
+) -> Generator[dict, None, list[tuple[str, bool]]]:
+    """One researcher per subtask, in parallel, each with its budget; returns their replies."""
     tasks = [
         RESEARCHER_TASK.format(
             brief=brief, objective=s["objective"], queries="; ".join(s["queries"]) or "your choice",
@@ -76,10 +100,11 @@ def run(
     budgets = [{"web_search": s["budget"]["searches"], "fetch_url": s["budget"]["fetches"]} for s in subtasks]
     types = ["researcher"] * len(tasks)
     labels = card_labels([s["objective"] for s in subtasks], types)
-    results = yield from run_cards(tasks, types, budgets, steps, stop, ask, labels)
-    if stop.is_set():
-        return
+    return (yield from run_cards(tasks, types, budgets, steps, stop, ask, labels))
 
+
+def collect_findings(results: list[tuple[str, bool]], folder: Path) -> tuple[list[dict], list[str]]:
+    """The usable findings and open questions from all researchers; each reply is saved to findings/<n>.json."""
     findings, open_questions = [], []
     for n, (reply, _) in enumerate(results, 1):
         kept, data = usable_findings(reply)
@@ -87,13 +112,13 @@ def run(
         open_questions += [str(q) for q in data.get("open_questions") or []]
         saved = {"kept": kept, "dropped": len(data.get("findings") or []) - len(kept), "reply": data or reply}
         (folder / "findings" / f"{n}.json").write_text(json.dumps(saved, indent=2) + "\n")
-    if not findings:
-        (folder / "report.md").write_text(NO_FINDINGS_TEXT + "\n")
-        yield {"text": NO_FINDINGS_TEXT}
-        return
-    sources = save_sources(findings, folder)
+    return findings, open_questions
 
-    yield {"section": "Report"}
+
+def write_report(
+    brief: str, findings: list[dict], sources: list[str], open_questions: list[str], steps: list[dict]
+) -> Generator[dict, None, str]:
+    """Stream the draft report to the chat; returns its text."""
     report = ""
     request = [
         {"role": "system", "content": RESEARCH_REPORT_PROMPT},
@@ -104,21 +129,22 @@ def run(
             report += piece
         if kind in ("text", "reasoning", "usage"):
             yield {kind: piece}
-    sources_list = "\n\n## Sources\n\n" + "\n".join(f"{n}. {url}" for n, url in enumerate(sources, 1))
-    yield {"text": sources_list}
-    (folder / "draft.md").write_text(report.strip() + sources_list + "\n")
-    if not stop.is_set():
-        yield {"section": "Checking citations"}
-        verdicts = check_citations(report, findings, sources, folder, steps)
-        (folder / "verify.json").write_text(json.dumps(verdicts, indent=2) + "\n")
-        failures = [v for v in verdicts if v["verdict"] == "not_supported"]
-        checked, fixed = repair(report, failures, len(sources), steps) if failures else (report, False)
-        yield {"text": check_summary(verdicts, fixed)}
-        if checked != report:
-            report = checked
-            yield {"text": "\n\n" + report.strip() + sources_list}
-    (folder / "report.md").write_text(report.strip() + sources_list + "\n")
-    yield {"text": f"\n\n*Saved to `{folder.relative_to(folder.parent.parent).as_posix()}/report.md`.*"}
+    return report
+
+
+def check_report(
+    report: str, findings: list[dict], sources: list[str], folder: Path, steps: list[dict], sources_list: str
+) -> Generator[dict, None, str]:
+    """Check the cited sentences, fix the unsupported ones and show the checked report if it changed; returns it."""
+    yield {"section": "Checking citations"}
+    verdicts = check_citations(report, findings, sources, folder, steps)
+    (folder / "verify.json").write_text(json.dumps(verdicts, indent=2) + "\n")
+    failures = [v for v in verdicts if v["verdict"] == "not_supported"]
+    checked, fixed = repair(report, failures, len(sources), steps) if failures else (report, False)
+    yield {"text": check_summary(verdicts, fixed)}
+    if checked != report:
+        yield {"text": "\n\n" + checked.strip() + sources_list}
+    return checked
 
 
 def clarify(conversation: str, steps: list[dict]) -> list[str]:

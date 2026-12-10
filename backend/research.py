@@ -25,6 +25,7 @@ from backend.prompts import (
     RESEARCH_PLAN_RETRY,
     RESEARCH_REPORT_PROMPT,
     RESEARCHER_TASK,
+    SUFFICIENCY_PROMPT,
     UNSUPPORTED_TEXT,
     VERIFY_PROMPT,
 )
@@ -69,6 +70,13 @@ def run(
     if stop.is_set():
         return
     findings, open_questions = collect_findings(results, folder)
+    extra = next_subtask(brief, plan["sufficiency"], findings, open_questions, folder, steps)
+    if extra:
+        yield {"section": "Researching more"}
+        results += yield from research(brief, [extra], steps, stop, ask)
+        if stop.is_set():
+            return
+        findings, open_questions = collect_findings(results, folder)
     if not findings:
         (folder / "report.md").write_text(NO_FINDINGS_TEXT + "\n")
         yield {"text": NO_FINDINGS_TEXT}
@@ -113,6 +121,21 @@ def collect_findings(results: list[tuple[str, bool]], folder: Path) -> tuple[lis
         saved = {"kept": kept, "dropped": len(data.get("findings") or []) - len(kept), "reply": data or reply}
         (folder / "findings" / f"{n}.json").write_text(json.dumps(saved, indent=2) + "\n")
     return findings, open_questions
+
+
+def next_subtask(
+    brief: str, sufficiency: str, findings: list[dict], open_questions: list[str], folder: Path, steps: list[dict]
+) -> dict | None:
+    """One more subtask if the findings don't answer the brief yet, checked like the plan; None if they're enough."""
+    claims = "\n".join(f"- {f['claim']}" for f in findings) or "- none"
+    questions = "\n".join(f"- {q}" for q in open_questions) or "- none"
+    done = sufficiency or "The brief is answered with cited facts."
+    text = f"Research brief:\n{brief}\n\nDone looks like:\n{done}\n\nFindings:\n{claims}\n\nOpen questions:\n{questions}"
+    reply = parse_json(ask_model(SUFFICIENCY_PROMPT, text, steps, "sufficiency", main=True)) or {}
+    plan = check_plan({"subtasks": [reply.get("subtask")]}) if reply.get("done") is False else None
+    subtask = plan["subtasks"][0] if isinstance(plan, dict) else None  # a broken reply means enough
+    (folder / "sufficiency.json").write_text(json.dumps({"reply": reply, "subtask": subtask}, indent=2) + "\n")
+    return subtask
 
 
 def write_report(

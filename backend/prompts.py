@@ -195,6 +195,17 @@ Your part: {objective}
 Start with these searches: {queries}
 Your finding must contain: {deliverable}"""
 
+SUFFICIENCY_PROMPT = """\
+You decide whether web researchers have found enough to write the report. You get the research \
+brief, what done looks like, their findings and their open questions.
+
+If something important for the brief is still missing or unconfirmed, and one more researcher \
+could likely find it on the web, give one subtask for it. Otherwise it's enough.
+
+Reply with only JSON: {"done": true}, or
+{"done": false, "subtask": {"objective": "one sentence", "queries": ["1 to 3 searches"],
+ "deliverable": "what the finding must contain", "budget": {"searches": 5, "fetches": 7}}}"""
+
 RESEARCH_REPORT_PROMPT = """\
 You write a research report from the researchers' findings, for the user who asked the question.
 

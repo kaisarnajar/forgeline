@@ -78,6 +78,8 @@ every fact is cited.
    to 4 subtasks, checked in code, with budgets of at most 5 searches and 7 fetches.
 3. **Research**: one [researcher](agents/researcher.md) sub agent per subtask, in
    parallel. A finding counts only if its page was really fetched.
+   Then the main model checks whether the findings are enough; if not, one more
+   researcher runs for what's missing (at most one extra round).
 4. **Report** (main model): written from the findings only, with `[n]` citations and a
    numbered sources list.
 5. **Citation check** (side model): up to 20 cited sentences are checked against the
@@ -85,8 +87,8 @@ every fact is cited.
    checked report is shown below the draft.
 
 Each run saves its notes to `workspace/research/<date>-<slug>/` (`brief.md`,
-`plan.json`, `findings/`, `sources/`, `draft.md`, `verify.json`, `report.md`), which is
-kept out of git, so the agent can read past research later.
+`plan.json`, `findings/`, `sufficiency.json`, `sources/`, `draft.md`, `verify.json`,
+`report.md`), which is kept out of git, so the agent can read past research later.
 
 ## Safety
 

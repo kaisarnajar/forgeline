@@ -20,7 +20,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "report" | "verify" | "repair"; // summary = compaction; safety = the check on each new message
+  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
 };
 
@@ -55,6 +55,7 @@ const LABELS: Partial<Record<Step["purpose"], string>> = {
   clarify: "Clarify call",
   brief: "Research brief call",
   research_plan: "Research plan call",
+  sufficiency: "Enough check",
   report: "Report call",
   verify: "Citation check",
   repair: "Report repair call",
@@ -68,6 +69,7 @@ const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
   clarify: "Clear enough to research?",
   brief: "Research brief (saved as brief.md)",
   research_plan: "Research plan (checked, then saved as plan.json)",
+  sufficiency: "Enough, or one more subtask? (saved as sufficiency.json)",
   report: "Report (streamed to the chat, saved as draft.md)",
   verify: "Verdict (saved in verify.json)",
   repair: "Fixed report (saved as report.md)",
@@ -95,6 +97,8 @@ function outcome(step: Step) {
       return "→ brief";
     case "research_plan":
       return "→ plan";
+    case "sufficiency":
+      return /"done"\s*:\s*false/.test(text) ? "→ one more subtask" : "→ enough";
     case "report":
       return "→ report";
     case "verify":
@@ -112,6 +116,7 @@ function about(turn: Turn, step: Step, callNumber: number) {
   if (step.purpose === "clarify") return "Research first checks whether the question is clear, or whether to ask you something.";
   if (step.purpose === "brief") return "The question was rewritten into a research brief for the researchers.";
   if (step.purpose === "research_plan") return "The brief was split into a JSON plan: one subtask per researcher.";
+  if (step.purpose === "sufficiency") return "The findings were compared with what done looks like, to decide on one more round.";
   if (step.purpose === "report") return "The researchers' findings, with numbered sources, were sent to write the cited report.";
   if (step.purpose === "verify") return "One cited sentence of the report was checked against excerpts of the pages it cites.";
   if (step.purpose === "repair") return "The report was sent back with its unsupported sentences, to fix or remove them.";

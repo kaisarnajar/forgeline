@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import approvals, chats, hooks, jobs, mcp_client, model, research, settings, team
+from backend import approvals, chats, hooks, images, jobs, mcp_client, model, research, settings, team
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
@@ -39,6 +39,7 @@ sessions: dict[str, list[dict]] = {}
 class Message(BaseModel):
     role: str  # "system" (an earlier summary), "user" or "assistant"
     content: str
+    images: list[str] = []  # data URLs, on a user message
 
 
 class ChatRequest(BaseModel):
@@ -95,6 +96,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
     def events():
         try:
+            images.prepare(messages, turn["steps"])
             if from_user:
                 blocked, context, notes = hooks.user_prompt_submit(messages[-1]["content"], request.session_id)
                 yield from (event({"hook": n}) for n in notes)
@@ -305,7 +307,7 @@ def models() -> dict:
         available = list_models()
     except httpx.HTTPError as error:
         raise HTTPException(status_code=502, detail=f"Could not list models: {error}")
-    return {"current": model.current_model, "models": available}
+    return {"current": model.current_model, "models": available, "images": bool(images.reader())}
 
 
 @app.post("/model")
@@ -315,7 +317,7 @@ def set_model(choice: ModelChoice) -> dict:
     except httpx.HTTPError as error:
         raise HTTPException(status_code=502, detail=f"Could not switch model: {error}")
     settings.save({"model": choice.name})  # so the next start, and the settings page, use it too
-    return {"current": model.current_model}
+    return {"current": model.current_model, "images": bool(images.reader())}
 
 
 class SettingsChange(BaseModel):
@@ -345,6 +347,7 @@ def settings_page() -> dict:
     return {
         "settings": settings.listing({"workspace": str(WORKSPACE)}),
         "models": models,
+        "images": bool(images.reader()),  # whether some model here can read images
         "mcp": {"file": mcp_client.CONFIG_FILE.name, "config": config_file(mcp_client.CONFIG_FILE),
                 "status": mcp_client.status_text()},
         "hooks": {"file": hooks.CONFIG_FILE.name, "config": config_file(hooks.CONFIG_FILE),
@@ -363,10 +366,13 @@ def put_settings(change: SettingsChange) -> dict:
     values = dict(change.values)
     if not str(values.get("api_key", "x")).strip():
         values.pop("api_key")  # an empty key field means "keep the current key"
-    side_model = str(values.get("side_model", "")).strip()
-    models = available_models() if side_model else []
-    if models and side_model not in models:
-        return {"errors": {"side_model": "isn't one of the available models"}, **settings_page()}
+    picked = {key: str(values.get(key, "")).strip() for key in ("side_model", "vision_model")}
+    models = available_models() if any(picked.values()) else []
+    wrong = {
+        key: "isn't one of the available models" for key, name in picked.items() if models and name not in models + [""]
+    }
+    if wrong:
+        return {"errors": wrong, **settings_page()}
     new_model = values.get("model")
     errors = settings.save({k: v for k, v in values.items() if k != "model"})
     if not errors and new_model and new_model != model.current_model:

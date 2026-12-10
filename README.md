@@ -157,6 +157,9 @@ reason), anything else is shown as failed. `matcher` is a regex on the tool name
 ## The app
 
 - **Inspect** shows every model call with its exact request and response.
+- **Images.** Paste, drop or attach up to 4 images (screenshots, mockups, error
+  dialogs); they're shrunk in the browser first. A main model that can see gets them
+  as they are; otherwise the vision model describes each one as text for it.
 - Streamed replies (with reasoning), token count and `/tokens` breakdown,
   next-prompt suggestions (Tab), saved chats in the sidebar (in memory for now),
   and a model picker.
@@ -176,6 +179,10 @@ every setting.
 **Side model.** An optional smaller, faster model for the safety check, next-prompt
 suggestions and summaries; the planner and the agent keep the main model. Empty
 means the main model does everything.
+
+**Vision model.** Reads images when the main model can't (Ollama lists a model's
+`vision` capability). Empty means images work only with a main model that can see;
+with neither, the attach button is off.
 
 Each setting can also come from an environment variable (`FORGELINE_MODEL`,
 `FORGELINE_BASE_URL`, `FORGELINE_API_KEY`, ...). For example, Claude:

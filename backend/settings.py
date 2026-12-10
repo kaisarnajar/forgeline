@@ -30,6 +30,9 @@ SETTINGS = [
     Setting("side_model", "FORGELINE_SIDE_MODEL", "", "text", "Model & provider", "Side model",
             "A smaller, faster model for the safety check, suggestions and summaries. Empty: the main model.",
             optional=True),
+    Setting("vision_model", "FORGELINE_VISION_MODEL", "", "text", "Model & provider", "Vision model",
+            "Reads images when the main model can't, and describes them as text. Empty: only a main model that "
+            "can see reads images.", optional=True),
     Setting("base_url", "FORGELINE_BASE_URL", "http://localhost:11434/v1", "text", "Model & provider", "API URL",
             "Any OpenAI-compatible API. Ollama: http://localhost:11434/v1"),
     Setting("api_key", "FORGELINE_API_KEY", "ollama", "secret", "Model & provider", "API key",

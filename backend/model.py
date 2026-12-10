@@ -51,6 +51,31 @@ def list_models() -> list[str]:
     )
 
 
+def can_see(name: str) -> bool:
+    """Whether a model reads images: Ollama lists "vision" in its capabilities; hosted models are assumed to."""
+    if not is_ollama():
+        return True
+    try:
+        response = httpx.get(f"{ollama_url()}/api/tags", timeout=10)
+        response.raise_for_status()
+    except httpx.HTTPError:
+        return False
+    return any(m["name"] == name and "vision" in m.get("capabilities", []) for m in response.json()["models"])
+
+
+def api_messages(messages: list[dict]) -> list[dict]:
+    """The messages as the API takes them: a message's images become image parts of its content."""
+    sent = []
+    for message in messages:
+        images = message.get("images")
+        message = {key: value for key, value in message.items() if key != "images"}
+        if images:
+            message["content"] = [{"type": "text", "text": message["content"]}]
+            message["content"] += [{"type": "image_url", "image_url": {"url": url}} for url in images]
+        sent.append(message)
+    return sent
+
+
 def switch_model(name: str) -> None:
     global current_model
     if name == current_model:
@@ -72,7 +97,7 @@ def stream_model(
     """Yield text, reasoning and each tool call as soon as it's complete, then usage; log to steps."""
     payload = {
         "model": model or current_model,
-        "messages": list(messages),  # a copy, so Inspect keeps what was sent at this step
+        "messages": api_messages(messages),  # a copy, so Inspect keeps what was sent at this step
         "stream": True,
         "stream_options": {"include_usage": True},
     }
@@ -131,7 +156,7 @@ def ask_model(prompt: str, text: str, steps: list[dict], purpose: str, main: boo
 
 def count_tokens(messages: list[dict], tools: list[dict]) -> int:
     """Prompt size as the model counts it, via a 1-token reply (no counting endpoint exists)."""
-    payload = {"model": current_model, "messages": messages, "max_tokens": 1}
+    payload = {"model": current_model, "messages": api_messages(messages), "max_tokens": 1}
     if tools:
         payload["tools"] = tools
     response = httpx.post(f"{base_url()}/chat/completions", headers=auth(), json=payload, timeout=300)

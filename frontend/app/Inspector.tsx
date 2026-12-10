@@ -20,7 +20,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair"; // summary = compaction; safety = the check on each new message
+  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
 };
 
@@ -59,6 +59,7 @@ const LABELS: Partial<Record<Step["purpose"], string>> = {
   report: "Report call",
   verify: "Citation check",
   repair: "Report repair call",
+  image: "Image description call",
 };
 
 const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
@@ -73,6 +74,7 @@ const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
   report: "Report (streamed to the chat, saved as draft.md)",
   verify: "Verdict (saved in verify.json)",
   repair: "Fixed report (saved as report.md)",
+  image: "Description (added to your message as text)",
 };
 
 function outcome(step: Step) {
@@ -105,6 +107,8 @@ function outcome(step: Step) {
       return /"not_supported"/.test(text) ? "→ not supported" : /"supported"/.test(text) ? "→ supported" : "→ unchecked";
     case "repair":
       return "→ fixed report";
+    case "image":
+      return "→ description";
   }
   return step.subagent ? "→ result" : "→ answer";
 }
@@ -119,6 +123,7 @@ function about(turn: Turn, step: Step, callNumber: number) {
   if (step.purpose === "sufficiency") return "The findings were compared with what done looks like, to decide on one more round.";
   if (step.purpose === "report") return "The researchers' findings, with numbered sources, were sent to write the cited report.";
   if (step.purpose === "verify") return "One cited sentence of the report was checked against excerpts of the pages it cites.";
+  if (step.purpose === "image") return "The main model can't read images, so the vision model described yours as text.";
   if (step.purpose === "repair") return "The report was sent back with its unsupported sentences, to fix or remove them.";
   if (step.purpose === "summary") {
     return turn.user === "/compact"

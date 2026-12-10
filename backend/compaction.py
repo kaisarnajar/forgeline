@@ -42,6 +42,8 @@ def describe_message(message: dict) -> str:
             content = content[:MAX_SUMMARY_TOOL_CHARS] + " ... (cut off)"
         return f"Tool result: {content}"
     lines = [f"{role.capitalize()}: {content}"] if content else []
+    if message.get("images"):
+        lines.append(f"({len(message['images'])} image(s) attached)")
     for call in message.get("tool_calls", []):
         lines.append(f"Assistant used {call['function']['name']} {call['function']['arguments']}")
     return "\n".join(lines)

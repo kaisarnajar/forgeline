@@ -19,6 +19,7 @@ type ConfigFile = { file: string; config: string; status: string };
 export type SettingsData = {
   settings: SettingRow[];
   models: string[];
+  images?: boolean; // whether some model here can read images
   mcp: ConfigFile;
   hooks: ConfigFile;
   errors?: Record<string, string>;
@@ -131,7 +132,7 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
                       row={row}
                       value={shown(row)}
                       error={errors[row.key]}
-                      models={row.key === "model" || row.key === "side_model" ? data.models : []}
+                      models={["model", "side_model", "vision_model"].includes(row.key) ? data.models : []}
                       onChange={(value) => setDraft((prev) => ({ ...prev, [row.key]: value }))}
                     />
                   ))}

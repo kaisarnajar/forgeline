@@ -13,6 +13,7 @@ import MessageList from "./MessageList";
 import PickList from "./PickList";
 import Sidebar from "./Sidebar";
 import StatusLine from "./StatusLine";
+import { MAX_IMAGES, shrinkImage } from "./images";
 import { Approval, ChatMessage, ChatSummary, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
 export default function ChatPage() {
@@ -58,6 +59,9 @@ export default function ChatPage() {
   const [approvalMode, setApprovalMode] = useState(true); // ask before tools that change things
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [researchMode, setResearchMode] = useState(false); // every message starts a research run
+  const [attachments, setAttachments] = useState<string[]>([]); // images for the next message, as data URLs
+  const [canSeeImages, setCanSeeImages] = useState(false); // some model here can read images
+  const fileInput = useRef<HTMLInputElement>(null);
   const answered = useRef(new Set<number>()); // so a poll in flight doesn't bring a card back
 
   function addMessage(role: ChatMessage["role"], text: string) {
@@ -67,19 +71,21 @@ export default function ChatPage() {
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
-    const command = commands.find((c) => c.name === text);
+    const command = attachments.length ? undefined : commands.find((c) => c.name === text);
     if (command) return runCommand(command);
-    if (!text || loading) return;
+    if ((!text && !attachments.length) || loading) return;
+    const images = attachments;
     setInput("");
+    setAttachments([]);
     // "/plan <task>" plans the task first, then does it step by step.
-    if (text.startsWith("/plan ")) sendMessage(text.slice(6).trim(), true);
-    else if (text.startsWith("/research ")) sendMessage(text.slice(10).trim(), false, false, true);
-    else sendMessage(text, false, false, researchMode);
+    if (text.startsWith("/plan ")) sendMessage(text.slice(6).trim(), true, false, false, images);
+    else if (text.startsWith("/research ")) sendMessage(text.slice(10).trim(), false, false, true, images);
+    else sendMessage(text, false, false, researchMode, images);
   }
 
   // notification: text is a finished job's report, sent so the main agent can act on it.
-  async function sendMessage(text: string, plan = false, notification = false, research = false) {
-    const sent: ChatMessage = { role: notification ? "notification" : "user", text };
+  async function sendMessage(text: string, plan = false, notification = false, research = false, images: string[] = []) {
+    const sent: ChatMessage = { role: notification ? "notification" : "user", text, ...(images.length ? { images } : {}) };
     unsaved.current = true;
     setLoading(true);
     setStreamedTokens(0);
@@ -217,6 +223,19 @@ export default function ChatPage() {
     );
   }
 
+  // Pasted, dropped or picked files: the images are shrunk and wait under the box until the message is sent.
+  async function addImages(files: File[]) {
+    const pictures = files.filter((file) => file.type.startsWith("image/"));
+    if (pictures.length === 0) return;
+    if (!canSeeImages) return addMessage("info", "No model here can read images: pick one that can, or set a Vision model in Settings.");
+    try {
+      const urls = await Promise.all(pictures.map(shrinkImage));
+      setAttachments((prev) => [...prev, ...urls].slice(0, MAX_IMAGES));
+    } catch {
+      addMessage("error", "Couldn't read that image.");
+    }
+  }
+
   function toggleResearch() {
     const on = !researchMode;
     setResearchMode(on);
@@ -275,6 +294,7 @@ export default function ChatPage() {
     setInbox([]); // undelivered reports are picked up again from /jobs when we come back
     setApprovals([]);
     setResearchMode(false);
+    setAttachments([]);
     setTurns([]);
     setSelected(null);
     setUsage(null);
@@ -360,6 +380,7 @@ export default function ChatPage() {
       const data = await postJson("/model", { name });
       addMessage("info", `Now using ${data.current}`);
       setCurrentModel(data.current);
+      setCanSeeImages(Boolean(data.images));
     } catch (error) {
       addMessage("error", errorText(error));
     } finally {
@@ -449,7 +470,11 @@ export default function ChatPage() {
   useEffect(() => {
     fetch("/models")
       .then((response) => (response.ok ? response.json() : null))
-      .then((data) => data && setCurrentModel(data.current))
+      .then((data) => {
+        if (!data) return;
+        setCurrentModel(data.current);
+        setCanSeeImages(Boolean(data.images));
+      })
       .catch(() => {});
     // New chats start with approval mode as the settings say.
     fetch("/settings")
@@ -463,6 +488,7 @@ export default function ChatPage() {
     const value = (key: string) => data.settings.find((row) => row.key === key)?.value;
     setCurrentModel(String(value("model") ?? ""));
     setApprovalMode(Boolean(value("approval")));
+    setCanSeeImages(Boolean(data.images));
   }
 
   // While Inspect is open and a reply streams, refresh it twice a second; once more at the end.
@@ -620,7 +646,31 @@ export default function ChatPage() {
             />
           )}
           {approvals.length > 0 && <ApprovalCards approvals={approvals} onAnswer={answerApproval} />}
-          <div className="composer">
+          {attachments.length > 0 && (
+            <div className="attachments">
+              {attachments.map((url, i) => (
+                <div key={i} className="attachment">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a data URL, nothing for next/image to optimize */}
+                  <img src={url} alt={`Image ${i + 1}`} />
+                  <button
+                    type="button"
+                    aria-label={`Remove image ${i + 1}`}
+                    onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div
+            className="composer"
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => {
+              event.preventDefault();
+              addImages(Array.from(event.dataTransfer.files));
+            }}
+          >
             <textarea
               id="chat-input"
               ref={inputRef}
@@ -631,10 +681,46 @@ export default function ChatPage() {
                 setHighlighted(0);
               }}
               onKeyDown={onInputKeyDown}
+              onPaste={(event) => {
+                const files = Array.from(event.clipboardData.files);
+                if (!files.some((file) => file.type.startsWith("image/"))) return; // plain text pastes as usual
+                event.preventDefault();
+                addImages(files);
+              }}
               placeholder={nextPrompt || "Ask Forgeline anything..."}
               autoComplete="off"
               autoFocus
             />
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(event) => {
+                addImages(Array.from(event.target.files ?? []));
+                event.target.value = ""; // so picking the same file again still works
+              }}
+            />
+            <button
+              type="button"
+              className="attach-button"
+              onClick={() => fileInput.current?.click()}
+              disabled={!canSeeImages || attachments.length >= MAX_IMAGES}
+              aria-label="Attach images"
+              title={canSeeImages ? "Attach images (or paste or drop them)" : "No model here can read images: set a Vision model in Settings"}
+            >
+              <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+                <path
+                  d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.3 3.3 0 014.7 4.7l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
             <button
               type="button"
               className={`research-toggle ${researchMode ? "on" : ""}`}
@@ -653,7 +739,7 @@ export default function ChatPage() {
               </button>
             ) : (
               // Never disabled, so Enter works for /inspect during e.g. /compact; "busy" only dims it.
-              <button type="submit" className={`send-button ${loading || !input.trim() ? "busy" : ""}`} aria-label="Send">
+              <button type="submit" className={`send-button ${loading || (!input.trim() && !attachments.length) ? "busy" : ""}`} aria-label="Send">
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                   <path
                     d="M12 19V5M5 12l7-7 7 7"

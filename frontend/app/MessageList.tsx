@@ -59,6 +59,14 @@ export default function MessageList({ messages, loading, onExample, listRef, onS
 function Message({ message }: { message: ChatMessage }) {
   return (
     <div className={`message ${message.role}`}>
+      {message.images && message.images.length > 0 && (
+        <div className="message-images">
+          {message.images.map((url, i) => (
+            // eslint-disable-next-line @next/next/no-img-element -- a data URL, nothing for next/image to optimize
+            <img key={i} src={url} alt={`Image ${i + 1}`} />
+          ))}
+        </div>
+      )}
       {message.reasoning && (
         <details className="reasoning" open={!message.text}>
           <summary>{message.text ? "Thought process" : "Thinking..."}</summary>

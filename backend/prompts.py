@@ -239,6 +239,14 @@ NO_FINDINGS_TEXT = (
     "The researchers found no usable sources (every finding needs a page they actually read), so there's no report."
 )
 
+DESCRIBE_IMAGE_PROMPT = """\
+You describe an image for a coding assistant that can't see it. Describe what matters for code:
+- any text, code or error message, word for word
+- a UI's layout, elements, sizes and colours, and anything that looks broken or misaligned
+- a diagram's boxes, labels and arrows
+
+Be precise and complete, under 250 words, in plain text. Don't guess what isn't visible."""
+
 REPORT_PROMPT = (
     "All steps have run. Briefly tell me what was done, as a short list. Base it only on what "
     "the steps actually did with their tools, and say plainly if anything failed or is missing."

@@ -315,6 +315,7 @@ button.ghost:hover {
 .inspector-call.safety { --dot: var(--error); }
 .inspector-call.suggestion { --dot: var(--part-answers); }
 .inspector-call.clarify, .inspector-call.brief, .inspector-call.research_plan, .inspector-call.report { --dot: var(--response); }
+.inspector-call.image { --dot: var(--part-answers); }
 .inspector-call.sub { --dot: var(--tool-result); }
 
 .inspector-dot {
@@ -1031,6 +1032,75 @@ button.send-button {
 
 button.send-button.busy {
   opacity: 0.4;
+}
+
+button.attach-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-subtle);
+  flex-shrink: 0;
+}
+
+button.attach-button:hover:not(:disabled) {
+  background: var(--muted);
+  color: var(--text);
+  filter: none;
+}
+
+button.attach-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.attachments {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.attachment {
+  position: relative;
+}
+
+.attachment img,
+.message-images img {
+  display: block;
+  height: 64px;
+  max-width: 120px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.attachment button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.6rem;
+}
+
+.message-images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.message-images img {
+  height: 120px;
+  max-width: 220px;
 }
 
 button.research-toggle {

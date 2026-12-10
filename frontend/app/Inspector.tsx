@@ -22,6 +22,7 @@ type Step = {
   response: ModelResponse | null; // null until the model starts replying
   purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
+  retries?: { attempt: number; reason: string; wait: number }[]; // failed tries before this one worked
 };
 
 export type Turn = {
@@ -190,6 +191,11 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
       <p className="inspect-about">
         {about(turn, step, callNumber)} ({step.request.messages.length} messages)
       </p>
+      {step.retries && step.retries.length > 0 && (
+        <p className="inspect-about">
+          Retried: {step.retries.map((r) => `try ${r.attempt} failed (${r.reason}), waited ${r.wait} s`).join("; ")}.
+        </p>
+      )}
       {message?.reasoning && (
         <details className="inspect-reasoning">
           <summary>Model&apos;s reasoning</summary>

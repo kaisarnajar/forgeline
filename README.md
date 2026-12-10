@@ -160,6 +160,9 @@ reason), anything else is shown as failed. `matcher` is a regex on the tool name
 ## The app
 
 - **Inspect** shows every model call with its exact request and response.
+- **Retries.** A model call that fails because the API is busy or briefly down (429,
+  5xx, a lost connection) is tried up to 3 times, waiting 2 s then 4 s, or as long as
+  the API's `Retry-After` asks. A call that already started answering isn't retried.
 - **Images.** Paste, drop or attach up to 4 images (screenshots, mockups, error
   dialogs); they're shrunk in the browser first. A main model that can see gets them
   as they are; otherwise the vision model describes each one as text for it.

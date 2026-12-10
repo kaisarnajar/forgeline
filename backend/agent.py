@@ -188,7 +188,8 @@ def agent_loop(
         # Normal tools start at once on one worker (in order); lead tools and all after them wait.
         pending: list[tuple[dict, Future | None]] = []
         with ThreadPoolExecutor(1) as worker:
-            stream = stream_model(messages, steps, [] if stopped else schemas + list(loaded.values()), model=model)
+            tool_list = [] if stopped else schemas + list(loaded.values())
+            stream = stream_model(messages, steps, tool_list, model=model, stop=stop)
             for kind, piece in stream:
                 if stop.is_set():
                     stream.close()  # closes the connection, so the model stops writing too

@@ -139,6 +139,7 @@ export default function ChatPage() {
           : `Stopped the model after ${data.nag.calls} tool calls; asking it to sum up.`,
       );
     if (data.section) addMessage("section", data.section);
+    if (data.retry) addMessage("info", `Model call failed (${data.retry.reason}); trying again in ${data.retry.wait} s…`);
     // run_subagents shows as the Sub agents card instead.
     if (data.tool && data.tool.name !== "run_subagents") addMessage("tool", describeTool(data.tool));
     if (data.report) addMessage("info", data.report); // a teammate's report: [name] ✓ …

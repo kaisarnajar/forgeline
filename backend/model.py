@@ -1,6 +1,8 @@
 """Talks to the model over any OpenAI-compatible API (Ollama, Groq, OpenRouter, ...)."""
 
 import json
+import threading
+import time
 from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
@@ -8,6 +10,10 @@ from typing import Any
 import httpx
 
 from backend import settings
+
+ATTEMPTS = 3
+RETRY_STATUSES = {429, 500, 502, 503, 504, 529}  # busy or briefly down: another try may work
+MAX_WAIT = 30  # seconds, even if the API's Retry-After asks for more
 
 
 def base_url() -> str:
@@ -92,7 +98,8 @@ def switch_model(name: str) -> None:
 
 
 def stream_model(
-    messages: list[dict], steps: list[dict], tools: list[dict], purpose: str | None = None, model: str = ""
+    messages: list[dict], steps: list[dict], tools: list[dict], purpose: str | None = None, model: str = "",
+    stop: threading.Event | None = None,
 ) -> Iterator[tuple[str, Any]]:
     """Yield text, reasoning and each tool call as soon as it's complete, then usage; log to steps."""
     payload = {
@@ -110,41 +117,77 @@ def stream_model(
         step["purpose"] = purpose
     steps.append(step)
 
-    try:
-        # Local models can be slow, hence the long timeout.
-        with httpx.stream("POST", f"{base_url()}/chat/completions", headers=auth(), json=payload, timeout=300) as response:
-            if response.is_error:
-                response.read()
-                chunks.append({"status": response.status_code, "body": response.text})
-                response.raise_for_status()
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            # Local models can be slow, hence the long timeout.
+            with httpx.stream(
+                "POST", f"{base_url()}/chat/completions", headers=auth(), json=payload, timeout=300
+            ) as response:
+                if response.is_error:
+                    response.read()
+                    if response.status_code in RETRY_STATUSES and attempt < ATTEMPTS:
+                        wait = retry_wait(attempt, response)
+                        yield from wait_to_retry(step, attempt, f"status {response.status_code}", wait, stop)
+                        if stop is not None and stop.is_set():
+                            return
+                        continue
+                    chunks.append({"status": response.status_code, "body": response.text})
+                    response.raise_for_status()
 
-            for line in response.iter_lines():
-                if not line.startswith("data: ") or line == "data: [DONE]":
-                    continue
-                chunk = json.loads(line.removeprefix("data: "))
-                chunks.append(chunk)
-                for choice in chunk["choices"]:
-                    reasoning = get_reasoning(choice["delta"])
-                    if reasoning:
-                        yield "reasoning", reasoning
-                    text = choice["delta"].get("content")
-                    if text:
-                        yield "text", text
-                if any(choice["delta"].get("tool_calls") for choice in chunk["choices"]):
-                    for call in collect_tool_calls(chunks)[sent:]:
-                        if not is_complete(call):
-                            break  # keep the order: later calls wait for this one
-                        sent += 1
-                        yield "tool_call", call
-    except httpx.HTTPError as error:
-        chunks.append({"error": str(error)})
-        raise
+                for line in response.iter_lines():
+                    if not line.startswith("data: ") or line == "data: [DONE]":
+                        continue
+                    chunk = json.loads(line.removeprefix("data: "))
+                    chunks.append(chunk)
+                    for choice in chunk["choices"]:
+                        reasoning = get_reasoning(choice["delta"])
+                        if reasoning:
+                            yield "reasoning", reasoning
+                        text = choice["delta"].get("content")
+                        if text:
+                            yield "text", text
+                    if any(choice["delta"].get("tool_calls") for choice in chunk["choices"]):
+                        for call in collect_tool_calls(chunks)[sent:]:
+                            if not is_complete(call):
+                                break  # keep the order: later calls wait for this one
+                            sent += 1
+                            yield "tool_call", call
+            break
+        except httpx.TransportError as error:  # no connection, a timeout, a dropped stream
+            # Once part of the reply went out, a retry would repeat it.
+            if chunks or attempt == ATTEMPTS:
+                chunks.append({"error": str(error)})
+                raise
+            yield from wait_to_retry(step, attempt, type(error).__name__, retry_wait(attempt), stop)
+            if stop is not None and stop.is_set():
+                return
+        except httpx.HTTPError as error:
+            chunks.append({"error": str(error)})
+            raise
 
     usage = [c["usage"] for c in chunks if c.get("usage")]
     if usage:
         yield "usage", usage[-1]
     for call in collect_tool_calls(chunks)[sent:]:  # any left, e.g. with broken arguments
         yield "tool_call", call
+
+
+def retry_wait(attempt: int, response: httpx.Response | None = None) -> float:
+    """Seconds before the next try: the API's Retry-After if it gives one, else 2, then 4."""
+    asked = response.headers.get("retry-after", "") if response is not None else ""
+    return min(float(asked), MAX_WAIT) if asked.replace(".", "", 1).isdigit() else 2.0 * attempt
+
+
+def wait_to_retry(
+    step: dict, attempt: int, reason: str, wait: float, stop: threading.Event | None
+) -> Iterator[tuple[str, Any]]:
+    """Log a failed try for Inspect, tell the chat, and wait; Stop ends the wait early."""
+    step.setdefault("retries", []).append({"attempt": attempt, "reason": reason, "wait": wait})
+    yield "retry", {"reason": reason, "wait": wait}
+    if stop is not None:
+        stop.wait(wait)
+    else:
+        time.sleep(wait)
 
 
 def ask_model(prompt: str, text: str, steps: list[dict], purpose: str, main: bool = False) -> str:
@@ -159,9 +202,19 @@ def count_tokens(messages: list[dict], tools: list[dict]) -> int:
     payload = {"model": current_model, "messages": api_messages(messages), "max_tokens": 1}
     if tools:
         payload["tools"] = tools
-    response = httpx.post(f"{base_url()}/chat/completions", headers=auth(), json=payload, timeout=300)
-    response.raise_for_status()
-    return response.json()["usage"]["prompt_tokens"]
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            response = httpx.post(f"{base_url()}/chat/completions", headers=auth(), json=payload, timeout=300)
+        except httpx.TransportError:
+            if attempt == ATTEMPTS:
+                raise
+            time.sleep(retry_wait(attempt))
+            continue
+        if response.status_code in RETRY_STATUSES and attempt < ATTEMPTS:
+            time.sleep(retry_wait(attempt, response))
+            continue
+        response.raise_for_status()
+        return response.json()["usage"]["prompt_tokens"]
 
 
 def collect_tool_calls(chunks: list[dict]) -> list[dict]:

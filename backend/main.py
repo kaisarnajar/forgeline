@@ -196,6 +196,7 @@ def inspect(session_id: str = "default") -> list[dict]:
                 {
                     "request": step["request"],
                     "response": combine_chunks(step["response"]),
+                    "retries": step.get("retries", []),  # failed tries before this one worked
                     "purpose": step.get("purpose", "agent"),
                     "subagent": step.get("subagent"),  # its number; None for the main agent
                 }

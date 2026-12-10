@@ -22,17 +22,35 @@ def reader() -> str:
 def prepare(messages: list[dict], steps: list[dict]) -> None:
     """Keep only real images; if the main model can't see, swap each one for a description, in place."""
     for message in messages:
-        message["images"] = [url for url in message.get("images") or [] if url.startswith(IMAGE_TYPES)][:MAX_IMAGES]
+        message["images"] = clean(message.get("images"))
     if not any(message["images"] for message in messages):
         return
     who = reader()
-    if who == model.current_model:
-        return  # it sees them itself
+    if who != model.current_model:  # a main model that can see gets the images themselves
+        images_to_text(messages, who, steps)
+
+
+def as_text(messages: list[dict], steps: list[dict]) -> list[dict]:
+    """Copies of the messages with each image swapped for its description, for code that reads only text."""
+    copies = [dict(message) for message in messages]
+    if any(clean(message.get("images")) for message in copies):
+        images_to_text(copies, reader(), steps)
+    return copies
+
+
+def clean(images: list[str] | None) -> list[str]:
+    """Only real image data URLs, at most MAX_IMAGES."""
+    return [url for url in images or [] if url.startswith(IMAGE_TYPES)][:MAX_IMAGES]
+
+
+def images_to_text(messages: list[dict], who: str, steps: list[dict]) -> None:
+    """Add a [Image n: description] line per image to each message's text and drop the images, in place."""
     for message in messages:
-        if message["images"]:
-            notes = [f"[Image {n}: {describe(url, who, steps)}]" for n, url in enumerate(message["images"], 1)]
+        urls = clean(message.get("images"))
+        if urls:
+            notes = [f"[Image {n}: {describe(url, who, steps)}]" for n, url in enumerate(urls, 1)]
             message["content"] = (message["content"] + "\n\n" + "\n".join(notes)).strip()
-            message["images"] = []
+        message["images"] = []
 
 
 def describe(url: str, who: str, steps: list[dict]) -> str:

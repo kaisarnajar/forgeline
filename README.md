@@ -165,7 +165,8 @@ reason), anything else is shown as failed. `matcher` is a regex on the tool name
   the API's `Retry-After` asks. A call that already started answering isn't retried.
 - **Images.** Paste, drop or attach up to 4 images (screenshots, mockups, error
   dialogs); they're shrunk in the browser first. A main model that can see gets them
-  as they are; otherwise the vision model describes each one as text for it.
+  as they are; otherwise the vision model describes each one as text for it. Before a
+  chat is compacted, its images are described as text too, so the summary keeps them.
 - Streamed replies (with reasoning), token count and `/tokens` breakdown,
   next-prompt suggestions (Tab), saved chats in the sidebar (in memory for now),
   and a model picker.

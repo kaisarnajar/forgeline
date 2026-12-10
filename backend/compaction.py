@@ -1,6 +1,6 @@
 import httpx
 
-from backend import settings
+from backend import images, settings
 from backend.agent import MAIN_SCHEMAS
 from backend.model import ask_model, count_tokens
 from backend.prompts import SUMMARY_PROMPT
@@ -24,7 +24,8 @@ def auto_compact(messages: list[dict], steps: list[dict]) -> str:
 
 
 def summarize(conversation: list[dict], steps: list[dict]) -> str:
-    transcript = "\n\n".join(describe_message(m) for m in conversation)
+    # Images as text first: the summary is all that's left of them afterwards.
+    transcript = "\n\n".join(describe_message(m) for m in images.as_text(conversation, steps))
     return ask_model(SUMMARY_PROMPT, f"The conversation:\n\n{transcript}", steps, "summary")
 
 

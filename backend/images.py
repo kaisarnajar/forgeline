@@ -1,14 +1,18 @@
 """Images in messages: sent as they are to a main model that can see, else described as text by the vision model."""
 
 import hashlib
+import threading
+from collections import OrderedDict
 
 from backend import model, settings
 from backend.prompts import DESCRIBE_IMAGE_PROMPT
 
 MAX_IMAGES = 4  # per message
 IMAGE_TYPES = ("data:image/png;", "data:image/jpeg;", "data:image/webp;", "data:image/gif;")
-MAX_DESCRIPTIONS = 200
-descriptions: dict[str, str] = {}  # image hash -> description; the chat resends every image with each message
+MAX_DESCRIPTIONS = 200  # the least recently used go first
+# Image hash -> description; the chat resends every image with each message. Chats run in parallel, hence the lock.
+descriptions: OrderedDict[str, str] = OrderedDict()
+descriptions_lock = threading.Lock()
 
 
 def reader() -> str:
@@ -57,13 +61,19 @@ def describe(url: str, who: str, steps: list[dict]) -> str:
     if not who:
         return "not read, because no model here can read images"
     key = hashlib.sha256(url.encode()).hexdigest()
-    if key not in descriptions:
-        image = [{"type": "text", "text": "Describe this image."}, {"type": "image_url", "image_url": {"url": url}}]
-        request = [{"role": "system", "content": DESCRIBE_IMAGE_PROMPT}, {"role": "user", "content": image}]
-        text = "".join(piece for kind, piece in model.stream_model(request, steps, [], "image", who) if kind == "text")
-        if not text.strip():
-            return "the vision model returned no description"
-        if len(descriptions) >= MAX_DESCRIPTIONS:
-            descriptions.clear()
+    with descriptions_lock:
+        if key in descriptions:
+            descriptions.move_to_end(key)  # recently used, so it's kept longest
+            return descriptions[key]
+    # Outside the lock: a model call takes seconds, and other chats shouldn't wait for it.
+    image = [{"type": "text", "text": "Describe this image."}, {"type": "image_url", "image_url": {"url": url}}]
+    request = [{"role": "system", "content": DESCRIBE_IMAGE_PROMPT}, {"role": "user", "content": image}]
+    text = "".join(piece for kind, piece in model.stream_model(request, steps, [], "image", who) if kind == "text")
+    if not text.strip():
+        return "the vision model returned no description"  # not saved, so it's tried again next time
+    with descriptions_lock:
         descriptions[key] = text.strip()
-    return descriptions[key]
+        descriptions.move_to_end(key)
+        while len(descriptions) > MAX_DESCRIPTIONS:
+            descriptions.popitem(last=False)  # the least recently used
+    return text.strip()

@@ -234,6 +234,7 @@ sources list.
 
 Reply with only the fixed report in Markdown."""
 UNSUPPORTED_TEXT = "\n\n**Not supported by their sources** (the report couldn't be fixed):\n\n{sentences}"
+TIME_UP_TEXT = "Time's up for searching after {minutes} minutes, so the report uses what was found so far.\n\n"
 NO_FINDINGS_TEXT = (
     "The researchers found no usable sources (every finding needs a page they actually read), so there's no report."
 )
@@ -270,6 +271,9 @@ SOFT_NAG_TEXT = (
     "need. If you do, answer now; if not, carry on, but only with calls that are really needed."
 )
 SKIPPED_TOOL_TEXT = "Not run: you reached the limit of {limit} tool calls."
+STALL_TEXT = (
+    "Not run: your last {limit} searches and fetches found no new page. Stop searching and return your findings now."
+)
 BUDGET_TEXT = "Not run: your budget of {limit} {name} calls is used up. Don't call it again; return your findings now."
 DENIED_TOOL_TEXT = (
     "Not run: the user denied this call. Don't try to do the same thing another way; "

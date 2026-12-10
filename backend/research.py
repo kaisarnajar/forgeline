@@ -3,6 +3,7 @@
 import json
 import re
 import threading
+import time
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -26,6 +27,7 @@ from backend.prompts import (
     RESEARCH_REPORT_PROMPT,
     RESEARCHER_TASK,
     SUFFICIENCY_PROMPT,
+    TIME_UP_TEXT,
     UNSUPPORTED_TEXT,
     VERIFY_PROMPT,
 )
@@ -40,12 +42,16 @@ CHECKS_AT_ONCE = 5
 AROUND_QUOTE = 1500  # characters of the page kept on each side of a researcher's quote
 MAX_EXCERPT = 8000  # characters per cited page sent to the checker
 CITATION = re.compile(r"\[(\d+)\]")
+RESEARCH_MINUTES = 6  # from the start; leaves time to write and check the report within the 10-minute proxy timeout
+STALL_LIMIT = 2  # web calls in a row that find no new page before a researcher must stop
 
 
 def run(
     messages: list[dict], steps: list[dict], stop: threading.Event, ask: Ask | None
 ) -> Generator[dict, None, None]:
     """A /research run, yielding the usual chat events; its notes go to workspace/research/<date>-<slug>/."""
+    started, first_step = time.monotonic(), len(steps)
+    cutoff = cutoff_event(stop, RESEARCH_MINUTES * 60)
     conversation = "\n\n".join(describe_message(m) for m in messages[1:][-RECENT:])
     questions = clarify(conversation, steps)
     if questions:
@@ -66,17 +72,19 @@ def run(
         return
 
     yield {"section": "Researching"}
-    results = yield from research(brief, plan["subtasks"], steps, stop, ask)
+    results = yield from research(brief, plan["subtasks"], steps, cutoff, ask)
     if stop.is_set():
         return
     findings, open_questions = collect_findings(results, folder)
-    extra = next_subtask(brief, plan["sufficiency"], findings, open_questions, folder, steps)
+    extra = None if cutoff.is_set() else next_subtask(brief, plan["sufficiency"], findings, open_questions, folder, steps)
     if extra:
         yield {"section": "Researching more"}
-        results += yield from research(brief, [extra], steps, stop, ask)
+        results += yield from research(brief, [extra], steps, cutoff, ask)
         if stop.is_set():
             return
         findings, open_questions = collect_findings(results, folder)
+    if cutoff.is_set():
+        yield {"text": TIME_UP_TEXT.format(minutes=RESEARCH_MINUTES)}
     if not findings:
         (folder / "report.md").write_text(NO_FINDINGS_TEXT + "\n")
         yield {"text": NO_FINDINGS_TEXT}
@@ -90,8 +98,22 @@ def run(
     (folder / "draft.md").write_text(report.strip() + sources_list + "\n")
     if not stop.is_set():
         report = yield from check_report(report, findings, sources, folder, steps, sources_list)
-    (folder / "report.md").write_text(report.strip() + sources_list + "\n")
+    summary = run_summary(steps[first_step:], started)
+    yield {"text": f"\n\n{summary}"}
+    (folder / "report.md").write_text(report.strip() + sources_list + f"\n\n{summary}\n")
     yield {"text": f"\n\n*Saved to `{folder.relative_to(folder.parent.parent).as_posix()}/report.md`.*"}
+
+
+def cutoff_event(stop: threading.Event, seconds: int) -> threading.Event:
+    """An event set when the user stops the run or its time for searching is up."""
+    cutoff = threading.Event()
+
+    def wait() -> None:
+        stop.wait(seconds)
+        cutoff.set()
+
+    threading.Thread(target=wait, daemon=True).start()
+    return cutoff
 
 
 def research(
@@ -108,7 +130,7 @@ def research(
     budgets = [{"web_search": s["budget"]["searches"], "fetch_url": s["budget"]["fetches"]} for s in subtasks]
     types = ["researcher"] * len(tasks)
     labels = card_labels([s["objective"] for s in subtasks], types)
-    return (yield from run_cards(tasks, types, budgets, steps, stop, ask, labels))
+    return (yield from run_cards(tasks, types, budgets, steps, stop, ask, labels, STALL_LIMIT))
 
 
 def collect_findings(results: list[tuple[str, bool]], folder: Path) -> tuple[list[dict], list[str]]:
@@ -345,6 +367,24 @@ def check_summary(verdicts: list[dict], fixed: bool) -> str:
     if counts["not_supported"]:
         line += f"; {counts['not_supported']} {'fixed below' if fixed else 'not supported, listed below'}"
     return line + "."
+
+
+def run_summary(steps: list[dict], started: float) -> str:
+    """The run's searches and fetches that really ran, its tokens and how long it took, from its logged model calls."""
+    names, ran, tokens = {}, set(), 0
+    for step in steps:
+        agent = step.get("subagent")  # call ids are only unique within one agent
+        for message in step["request"].get("messages", []):  # each request repeats the agent's history
+            for call in message.get("tool_calls") or []:
+                names[(agent, call["id"])] = call["function"]["name"]
+            if message.get("role") == "tool" and not str(message.get("content")).startswith("Not run"):
+                ran.add((agent, message["tool_call_id"]))  # refused calls, like over budget, say "Not run"
+        usage = [chunk["usage"] for chunk in step["response"] if chunk.get("usage")]
+        tokens += usage[-1].get("total_tokens", 0) if usage else 0
+    tools_run = [names.get(key) for key in ran]
+    searches, fetches = tools_run.count("web_search"), tools_run.count("fetch_url")
+    minutes, seconds = divmod(round(time.monotonic() - started), 60)
+    return f"Research: {searches} searches, {fetches} fetches, {round(tokens / 1000)}k tokens, {minutes} min {seconds} s."
 
 
 def notes_folder(question: str) -> Path:

@@ -77,14 +77,17 @@ every fact is cited.
 2. **Brief and plan** (main model): the question becomes a brief, then a JSON plan of 1
    to 4 subtasks, checked in code, with budgets of at most 5 searches and 7 fetches.
 3. **Research**: one [researcher](agents/researcher.md) sub agent per subtask, in
-   parallel. A finding counts only if its page was really fetched.
+   parallel. A finding counts only if its page was really fetched. A researcher must
+   stop after 2 searches or fetches in a row that find no new page, and searching
+   ends 6 minutes into the run, so the report is ready within the 10-minute timeout.
    Then the main model checks whether the findings are enough; if not, one more
    researcher runs for what's missing (at most one extra round).
 4. **Report** (main model): written from the findings only, with `[n]` citations and a
    numbered sources list.
 5. **Citation check** (side model): up to 20 cited sentences are checked against the
    pages they cite; the main model fixes or removes the unsupported ones, and the
-   checked report is shown below the draft.
+   checked report is shown below the draft. A last line sums up the run: searches,
+   fetches, tokens and time.
 
 Each run saves its notes to `workspace/research/<date>-<slug>/` (`brief.md`,
 `plan.json`, `findings/`, `sufficiency.json`, `sources/`, `draft.md`, `verify.json`,

@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 from collections.abc import Generator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
@@ -18,6 +19,7 @@ from backend.prompts import (
     JOB_STARTED_TEXT,
     SKIPPED_TOOL_TEXT,
     SOFT_NAG_TEXT,
+    STALL_TEXT,
     SUBAGENT_RULES,
     TEAMMATE_RULES,
     build_system_prompt,
@@ -70,6 +72,8 @@ build_schemas()
 LEAD_TOOLS = {"run_subagents", "team", "check_background", "unload_skill", "tool_search"}
 
 MAX_SUBAGENTS = 4
+WEB_TOOLS = {"web_search", "fetch_url"}
+URL_PATTERN = re.compile(r"https?://[^\s<>\"']+")
 
 
 def agent_loop(
@@ -84,10 +88,12 @@ def agent_loop(
     deferred: dict[str, dict] | None = None,
     model: str = "",
     budget: dict[str, int] | None = None,
+    stall_limit: int = 0,  # refuse web calls after this many in a row found no new page; 0 = never
 ) -> Generator[dict, None, tuple[str, bool]]:
     """Call the model and run its tools until it answers; returns (answer, finished)."""
     calls, nagged = 0, False
     budget, used = budget or {}, {}  # tool -> calls allowed / calls run
+    listed, fetched, fruitless = set(), set(), 0  # URLs seen in search results / fetched; web calls in a row with nothing new
     # Read per reply, so a settings change applies to the next one.
     soft_nag, hard_nag = settings.get("soft_nag"), settings.get("hard_nag")
     deferred = tool_search.deferred if deferred is None else deferred  # what tool_search may load
@@ -97,15 +103,36 @@ def agent_loop(
     allowed = {s["function"]["name"] for s in schemas} | set(deferred)
 
     def run_tool(name: str, arguments: str) -> str:
+        nonlocal fruitless
         if name not in allowed:
             return f"Error: you don't have a tool called {name}."
+        if stall_limit and name in WEB_TOOLS and fruitless >= stall_limit:
+            return STALL_TEXT.format(limit=stall_limit)
         if name in budget:  # early and late tools both come here, one at a time, so a plain count works
             if used.get(name, 0) >= budget[name]:
                 return BUDGET_TEXT.format(limit=budget[name], name=name)
             used[name] = used.get(name, 0) + 1
         if name in deferred:
             loaded.setdefault(name, deferred[name])  # called without searching: load it anyway
-        return tools.run(name, arguments)
+        result = tools.run(name, arguments)
+        if stall_limit and name in WEB_TOOLS:
+            fruitless = 0 if found_new_page(name, arguments, result) else fruitless + 1
+        return result
+
+    def found_new_page(name: str, arguments: str, result: str) -> bool:
+        """A fetch of a URL not fetched before, or a search with a result URL not seen before."""
+        if name == "fetch_url":
+            try:
+                url = str(json.loads(arguments or "{}").get("url", ""))
+            except (json.JSONDecodeError, AttributeError):
+                return False
+            new = url not in fetched
+            fetched.add(url)
+            return new
+        urls = set(URL_PATTERN.findall(result))
+        new = bool(urls - listed - fetched)
+        listed.update(urls)
+        return new
 
     def search_tools(arguments: str) -> str:
         """The tool_search tool: load the matching deferred tools."""
@@ -312,13 +339,13 @@ def run_subagents(
 
 def run_cards(
     tasks: list[str], types: list[str], budgets: list[dict[str, int]], steps: list[dict],
-    stop: threading.Event, ask: Ask | None, labels: list[str] | None = None,
+    stop: threading.Event, ask: Ask | None, labels: list[str] | None = None, stall_limit: int = 0,
 ) -> Generator[dict, None, list[tuple[str, bool]]]:
     """Run sub agents in parallel and wait, updating the Sub agents card; returns each one's (answer, finished)."""
     yield {"agents": labels or card_labels(tasks, types)}
     results = [("", False)] * len(tasks)
     with ThreadPoolExecutor(len(tasks)) as pool:
-        jobs = {pool.submit(run_subagent, task, i + 1, steps, types[i], stop, ask, budgets[i]): i
+        jobs = {pool.submit(run_subagent, task, i + 1, steps, types[i], stop, ask, budgets[i], stall_limit): i
             for i, task in enumerate(tasks)}
         for i in jobs.values():
             yield {"agent": {"index": i, "status": "running"}}
@@ -354,6 +381,7 @@ def run_subagent(
     stop: threading.Event = NEVER,
     ask: Ask | None = None,
     budget: dict[str, int] | None = None,
+    stall_limit: int = 0,
 ) -> tuple[str, bool]:
     schemas, deferred, rules, model = agent_setup(agent_type)
     messages = [
@@ -361,18 +389,21 @@ def run_subagent(
         {"role": "user", "content": f"{task}\n\n{SUBAGENT_RULES} {rules}".strip()},
     ]
     limits = agent_types.budget_for(agent_type, budget)
-    return run_quietly(messages, steps, schemas, number, f"Sub agent {number}", stop, ask, deferred, model, limits)
+    return run_quietly(
+        messages, steps, schemas, number, f"Sub agent {number}", stop, ask, deferred, model, limits, stall_limit
+    )
 
 
 def run_quietly(
     messages: list[dict], steps: list[dict], schemas: list[dict], label: int | str, who: str,
     stop: threading.Event, ask: Ask | None, deferred: dict[str, dict] | None = None, model: str = "",
-    budget: dict[str, int] | None = None,
+    budget: dict[str, int] | None = None, stall_limit: int = 0,
 ) -> tuple[str, bool]:
     """A sub agent's or teammate's loop, run to the end without its events; Inspect labels its calls."""
     own: list[dict] = []  # its own list, since they run in parallel
     loop = agent_loop(
-        messages, own, schemas, stop=stop, ask=ask, who=who, deferred=deferred, model=model, budget=budget
+        messages, own, schemas, stop=stop, ask=ask, who=who, deferred=deferred, model=model, budget=budget,
+        stall_limit=stall_limit,
     )
     try:
         return run_to_end(loop)

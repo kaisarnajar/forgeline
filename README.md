@@ -93,6 +93,19 @@ Each run saves its notes to `workspace/research/<date>-<slug>/` (`brief.md`,
 `plan.json`, `findings/`, `sufficiency.json`, `sources/`, `draft.md`, `verify.json`,
 `report.md`), which is kept out of git, so the agent can read past research later.
 
+**Evaluation set.** [evals/research/](evals/research/) has 5 fixed questions (simple facts,
+comparisons and a vague one that should get clarifying questions). Run it before and after
+changing a research prompt or setting, to catch a change that makes reports worse:
+
+```bash
+.venv/bin/python evals/research/run.py            # all 5, or --only 1,3
+```
+
+Each report gets scores measured in code (supported citations, source count, searches,
+fetches, tokens, time) and from a judge model (accuracy against the expected facts,
+completeness, source quality, 1 to 5), printed next to the last run's. A full run costs
+about four research runs, so use `--only` while trying things.
+
 ## Safety
 
 - **Sandbox.** File tools only reach [workspace/](workspace/). Commands run one at a

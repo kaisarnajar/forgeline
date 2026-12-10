@@ -27,3 +27,6 @@ hooks.json
 
 # Settings saved by the settings page: can hold an API key.
 settings.json
+
+# Research eval results: scores and paths to local research notes.
+evals/research/results/

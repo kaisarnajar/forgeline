@@ -1,0 +1,35 @@
+[
+  {
+    "id": 1,
+    "kind": "simple fact",
+    "question": "When was Rust 1.0 released?",
+    "facts": ["Rust 1.0 was released on 15 May 2015"]
+  },
+  {
+    "id": 2,
+    "kind": "simple fact",
+    "question": "When was Python 3.0 released?",
+    "facts": ["Python 3.0 was released on 3 December 2008"]
+  },
+  {
+    "id": 3,
+    "kind": "comparison",
+    "question": "Compare the licenses of SQLite and PostgreSQL.",
+    "facts": [
+      "SQLite is in the public domain",
+      "PostgreSQL uses the PostgreSQL License, a permissive license similar to the BSD or MIT licenses"
+    ]
+  },
+  {
+    "id": 4,
+    "kind": "comparison",
+    "question": "Git vs Mercurial: who created each, and when?",
+    "facts": ["Linus Torvalds created Git in April 2005", "Matt Mackall created Mercurial in April 2005"]
+  },
+  {
+    "id": 5,
+    "kind": "vague",
+    "question": "Which database is best?",
+    "expect": "clarify"
+  }
+]

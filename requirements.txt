@@ -1,4 +1,5 @@
 fastapi
 uvicorn
 httpx
+truststore  # HTTPS trusts the OS's certificates, so company proxies work
 mcp>=2  # the code uses the 2.x client API

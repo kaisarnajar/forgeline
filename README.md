@@ -27,6 +27,9 @@ cd frontend && npm run dev        # frontend, in another terminal
 
 Then open http://localhost:3000.
 
+HTTPS uses your system's certificates ([truststore](https://pypi.org/project/truststore/)),
+so web tools and hosted models also work behind a company proxy that re-signs traffic.
+
 ## The agent
 
 - **Agent loop.** The model calls tools, sees the results and keeps going until it

@@ -1,4 +1,4 @@
-"""Inspect history: each chat's turns (a message and its model calls); the newest are saved in PostgreSQL."""
+"""Inspect history: each chat's turns (a message and its model calls), saved in PostgreSQL."""
 
 from datetime import datetime
 
@@ -6,7 +6,6 @@ from psycopg.types.json import Jsonb
 
 from backend import db
 
-MAX_SAVED_TURNS = 50  # per chat; older turns are deleted
 IMAGE_PLACEHOLDER = "(image)"
 
 # Chat id -> the turns made since the backend started. A running turn grows here, and Inspect reads it live.
@@ -43,17 +42,12 @@ def new_turn(session_id: str, user: str) -> dict:
 
 
 def save(session_id: str, turn: dict) -> None:
-    """Save the turn, or update it if it's saved already, then keep only the chat's newest MAX_SAVED_TURNS."""
+    """Save the turn, or update it if it's saved already."""
     with db.connect() as connection:
         connection.execute(
             "INSERT INTO inspect_turns (chat_id, turn, data) VALUES (%s, %s, %s) "
             "ON CONFLICT (chat_id, turn) DO UPDATE SET data = EXCLUDED.data",
             (session_id, turn["number"], Jsonb(without_images(turn))),
-        )
-        connection.execute(
-            "DELETE FROM inspect_turns WHERE chat_id = %s "
-            "AND turn <= (SELECT max(turn) FROM inspect_turns WHERE chat_id = %s) - %s",
-            (session_id, session_id, MAX_SAVED_TURNS),
         )
 
 

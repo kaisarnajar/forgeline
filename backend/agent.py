@@ -425,7 +425,7 @@ def team_tool(
         tasks = [str(task) for task in ([tasks] if isinstance(tasks, str) else tasks)]
     except (json.JSONDecodeError, AttributeError, TypeError) as error:
         return f"Error: bad arguments for team: {error}"
-    crew = team.teams.setdefault(session_id, team.Team())
+    crew = team.get(session_id)
     action = args.get("action")
     if action == "hire":
         member, role = str(args.get("teammate", "")).strip(), str(args.get("role", "")).strip()

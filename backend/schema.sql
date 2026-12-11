@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS teammates (
     done integer NOT NULL DEFAULT 0,
     PRIMARY KEY (chat_id, name)
 );
+ALTER TABLE teammates ADD COLUMN IF NOT EXISTS hired timestamptz NOT NULL DEFAULT now();
 
 CREATE TABLE IF NOT EXISTS jobs (
     id bigserial PRIMARY KEY,

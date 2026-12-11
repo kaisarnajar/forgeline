@@ -6,6 +6,10 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 
+from psycopg.types.json import Jsonb
+
+from backend import db
+
 MAX_TEAMMATES = 4
 RUN_SECONDS = 600  # the longest a run blocks the lead
 REPORT_CHARS = 200  # how much of a report the chat shows
@@ -23,7 +27,8 @@ class Teammate:
 
 
 class Team:
-    def __init__(self) -> None:
+    def __init__(self, session_id: str) -> None:
+        self.session_id = session_id
         self.roster: dict[str, Teammate] = {}
         self.queue: deque[str] = deque()
         self.lock = threading.Lock()  # so two teammates never take the same task
@@ -36,6 +41,11 @@ class Team:
         if len(self.roster) >= MAX_TEAMMATES:
             return f"Error: the team is full ({MAX_TEAMMATES} teammates)."
         self.roster[name] = Teammate(name, role, messages, agent_type)
+        with db.connect() as connection:
+            connection.execute(
+                "INSERT INTO teammates (chat_id, name, role, agent_type, messages) VALUES (%s, %s, %s, %s, %s)",
+                (self.session_id, name, role, agent_type, Jsonb(messages)),
+            )
         return f"Hired {name} ({role}, {agent_type})."
 
     def cannot_run(self, tasks: list[str]) -> str | None:
@@ -80,6 +90,11 @@ class Team:
             teammate.messages.append({"role": "assistant", "content": answer})
             teammate.done += 1
             teammate.working = False
+            with db.connect() as connection:
+                connection.execute(
+                    "UPDATE teammates SET messages = %s, done = %s WHERE chat_id = %s AND name = %s",
+                    (Jsonb(teammate.messages), teammate.done, self.session_id, teammate.name),
+                )
             mailbox.put({"name": teammate.name, "task": task, "ok": finished, "text": answer or "Not finished."})
 
     def status(self) -> str:
@@ -92,7 +107,30 @@ class Team:
         return "\n".join(lines + [f"{len(self.queue)} tasks waiting in the queue."])
 
 
+# The live teams: their threads, queues and locks only exist while the backend runs.
 teams: dict[str, Team] = {}
+
+
+def get(session_id: str) -> Team:
+    """The chat's team: the live one, or rebuilt idle from the teammates saved in the database."""
+    if session_id not in teams:
+        crew = Team(session_id)
+        with db.connect() as connection:
+            rows = connection.execute(
+                "SELECT name, role, agent_type, messages, done FROM teammates WHERE chat_id = %s ORDER BY hired",
+                (session_id,),
+            ).fetchall()
+        for row in rows:
+            crew.roster[row["name"]] = Teammate(row["name"], row["role"], row["messages"], row["agent_type"])
+            crew.roster[row["name"]].done = row["done"]
+        teams[session_id] = crew
+    return teams[session_id]
+
+
+def delete(session_id: str) -> None:
+    teams.pop(session_id, None)  # its teammates' threads just stay idle
+    with db.connect() as connection:
+        connection.execute("DELETE FROM teammates WHERE chat_id = %s", (session_id,))
 
 
 def report_line(report: dict) -> str:

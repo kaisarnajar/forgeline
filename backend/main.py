@@ -243,7 +243,7 @@ def delete_chat(chat_id: str) -> dict:
     chats.delete(chat_id)
     turns.delete(chat_id)
     jobs.jobs.pop(chat_id, None)
-    team.teams.pop(chat_id, None)  # its teammates' threads just stay idle
+    team.delete(chat_id)
     approvals.deny_all(chat_id)
     return {"ok": True}
 

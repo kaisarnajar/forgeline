@@ -13,6 +13,22 @@ IMAGE_PLACEHOLDER = "(image)"
 live: dict[str, list[dict]] = {}
 
 
+class Steps(list):
+    """A turn's model calls. Adding one saves the turn, so a crash mid-reply loses at most the call in progress."""
+
+    def __init__(self, on_change):
+        super().__init__()
+        self.on_change = on_change
+
+    def append(self, step: dict) -> None:
+        super().append(step)
+        self.on_change()  # the calls before this one have finished
+
+    def extend(self, steps) -> None:  # a sub agent's calls, added when it finishes
+        super().extend(steps)
+        self.on_change()
+
+
 def new_turn(session_id: str, user: str) -> dict:
     """A new turn, numbered after the chat's newest one, saved or live."""
     with db.connect() as connection:
@@ -20,7 +36,8 @@ def new_turn(session_id: str, user: str) -> dict:
             "SELECT max(turn) AS last FROM inspect_turns WHERE chat_id = %s", (session_id,)
         ).fetchone()
     last = max([row["last"] or 0] + [turn["number"] for turn in live.get(session_id, [])])
-    turn = {"number": last + 1, "time": datetime.now().strftime("%H:%M:%S"), "user": user, "steps": []}
+    turn = {"number": last + 1, "time": datetime.now().strftime("%H:%M:%S"), "user": user}
+    turn["steps"] = Steps(lambda: save(session_id, turn))
     live.setdefault(session_id, []).append(turn)
     return turn
 

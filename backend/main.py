@@ -2,7 +2,6 @@
 
 import json
 from contextlib import asynccontextmanager
-from datetime import datetime
 from functools import partial
 
 import httpx
@@ -10,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import approvals, chats, db, hooks, images, jobs, mcp_client, model, research, settings, team
+from backend import approvals, chats, db, hooks, images, jobs, mcp_client, model, research, settings, team, turns
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
@@ -32,9 +31,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Forgeline", lifespan=lifespan)
-
-# Per session id, one turn per user message (or /compact) with its model calls, for /inspect.
-sessions: dict[str, list[dict]] = {}
 
 
 class Message(BaseModel):
@@ -74,12 +70,6 @@ class ApprovalAnswer(BaseModel):
     allowed: bool
 
 
-def new_turn(session_id: str, user: str) -> dict:
-    turn = {"time": datetime.now().strftime("%H:%M:%S"), "user": user, "steps": []}
-    sessions.setdefault(session_id, []).append(turn)
-    return turn
-
-
 def event(data: dict) -> str:
     return f"data: {json.dumps(data)}\n\n"
 
@@ -88,7 +78,7 @@ def event(data: dict) -> str:
 def chat(request: ChatRequest) -> StreamingResponse:
     messages = [{"role": "system", "content": build_system_prompt()}]
     messages += [m.model_dump() for m in request.messages]
-    turn = new_turn(request.session_id, request.messages[-1].content)
+    turn = turns.new_turn(request.session_id, request.messages[-1].content)
     stop = new_flag(request.session_id)
     ask = partial(approvals.ask, request.session_id, stop) if request.approval else None
 
@@ -125,6 +115,8 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 yield from (event({"hook": n}) for n in hooks.stop(request.session_id))
         except httpx.HTTPError as error:
             yield event({"error": f"Model request failed: {error}"})
+        finally:  # also when the reply is stopped or the browser goes away
+            turns.save(request.session_id, turn)
 
     # "no-transform" stops the Next.js proxy from gzipping, which buffers the stream until the end.
     return StreamingResponse(
@@ -154,8 +146,14 @@ def compact(request: ChatRequest) -> dict:
     conversation = [m.model_dump() for m in request.messages]
     if not conversation:
         raise HTTPException(status_code=400, detail="Nothing to compact yet: send a message first.")
-    turn = new_turn(request.session_id, "/compact")
+    turn = turns.new_turn(request.session_id, "/compact")
+    try:
+        return compact_turn(conversation, turn)
+    finally:  # a failed compaction is saved too, so Inspect shows why
+        turns.save(request.session_id, turn)
 
+
+def compact_turn(conversation: list[dict], turn: dict) -> dict:
     try:
         summary = summarize(conversation, turn["steps"])
     except httpx.HTTPError as error:
@@ -178,13 +176,15 @@ def compact(request: ChatRequest) -> dict:
 @app.post("/suggest")
 def suggest(request: ChatRequest) -> dict:
     conversation = [m.model_dump() for m in request.messages]
-    turns = sessions.get(request.session_id)
     # Shown in Inspect under the turn it follows.
-    steps = turns[-1]["steps"] if turns else []
+    latest = (turns.all_turns(request.session_id) or [None])[-1]
     try:
-        return {"suggestion": suggest_next(conversation, steps) if conversation else ""}
+        return {"suggestion": suggest_next(conversation, latest["steps"] if latest else []) if conversation else ""}
     except httpx.HTTPError as error:
         raise HTTPException(status_code=502, detail=f"Could not suggest: {error}")
+    finally:
+        if latest:
+            turns.save(request.session_id, latest)
 
 
 @app.get("/inspect")
@@ -204,7 +204,7 @@ def inspect(session_id: str = "default") -> list[dict]:
                 for step in turn["steps"]
             ],
         }
-        for turn in sessions.get(session_id, [])
+        for turn in turns.all_turns(session_id)
     ]
 
 
@@ -241,7 +241,7 @@ def pin_chat(chat_id: str, pin: Pin) -> dict:
 @app.delete("/chats/{chat_id}")
 def delete_chat(chat_id: str) -> dict:
     chats.delete(chat_id)
-    sessions.pop(chat_id, None)
+    turns.delete(chat_id)
     jobs.jobs.pop(chat_id, None)
     team.teams.pop(chat_id, None)  # its teammates' threads just stay idle
     approvals.deny_all(chat_id)
@@ -281,7 +281,7 @@ def hook_list() -> dict:
 
 @app.get("/tokens")
 def tokens(session_id: str = "default") -> dict:
-    request, step = latest_request(sessions.get(session_id, []))
+    request, step = latest_request(turns.all_turns(session_id))
     if request is None:
         raise HTTPException(status_code=404, detail="No model calls in this chat yet.")
     reply_tokens = None

@@ -5,6 +5,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import count
 
+from backend import turns
 from backend.prompts import JOB_DONE_TEXT
 
 jobs: dict[str, list[dict]] = {}
@@ -23,11 +24,11 @@ def start(session_id: str, tasks: list[str], work: Work) -> dict:
         "done": False,
     }
     jobs.setdefault(session_id, []).append(job)
-    threading.Thread(target=run, args=(job, work), daemon=True).start()
+    threading.Thread(target=run, args=(job, work, session_id), daemon=True).start()
     return job
 
 
-def run(job: dict, work: Work) -> None:
+def run(job: dict, work: Work, session_id: str) -> None:
     tasks = job["tasks"]
     with ThreadPoolExecutor(len(tasks)) as pool:
         running = {pool.submit(work, task, i + 1): i for i, task in enumerate(tasks)}
@@ -39,6 +40,7 @@ def run(job: dict, work: Work) -> None:
                 finished = False
             job["status"][i] = "done" if finished else "failed"
     job["done"] = True
+    turns.save_live(session_id)  # its sub agents' steps joined their turn after that turn was saved
 
 
 def status(session_id: str) -> str:

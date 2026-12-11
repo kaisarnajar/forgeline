@@ -1,30 +1,29 @@
-"""Saved chats for the sidebar, in memory only: gone when the backend restarts."""
-
-from datetime import datetime
+"""Saved chats for the sidebar, in the database's chats table."""
 
 import httpx
+from psycopg.types.json import Jsonb
 
+from backend import db
 from backend.model import ask_model
 from backend.prompts import TITLE_PROMPT
 
 TITLE_CHARS = 40
 MAX_CHARS = 1500  # of the first message, to keep the title call cheap
 
-chats: dict[str, dict] = {}
-
 
 def save(chat_id: str, messages: list[dict]) -> None:
     first = next((m["text"] for m in messages if m.get("role") == "user"), "")
-    old = chats.get(chat_id, {})
-    title = old["title"] if old.get("first") == first else make_title(first)  # one title call per chat
-    chats[chat_id] = {
-        "id": chat_id,
-        "title": title,
-        "first": first,
-        "updated": datetime.now().isoformat(timespec="seconds"),
-        "messages": messages,
-        "pinned": old.get("pinned", False),
-    }
+    with db.connect() as connection:
+        old = connection.execute("SELECT title, first FROM chats WHERE id = %s", (chat_id,)).fetchone()
+    # Outside the connection: the title call takes seconds. One title call per chat.
+    title = old["title"] if old and old["first"] == first else make_title(first)
+    with db.connect() as connection:
+        connection.execute(
+            """INSERT INTO chats (id, title, first, updated, messages) VALUES (%s, %s, %s, now(), %s)
+               ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, first = EXCLUDED.first,
+                   updated = EXCLUDED.updated, messages = EXCLUDED.messages""",
+            (chat_id, title, first, Jsonb(messages)),
+        )
 
 
 def make_title(first: str) -> str:
@@ -40,10 +39,24 @@ def make_title(first: str) -> str:
     return title if len(title) <= TITLE_CHARS else title[:TITLE_CHARS].rstrip() + "…"
 
 
+def get(chat_id: str) -> dict | None:
+    with db.connect() as connection:
+        return connection.execute(
+            "SELECT id, title, first, pinned, updated, messages FROM chats WHERE id = %s", (chat_id,)
+        ).fetchone()
+
+
 def pin(chat_id: str, pinned: bool) -> None:
-    chats[chat_id]["pinned"] = pinned
+    with db.connect() as connection:
+        connection.execute("UPDATE chats SET pinned = %s WHERE id = %s", (pinned, chat_id))
+
+
+def delete(chat_id: str) -> None:
+    with db.connect() as connection:
+        connection.execute("DELETE FROM chats WHERE id = %s", (chat_id,))
 
 
 def listing() -> list[dict]:
-    newest_first = sorted(chats.values(), key=lambda chat: chat["updated"], reverse=True)
-    return [{"id": chat["id"], "title": chat["title"], "pinned": chat["pinned"]} for chat in newest_first]
+    """Newest first; without the messages, so the sidebar stays quick."""
+    with db.connect() as connection:
+        return connection.execute("SELECT id, title, pinned FROM chats ORDER BY updated DESC").fetchall()

@@ -16,6 +16,8 @@ import StatusLine from "./StatusLine";
 import { MAX_IMAGES, shrinkImage } from "./images";
 import { Approval, ChatMessage, ChatSummary, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
+const OPEN_CHAT_KEY = "forgeline.openChat"; // localStorage: the open chat's id, so a reload reopens it
+
 export default function ChatPage() {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -466,6 +468,15 @@ export default function ChatPage() {
     box.style.height = "auto"; // reset first, so it can shrink
     box.style.height = `${box.scrollHeight}px`;
   }, [input]);
+
+  // After a reload, reopen the chat that was open; one that was never saved just starts fresh.
+  // Before the effect below, which overwrites the stored id with this load's new one.
+  useEffect(() => {
+    const id = localStorage.getItem(OPEN_CHAT_KEY);
+    if (id) loadChat(id).then((saved) => showChat(id, saved)).catch(() => {});
+  }, []);
+
+  useEffect(() => localStorage.setItem(OPEN_CHAT_KEY, sessionId), [sessionId]);
 
   // If the backend can't list models, the model stays hidden.
   useEffect(() => {

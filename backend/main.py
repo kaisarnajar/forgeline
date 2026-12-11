@@ -214,9 +214,10 @@ def list_chats() -> list[dict]:
 
 
 def saved_chat(chat_id: str) -> dict:
-    if chat_id not in chats.chats:
+    chat = chats.get(chat_id)
+    if chat is None:
         raise HTTPException(status_code=404, detail="No such chat.")
-    return chats.chats[chat_id]
+    return chat
 
 
 @app.get("/chats/{chat_id}")
@@ -239,7 +240,7 @@ def pin_chat(chat_id: str, pin: Pin) -> dict:
 
 @app.delete("/chats/{chat_id}")
 def delete_chat(chat_id: str) -> dict:
-    chats.chats.pop(chat_id, None)
+    chats.delete(chat_id)
     sessions.pop(chat_id, None)
     jobs.jobs.pop(chat_id, None)
     team.teams.pop(chat_id, None)  # its teammates' threads just stay idle

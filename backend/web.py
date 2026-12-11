@@ -3,15 +3,14 @@
 import ipaddress
 import re
 import socket
-import threading
 import time
-from collections import OrderedDict
 from datetime import datetime
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
+from backend import db
 from backend.workspace import cut_off
 
 FETCH_TIMEOUT = 15  # seconds
@@ -39,9 +38,6 @@ INJECTION = re.compile(
 FRAME_TAGS = re.compile(r"</?untrusted_[a-z_]*>", re.IGNORECASE)  # so a page can't close its own frame
 
 # URL -> {"url", "status", "text", "fetched"}; shared by every agent, so sub agents reuse each other's pages.
-cache: OrderedDict[str, dict] = OrderedDict()
-cache_lock = threading.Lock()
-
 
 class PageText(HTMLParser):
     def __init__(self) -> None:
@@ -118,27 +114,37 @@ def fetch_url(url: str) -> str:
 
 
 def cached_page(url: str) -> dict | None:
-    """The page fetched from this URL in the last day, or None."""
-    with cache_lock:
-        page = cache.get(url)
-        if page is None:
-            return None
-        if time.time() - page["fetched"] > CACHE_SECONDS:
-            del cache[url]
-            return None
-        cache.move_to_end(url)  # recently used, so it's kept longest
-        return page
+    """The page fetched from this URL in the last day, or None; a hit counts as recently used."""
+    with db.connect() as connection:
+        return connection.execute(
+            "UPDATE web_pages SET used = now() "
+            "WHERE url = %s AND fetched > now() - make_interval(secs => %s) "
+            "RETURNING final_url AS url, status, text, extract(epoch FROM fetched)::float AS fetched",
+            (url, CACHE_SECONDS),
+        ).fetchone()
 
 
 def remember(url: str, page: dict) -> None:
+    """Save a fetched page under the asked URL and its final URL, then keep the 500 most recent."""
     if not 200 <= page["status"] < 300:
         return  # an error page, like a 404 or a 503, may work next time
-    with cache_lock:
+    with db.connect() as connection:
         for key in {url, page["url"]}:  # the asked URL, and the final one after redirects
-            cache[key] = page
-            cache.move_to_end(key)
-        while len(cache) > MAX_CACHED_PAGES:
-            cache.popitem(last=False)
+            connection.execute(
+                "INSERT INTO web_pages (url, final_url, status, text, fetched, used) "
+                "VALUES (%s, %s, %s, %s, to_timestamp(%s), now()) "
+                "ON CONFLICT (url) DO UPDATE SET final_url = EXCLUDED.final_url, status = EXCLUDED.status, "
+                "text = EXCLUDED.text, fetched = EXCLUDED.fetched, used = EXCLUDED.used",
+                (key, page["url"], page["status"], page["text"], page["fetched"]),
+            )
+        connection.execute(
+            "DELETE FROM web_pages WHERE url IN "
+            "(SELECT url FROM web_pages ORDER BY used DESC, url OFFSET %s)",
+            (MAX_CACHED_PAGES,),
+        )
+        connection.execute(
+            "DELETE FROM web_pages WHERE fetched <= now() - make_interval(secs => %s)", (CACHE_SECONDS,)
+        )
 
 
 def download(url: str) -> dict | str:

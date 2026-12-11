@@ -172,8 +172,8 @@ reason), anything else is shown as failed. `matcher` is a regex on the tool name
   as they are; otherwise the vision model describes each one as text for it. Before a
   chat is compacted, its images are described as text too, so the summary keeps them.
 - Streamed replies (with reasoning), token count and `/tokens` breakdown,
-  next-prompt suggestions (Tab), saved chats in the sidebar (in memory for now),
-  and a model picker.
+  next-prompt suggestions (Tab), saved chats in the sidebar (kept in PostgreSQL, and the
+  open chat reopens after a reload), and a model picker.
 - **Slash commands:** `/inspect`, `/clear`, `/model`, `/tokens`, `/compact`,
   `/plan`, `/research`, `/worktrees`, `/approval`, `/mcp`, `/hooks`, `/settings`.
 - `python client.py "Hello!"` sends one message from the terminal.
@@ -199,6 +199,10 @@ with neither, the attach button is off.
 backend creates its tables at start-up and stops with a message if the database isn't
 running. `docker compose down` keeps the data; `docker compose down -v` deletes it. Other
 database: set `database_url` (`FORGELINE_DATABASE_URL`).
+
+What the database keeps, so a backend restart doesn't lose it: chats (with their images),
+Inspect turns, teammates and their history, background jobs (one that was running at the
+restart shows as failed), fetched web pages for a day, and image descriptions.
 
 Each setting can also come from an environment variable (`FORGELINE_MODEL`,
 `FORGELINE_BASE_URL`, `FORGELINE_API_KEY`, ...). For example, Claude:

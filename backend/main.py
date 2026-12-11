@@ -26,6 +26,7 @@ from backend.worktrees import all_worktrees
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.create_tables()  # fails here, not in the middle of a chat, if the database isn't running
+    jobs.fail_unfinished()  # jobs left running have no worker any more
     yield
     mcp_client.close()  # stops the stdio MCP servers along with the backend
 
@@ -242,7 +243,7 @@ def pin_chat(chat_id: str, pin: Pin) -> dict:
 def delete_chat(chat_id: str) -> dict:
     chats.delete(chat_id)
     turns.delete(chat_id)
-    jobs.jobs.pop(chat_id, None)
+    jobs.delete(chat_id)
     team.delete(chat_id)
     approvals.deny_all(chat_id)
     return {"ok": True}
@@ -257,7 +258,7 @@ def list_jobs(session_id: str = "default") -> list[dict]:
             "done": job["done"],
             "report": jobs.report(job) if job["done"] else None,
         }
-        for job in jobs.jobs.get(session_id, [])
+        for job in jobs.listing(session_id)
     ]
 
 

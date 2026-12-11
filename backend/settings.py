@@ -47,6 +47,9 @@ SETTINGS = [
             "New chats start with approval mode on: a card asks before tools that change things."),
     Setting("workspace", "FORGELINE_WORKSPACE", str(ROOT / "workspace"), "text", "Workspace", "Workspace folder",
             "The only folder the tools can reach.", restart=True),
+    Setting("database_url", "FORGELINE_DATABASE_URL", "postgresql://forgeline:forgeline@localhost:5432/forgeline",
+            "text", "Database", "Database URL",
+            "The PostgreSQL database that saves chats and history. docker compose up -d starts one.", restart=True),
 ]
 BY_KEY = {s.key: s for s in SETTINGS}
 

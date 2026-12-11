@@ -7,5 +7,6 @@
   "soft_nag": 8,
   "hard_nag": 16,
   "approval": true,
-  "workspace": "workspace"
+  "workspace": "workspace",
+  "database_url": "postgresql://forgeline:forgeline@localhost:5432/forgeline"
 }

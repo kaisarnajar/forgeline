@@ -2,4 +2,5 @@ fastapi
 uvicorn
 httpx
 truststore  # HTTPS trusts the OS's certificates, so company proxies work
+psycopg[binary]  # PostgreSQL, where chats and history are saved
 mcp>=2  # the code uses the 2.x client API

@@ -7,11 +7,14 @@ sandboxed workspace.
 
 ```
 frontend (Next.js, :3000)  -->  backend (FastAPI, :8000)  -->  model (Ollama or any OpenAI-compatible API)
+                                        |
+                                        +-->  PostgreSQL (Docker, :5432)
 ```
 
 ## Run it
 
-Needs Python 3.12+, Node.js 20.9+ and [Ollama](https://ollama.com).
+Needs Python 3.12+, Node.js 20.9+, [Ollama](https://ollama.com) and
+[Docker](https://www.docker.com) (for the database).
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -21,6 +24,7 @@ cd frontend && npm install && cd ..
 OLLAMA_CONTEXT_LENGTH=8192 ollama serve
 ollama pull devstral-small-2:24b
 
+docker compose up -d              # the database (PostgreSQL), kept in a Docker volume
 uvicorn backend.main:app          # backend
 cd frontend && npm run dev        # frontend, in another terminal
 ```
@@ -190,6 +194,11 @@ means the main model does everything.
 **Vision model.** Reads images when the main model can't (Ollama lists a model's
 `vision` capability). Empty means images work only with a main model that can see;
 with neither, the attach button is off.
+
+**Database.** PostgreSQL from `docker-compose.yml`, reachable only from this machine. The
+backend creates its tables at start-up and stops with a message if the database isn't
+running. `docker compose down` keeps the data; `docker compose down -v` deletes it. Other
+database: set `database_url` (`FORGELINE_DATABASE_URL`).
 
 Each setting can also come from an environment variable (`FORGELINE_MODEL`,
 `FORGELINE_BASE_URL`, `FORGELINE_API_KEY`, ...). For example, Claude:

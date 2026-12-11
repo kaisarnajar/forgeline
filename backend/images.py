@@ -1,18 +1,13 @@
 """Images in messages: sent as they are to a main model that can see, else described as text by the vision model."""
 
 import hashlib
-import threading
-from collections import OrderedDict
 
-from backend import model, settings
+from backend import db, model, settings
 from backend.prompts import DESCRIBE_IMAGE_PROMPT
 
 MAX_IMAGES = 4  # per message
 IMAGE_TYPES = ("data:image/png;", "data:image/jpeg;", "data:image/webp;", "data:image/gif;")
 MAX_DESCRIPTIONS = 200  # the least recently used go first
-# Image hash -> description; the chat resends every image with each message. Chats run in parallel, hence the lock.
-descriptions: OrderedDict[str, str] = OrderedDict()
-descriptions_lock = threading.Lock()
 
 
 def reader() -> str:
@@ -61,19 +56,27 @@ def describe(url: str, who: str, steps: list[dict]) -> str:
     if not who:
         return "not read, because no model here can read images"
     key = hashlib.sha256(url.encode()).hexdigest()
-    with descriptions_lock:
-        if key in descriptions:
-            descriptions.move_to_end(key)  # recently used, so it's kept longest
-            return descriptions[key]
-    # Outside the lock: a model call takes seconds, and other chats shouldn't wait for it.
+    with db.connect() as connection:
+        row = connection.execute(
+            "UPDATE image_descriptions SET used = now() WHERE hash = %s RETURNING description", (key,)
+        ).fetchone()
+    if row:
+        return row["description"]
+    # Outside any connection: a model call takes seconds.
     image = [{"type": "text", "text": "Describe this image."}, {"type": "image_url", "image_url": {"url": url}}]
     request = [{"role": "system", "content": DESCRIBE_IMAGE_PROMPT}, {"role": "user", "content": image}]
     text = "".join(piece for kind, piece in model.stream_model(request, steps, [], "image", who) if kind == "text")
     if not text.strip():
         return "the vision model returned no description"  # not saved, so it's tried again next time
-    with descriptions_lock:
-        descriptions[key] = text.strip()
-        descriptions.move_to_end(key)
-        while len(descriptions) > MAX_DESCRIPTIONS:
-            descriptions.popitem(last=False)  # the least recently used
+    with db.connect() as connection:
+        connection.execute(
+            "INSERT INTO image_descriptions (hash, description, used) VALUES (%s, %s, now()) "
+            "ON CONFLICT (hash) DO UPDATE SET description = EXCLUDED.description, used = EXCLUDED.used",
+            (key, text.strip()),
+        )
+        connection.execute(
+            "DELETE FROM image_descriptions WHERE hash IN "
+            "(SELECT hash FROM image_descriptions ORDER BY used DESC, hash OFFSET %s)",
+            (MAX_DESCRIPTIONS,),
+        )
     return text.strip()

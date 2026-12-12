@@ -81,6 +81,12 @@ def noop(scope: str, memory_id: int, text: str, actor: str, source_chat: str | N
         log(connection, scope, "NOOP", actor, memory_id, new_text=text, source_chat=source_chat)
 
 
+def withheld(scope: str, kind: str, source_chat: str | None = None) -> None:
+    """Log a fact kept out because it looked like a secret; only its kind is logged, never the value."""
+    with db.connect() as connection:
+        log(connection, scope, "WITHHELD", "extractor", new_text=kind, source_chat=source_chat)
+
+
 def search(scopes: list[str], vector: list[float], limit: int) -> list[dict]:
     """The nearest memories, each with its similarity (1 is the same meaning)."""
     query = as_vector(vector)

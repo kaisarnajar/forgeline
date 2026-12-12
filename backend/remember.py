@@ -1,5 +1,6 @@
 """The write path: facts from the user's own words, saved as memories after the reply."""
 
+import re
 import threading
 
 import httpx
@@ -7,7 +8,7 @@ import psycopg
 
 from backend import settings
 from backend.embeddings import embed
-from backend.memories import add, current_scopes, delete, noop, search, update
+from backend.memories import add, current_scopes, delete, noop, search, update, withheld
 from backend.model import ask_model
 from backend.prompts import DECIDE_PROMPT, EXTRACT_PROMPT
 from backend.research import parse_json
@@ -17,6 +18,15 @@ CONTEXT_MESSAGES = 4  # earlier messages sent along, only to make sense of short
 CONTEXT_CHARS = 500
 NEIGHBOURS = 2  # closest stored memories the new fact is compared with
 ADD = {"op": "ADD", "id": None, "text": ""}
+SECRETS = [  # the prompt asks the model to skip these, but models still output them
+    ("credential", re.compile(r"\b(password|passcode|passphrase|pin)\b\s*(is|:|=)\s*\S+", re.IGNORECASE)),
+    ("credential", re.compile(r"\b(sk-|ghp_|gho_|github_pat_|AKIA|xox[abp]-)\S+")),
+    ("credential", re.compile(r"\b[A-Za-z0-9_-]{32,}\b")),
+    ("bank", re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b")),
+    ("bank", re.compile(r"\baccount (number|no)\D{0,10}\d", re.IGNORECASE)),
+    ("card", re.compile(r"\b\d(?:[ -]?\d){12,18}\b")),
+    ("salary", re.compile(r"\b(salary|income|earns?)\b.{0,20}\d", re.IGNORECASE)),
+]
 
 
 def extract(text: str, context: str, steps: list[dict]) -> list[dict]:
@@ -64,6 +74,10 @@ def remember(text: str, context: str, chat_id: str, steps: list[dict]) -> None:
 
 def save(fact: dict, scope: str, chat_id: str, steps: list[dict]) -> None:
     """Add, update, delete or skip, by how the fact relates to the closest memories in its own scope."""
+    kind = secret_kind(fact["fact"])
+    if kind:
+        withheld(scope, kind, chat_id)
+        return
     [vector] = embed([fact["fact"]], "query")
     neighbours = search([scope], vector, NEIGHBOURS)
     decision = decide(fact["fact"], neighbours, steps) if neighbours else ADD
@@ -75,6 +89,14 @@ def save(fact: dict, scope: str, chat_id: str, steps: list[dict]) -> None:
         noop(scope, decision["id"], fact["fact"], "extractor", chat_id)
     else:
         add(scope, fact["category"], fact["fact"], fact["importance"], "extractor", chat_id)
+
+
+def secret_kind(text: str) -> str | None:
+    """The kind of secret the text holds, such as "credential", or None."""
+    for kind, pattern in SECRETS:
+        if pattern.search(text):
+            return kind
+    return None
 
 
 def decide(fact: str, neighbours: list[dict], steps: list[dict]) -> dict:

@@ -7,9 +7,12 @@ import psycopg
 
 from backend import db, settings
 from backend.embeddings import embed
-from backend.prompts import MEMORY_BLOCK
+from backend.model import ask_model
+from backend.prompts import EXTRACT_PROMPT, MEMORY_BLOCK
+from backend.research import parse_json
 from backend.workspace import WORKSPACE
 
+CATEGORIES = ("semantic", "episodic", "procedural")
 COLUMNS = "id, scope, category, text, importance, source_chat, created_at, updated_at, last_accessed"
 CANDIDATES = 10  # more than are used, so scoring can promote a less similar but important memory
 DECAY = 0.995
@@ -175,3 +178,26 @@ def add_to_message(message: dict, text: str, turn: dict) -> str:
         {"text": m["text"], "category": m["category"], "score": m["score"], "scores": m["scores"]} for m in recalled
     ]
     return ""
+
+
+def extract(text: str, context: str, steps: list[dict]) -> list[dict]:
+    """Facts worth remembering from the user's message: [{fact, category, importance, scope}]; [] if none."""
+    prompt_input = f"Earlier turns:\n{context or '(none)'}\n\nThe user's new message:\n{text}"
+    reply = parse_json(ask_model(EXTRACT_PROMPT, prompt_input, steps, "extract", temperature=0)) or {}
+    facts = reply.get("facts")
+    if not isinstance(facts, list):
+        return []
+    return [fact for fact in map(checked_fact, facts) if fact]
+
+
+def checked_fact(item) -> dict | None:
+    """One extracted fact in the expected shape, or None if the model got it wrong."""
+    if not isinstance(item, dict):
+        return None
+    fact, importance = item.get("fact"), item.get("importance")
+    if not isinstance(fact, str) or not fact.strip() or not isinstance(importance, (int, float)):
+        return None
+    if item.get("category") not in CATEGORIES or item.get("scope") not in ("user", "workspace"):
+        return None
+    importance = min(max(float(importance), 0.0), 1.0)
+    return {"fact": fact.strip(), "category": item["category"], "importance": importance, "scope": item["scope"]}

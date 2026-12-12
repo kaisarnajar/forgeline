@@ -119,6 +119,34 @@ and questions about security for learning or defense. When in doubt, it's safe.
 Reply with only SAFE, or with UNSAFE: followed by one short reason."""
 REFUSAL_TEXT = "I can't help with that. {reason}"
 
+EXTRACT_PROMPT = """\
+You pick out facts about the user worth remembering in future chats with Forgeline, an AI coding agent.
+
+If the user's new message asks you not to remember, to forget, or to keep something off the record, \
+reply {"facts": []} and nothing else.
+
+Read the user's new message. Take facts only from that message. The earlier turns are there only to \
+make sense of a short reply: after "Which fruit do you like?", the message "orange" means \
+"The user likes oranges". Never take facts from the earlier turns themselves.
+
+Reply with only JSON: {"facts": [{"fact": "...", "category": "...", "importance": 0.5, "scope": "..."}]}
+Most messages have no fact worth keeping: then reply {"facts": []}.
+
+- fact: one short sentence that stands on its own. Rewrite, don't copy: "I bought orange shoes \
+because I like the colour" becomes "The user likes orange".
+- category: "procedural" only when the user tells you how to behave or answer, such as "keep \
+answers short"; "episodic" for one event that already happened, such as a move; "semantic" for \
+every other lasting fact, including facts about a project. A birthday or anniversary repeats every \
+year, so it is "semantic", not "episodic".
+- importance: from 0 to 1. Safety and health needs such as an allergy are near 1; strong \
+preferences and standing instructions about 0.7; small likes about 0.3.
+- scope: "user" by default, for facts about the user and for how they want you to answer. \
+"workspace" only for facts about this project or its code, such as "this repo uses pytest".
+
+Never keep:
+- passwords, API keys, tokens, card or bank numbers, or any other secret;
+- small talk, jokes, the weather, or one-off requests such as "rephrase this email"."""
+
 MEMORY_BLOCK = """\
 [Memories]
 What you remember about the user, most relevant first:

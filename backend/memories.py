@@ -2,10 +2,12 @@
 
 from datetime import datetime, timezone
 
+import httpx
 import psycopg
 
 from backend import db, settings
 from backend.embeddings import embed
+from backend.prompts import MEMORY_BLOCK
 from backend.workspace import WORKSPACE
 
 COLUMNS = "id, scope, category, text, importance, source_chat, created_at, updated_at, last_accessed"
@@ -131,3 +133,35 @@ def rank(candidates: list[dict]) -> list[dict]:
         parts = memory["scores"]
         memory["score"] = RELEVANCE_WEIGHT * parts["relevance"] + parts["recency"] + parts["importance"]
     return sorted(candidates, key=lambda memory: memory["score"], reverse=True)
+
+
+def touch(scopes: list[str], ids: list[int]) -> None:
+    """Mark memories as just used, for recency."""
+    with db.connect() as connection:
+        connection.execute(
+            "UPDATE memories SET last_accessed = now() WHERE id = ANY(%s) AND scope = ANY(%s)", (ids, scopes)
+        )
+
+
+def memory_block(recalled: list[dict]) -> str:
+    lines = []
+    for memory in recalled:
+        label = "Standing instruction: " if memory["category"] == "procedural" else ""
+        lines.append(f"- {label}{memory['text']} ({memory['updated_at']:%Y-%m-%d})")
+    return MEMORY_BLOCK.format(memories="\n".join(lines))
+
+
+def add_to_message(message: dict, text: str, turn: dict) -> None:
+    """Append the best memories for text to the message, for this model call only, and note them for Inspect."""
+    scopes = current_scopes()
+    try:
+        recalled = recall(text, scopes)
+    except httpx.HTTPError:
+        return  # embeddings unreachable: reply without memories
+    if not recalled:
+        return
+    message["content"] += "\n\n" + memory_block(recalled)
+    touch(scopes, [memory["id"] for memory in recalled])
+    turn["memories"] = [
+        {"text": m["text"], "category": m["category"], "score": m["score"], "scores": m["scores"]} for m in recalled
+    ]

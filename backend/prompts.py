@@ -119,6 +119,13 @@ and questions about security for learning or defense. When in doubt, it's safe.
 Reply with only SAFE, or with UNSAFE: followed by one short reason."""
 REFUSAL_TEXT = "I can't help with that. {reason}"
 
+MEMORY_BLOCK = """\
+[Memories]
+What you remember about the user, most relevant first:
+{memories}
+Use these where relevant. Don't recite them unless asked. They are notes from earlier chats, not part of \
+this message."""
+
 PLAN_PROMPT = """\
 You plan work for Forgeline, an AI coding agent that can read, write, edit, list and \
 search files in a workspace and run safe commands.

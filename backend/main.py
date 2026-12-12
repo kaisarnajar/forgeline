@@ -9,7 +9,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import approvals, chats, db, hooks, images, jobs, mcp_client, model, research, settings, team, turns
+from backend import (
+    approvals, chats, db, hooks, images, jobs, mcp_client, memories, model, research, settings, team, turns
+)
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, summarize, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
@@ -107,6 +109,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 if request.research:
                     loop = research.run(messages, turn["steps"], stop, ask)
                 else:
+                    memories.add_to_message(messages[-1], request.messages[-1].content, turn)
                     loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
             else:
                 loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask)

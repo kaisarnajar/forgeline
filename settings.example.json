@@ -3,10 +3,14 @@
   "side_model": "",
   "base_url": "http://localhost:11434/v1",
   "api_key": "ollama",
-  "compress_at": 6000,
+  "compress_at_local": 6000,
+  "compress_at_api": 200000,
   "soft_nag": 8,
   "hard_nag": 16,
   "approval": true,
+  "memory": true,
+  "embedding_model": "nomic-embed-text",
+  "embedding_url": "http://localhost:11434/v1",
   "workspace": "workspace",
   "database_url": "postgresql://forgeline:forgeline@localhost:5432/forgeline"
 }

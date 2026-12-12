@@ -66,6 +66,9 @@ SETTINGS = [
             "Forget unused events after (days)",
             "A memory of a single event is deleted after this many days without being used. Facts and standing "
             "instructions are kept. 0 keeps everything."),
+    Setting("memory_limit", "FORGELINE_MEMORY_LIMIT", 200, "int", "Memory", "Memories kept per scope",
+            "Past this, the least recent and least important memories are forgotten, standing instructions last. "
+            "Counted separately for you and for each workspace. 0 means no limit."),
     Setting("workspace", "FORGELINE_WORKSPACE", str(ROOT / "workspace"), "text", "Workspace", "Workspace folder",
             "The only folder the tools can reach.", restart=True),
     Setting("database_url", "FORGELINE_DATABASE_URL", "postgresql://forgeline:forgeline@localhost:5432/forgeline",

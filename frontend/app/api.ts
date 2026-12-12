@@ -63,6 +63,7 @@ export function describeMemory(changes: { op: string; text: string; old: string 
     if (change.op === "ADD") return `remembered "${change.text}"`;
     if (change.op === "UPDATE") return `updated "${change.old}" → "${change.text}"`;
     if (change.op === "DELETE") return `forgot "${change.text}"`;
+    if (change.op === "TRIM") return `forgot "${change.text}" (memory full)`;
     return `kept a ${change.text} out of memory`;
   });
   return `Memory: ${parts.join(" · ")}`;

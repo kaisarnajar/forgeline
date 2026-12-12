@@ -7,6 +7,7 @@ import httpx
 import psycopg
 
 from backend import settings
+from backend.forgetting import trim
 from backend.embeddings import embed
 from backend.memories import add, current_scopes, delete, noop, search, update, withheld
 from backend.model import ask_model
@@ -76,11 +77,15 @@ def remember(text: str, context: str, chat_id: str, turn: int, steps: list[dict]
     """Extract facts from text, which must be the user's own words, and save them."""
     changes = []
     try:
+        scopes = set()
         for fact in extract(text, context, steps):
             scope = "user" if fact["scope"] == "user" else current_scopes()[1]
+            scopes.add(scope)
             change = save(fact, scope, chat_id, steps)
             if change:
                 changes.append(change)
+        for scope in scopes:
+            changes += [{"op": "TRIM", "text": forgotten, "old": ""} for forgotten in trim(scope)]
     except (httpx.HTTPError, psycopg.Error):
         pass  # a failed write loses this message's facts, never the chat
     finally:

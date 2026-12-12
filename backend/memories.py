@@ -89,6 +89,30 @@ def expire(scopes: list[str], days: int) -> int:
     return len(expired)
 
 
+def over_limit(scope: str, limit: int) -> list[dict]:
+    """Every memory in the scope, with when it was last used, if there are more than limit; else []."""
+    with db.connect() as connection:
+        count = connection.execute("SELECT count(*) FROM memories WHERE scope = %s", (scope,)).fetchone()["count"]
+        if count <= limit:
+            return []
+        return connection.execute(
+            """SELECT id, text, category, importance, greatest(last_accessed, updated_at) AS used
+               FROM memories WHERE scope = %s""",
+            (scope,),
+        ).fetchall()
+
+
+def remove(scope: str, ids: list[int], actor: str) -> list[str]:
+    """Delete these memories from the scope and log each; returns their texts."""
+    with db.connect() as connection:
+        removed = connection.execute(
+            "DELETE FROM memories WHERE id = ANY(%s) AND scope = %s RETURNING id, text", (ids, scope)
+        ).fetchall()
+        for memory in removed:
+            log(connection, scope, "DELETE", actor, memory["id"], old_text=memory["text"])
+    return [memory["text"] for memory in removed]
+
+
 def noop(scope: str, memory_id: int, text: str, actor: str, source_chat: str | None = None) -> None:
     """Log a fact that was already known, so the log shows every fact the extractor found."""
     with db.connect() as connection:

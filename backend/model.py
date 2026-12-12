@@ -104,7 +104,7 @@ def switch_model(name: str) -> None:
 
 def stream_model(
     messages: list[dict], steps: list[dict], tools: list[dict], purpose: str | None = None, model: str = "",
-    stop: threading.Event | None = None,
+    stop: threading.Event | None = None, temperature: float | None = None,
 ) -> Iterator[tuple[str, Any]]:
     """Yield text, reasoning and each tool call as soon as it's complete, then usage; log to steps."""
     payload = {
@@ -115,6 +115,8 @@ def stream_model(
     }
     if tools:  # some APIs refuse an empty list
         payload["tools"] = tools
+    if temperature is not None:
+        payload["temperature"] = temperature
     chunks: list[dict] = []  # filled in below; Inspect reads it live while the reply streams
     sent = 0
     step = {"time": datetime.now().strftime("%H:%M:%S"), "request": payload, "response": chunks}
@@ -195,10 +197,13 @@ def wait_to_retry(
         time.sleep(wait)
 
 
-def ask_model(prompt: str, text: str, steps: list[dict], purpose: str, main: bool = False) -> str:
+def ask_model(
+    prompt: str, text: str, steps: list[dict], purpose: str, main: bool = False, temperature: float | None = None
+) -> str:
     """One call with no tools: its text answer. The side model by default; main=True for planning and writing."""
     request = [{"role": "system", "content": prompt}, {"role": "user", "content": text}]
-    stream = stream_model(request, steps, [], purpose, "" if main else settings.get("side_model"))
+    model = "" if main else settings.get("side_model")
+    stream = stream_model(request, steps, [], purpose, model, temperature=temperature)
     return "".join(piece for kind, piece in stream if kind == "text").strip()
 
 

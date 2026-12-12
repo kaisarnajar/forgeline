@@ -1,5 +1,6 @@
 """Long-term memories in the database. Every read and change is limited to the scopes it is given."""
 
+import threading
 from datetime import datetime, timezone
 
 import httpx
@@ -13,6 +14,8 @@ from backend.research import parse_json
 from backend.workspace import WORKSPACE
 
 CATEGORIES = ("semantic", "episodic", "procedural")
+CONTEXT_MESSAGES = 4  # earlier messages sent along, only to make sense of short replies
+CONTEXT_CHARS = 500
 COLUMNS = "id, scope, category, text, importance, source_chat, created_at, updated_at, last_accessed"
 CANDIDATES = 10  # more than are used, so scoring can promote a less similar but important memory
 DECAY = 0.995
@@ -201,3 +204,23 @@ def checked_fact(item) -> dict | None:
         return None
     importance = min(max(float(importance), 0.0), 1.0)
     return {"fact": fact.strip(), "category": item["category"], "importance": importance, "scope": item["scope"]}
+
+
+def remember_later(messages: list[dict], chat_id: str, steps: list[dict]) -> None:
+    """Save facts from the user's latest message in a background thread, so the reply never waits for it."""
+    if not settings.get("memory"):
+        return
+    earlier = [m for m in messages[-1 - CONTEXT_MESSAGES:-1] if m["role"] in ("user", "assistant")]
+    context = "\n".join(f"{m['role']}: {m['content'][:CONTEXT_CHARS]}" for m in earlier)
+    args = (messages[-1]["content"], context, chat_id, steps)
+    threading.Thread(target=remember, args=args, daemon=True).start()
+
+
+def remember(text: str, context: str, chat_id: str, steps: list[dict]) -> None:
+    """Extract facts from text, which must be the user's own words, and save them."""
+    try:
+        for fact in extract(text, context, steps):
+            scope = "user" if fact["scope"] == "user" else current_scopes()[1]
+            add(scope, fact["category"], fact["fact"], fact["importance"], "extractor", chat_id)
+    except (httpx.HTTPError, psycopg.Error):
+        pass  # a failed write loses this message's facts, never the chat

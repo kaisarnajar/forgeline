@@ -119,6 +119,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 yield event(data)
             if not stop.is_set():  # the reply finished, rather than being stopped
                 yield from (event({"hook": n}) for n in hooks.stop(request.session_id))
+                if from_user:  # only the user's own words become memories, never a job's report
+                    history = [m.model_dump() for m in request.messages]
+                    memories.remember_later(history, request.session_id, turn["steps"])
         except httpx.HTTPError as error:
             yield event({"error": f"Model request failed: {error}"})
         finally:  # also when the reply is stopped or the browser goes away

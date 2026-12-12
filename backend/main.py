@@ -394,7 +394,10 @@ def put_settings(change: SettingsChange) -> dict:
     if wrong:
         return {"errors": wrong, **settings_page()}
     new_model = values.get("model")
+    embedding = (settings.get("embedding_model"), settings.get("embedding_url"))
     errors = settings.save({k: v for k, v in values.items() if k != "model"})
+    if not errors and embedding != (settings.get("embedding_model"), settings.get("embedding_url")):
+        forgetting.reembed_later()
     if not errors and new_model and new_model != model.current_model:
         try:
             switch_model(str(new_model))  # loads it in Ollama, like /model

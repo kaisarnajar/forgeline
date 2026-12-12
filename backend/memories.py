@@ -113,6 +113,23 @@ def remove(scope: str, ids: list[int], actor: str) -> list[str]:
     return [memory["text"] for memory in removed]
 
 
+def stale(model: str, limit: int) -> list[dict]:
+    """Memories in any scope whose vector came from another embedding model, which search can't compare."""
+    with db.connect() as connection:
+        return connection.execute(
+            "SELECT id, text FROM memories WHERE embed_model IS DISTINCT FROM %s LIMIT %s", (model, limit)
+        ).fetchall()
+
+
+def set_vector(memory_id: int, vector: list[float], model: str) -> None:
+    """Replace a memory's vector; not a change by the user, so updated_at and the log stay as they are."""
+    with db.connect() as connection:
+        connection.execute(
+            "UPDATE memories SET embedding = %s::vector, embed_model = %s WHERE id = %s",
+            (as_vector(vector), model, memory_id),
+        )
+
+
 def noop(scope: str, memory_id: int, text: str, actor: str, source_chat: str | None = None) -> None:
     """Log a fact that was already known, so the log shows every fact the extractor found."""
     with db.connect() as connection:

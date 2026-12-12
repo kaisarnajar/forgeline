@@ -1,16 +1,35 @@
-"""Forgetting: old memories are removed in the background, so stale ones don't crowd out the rest."""
+"""Memory upkeep in the background: re-embedding after a model change, and forgetting stale memories."""
 
 import threading
 import time
 from datetime import datetime, timezone
 
+import httpx
 import psycopg
 
 from backend import settings
-from backend.memories import current_scopes, expire, over_limit, remove
+from backend.embeddings import embed
+from backend.memories import current_scopes, expire, over_limit, remove, set_vector, stale
 from backend.recall import DECAY, scaled
 
 DAY = 24 * 60 * 60
+BATCH = 32  # memories embedded per call
+
+
+def reembed() -> None:
+    """Give memories from another embedding model a vector from the current one, so search finds them again."""
+    model = settings.get("embedding_model")
+    try:
+        while rows := stale(model, BATCH):
+            vectors = embed([row["text"] for row in rows], "document")
+            for row, vector in zip(rows, vectors):
+                set_vector(row["id"], vector, model)
+    except (httpx.HTTPError, psycopg.Error):
+        pass  # tried again at the next start-up or settings change
+
+
+def reembed_later() -> None:
+    threading.Thread(target=reembed, daemon=True).start()
 
 
 def forget() -> None:
@@ -47,8 +66,9 @@ def keep_scores(stored: list[dict]) -> list[float]:
 
 
 def forget_daily() -> None:
-    """Forget now, then once a day, in a background thread."""
+    """Re-embed and forget now, then forget once a day, in a background thread."""
     def run() -> None:
+        reembed()
         while True:
             forget()
             time.sleep(DAY)

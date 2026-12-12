@@ -51,6 +51,7 @@ class ChatRequest(BaseModel):
     research: bool = False  # /research: a deep research run instead of a normal reply
     notification: bool = False  # the last message is a finished job's report: no planning
     approval: bool = False  # approval mode: tools that change things wait for the user
+    incognito: bool = False  # nothing is recalled from memory or saved to it
 
 
 class ModelChoice(BaseModel):
@@ -122,9 +123,10 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 if request.research:
                     loop = research.run(messages, turn["steps"], stop, ask)
                 else:
-                    note = recall.add_to_message(messages[-1], request.messages[-1].content, turn)
-                    if note:
-                        yield event({"note": note})
+                    if not request.incognito:
+                        note = recall.add_to_message(messages[-1], request.messages[-1].content, turn)
+                        if note:
+                            yield event({"note": note})
                     loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
             else:
                 loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask)
@@ -132,7 +134,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 yield event(data)
             if not stop.is_set():  # the reply finished, rather than being stopped
                 yield from (event({"hook": n}) for n in hooks.stop(request.session_id))
-                if from_user:  # only the user's own words become memories, never a job's report
+                if from_user and not request.incognito:  # only the user's own words become memories
                     history = [m.model_dump() for m in request.messages]
                     if remember.remember_later(history, request.session_id, turn["number"], turn["steps"]):
                         yield event({"memory_turn": turn["number"]})

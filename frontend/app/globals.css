@@ -1446,6 +1446,19 @@ button:disabled {
   .header-buttons button.ghost {
     padding: 6px 10px;
   }
+
+  /* The text box gets its own line, with the buttons under it. */
+  .composer {
+    flex-wrap: wrap;
+  }
+
+  #chat-input {
+    flex-basis: 100%;
+  }
+
+  .composer button.send-button {
+    margin-left: auto;
+  }
 }
 
 .confirm-dialog {

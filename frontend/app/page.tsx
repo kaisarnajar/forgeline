@@ -65,6 +65,7 @@ export default function ChatPage() {
   const [approvalMode, setApprovalMode] = useState(true); // ask before tools that change things
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [researchMode, setResearchMode] = useState(false); // every message starts a research run
+  const [incognito, setIncognito] = useState(false); // nothing is recalled from memory or saved to it
   const [attachments, setAttachments] = useState<string[]>([]); // images for the next message, as data URLs
   const [canSeeImages, setCanSeeImages] = useState(false); // some model here can read images
   const fileInput = useRef<HTMLInputElement>(null);
@@ -107,7 +108,7 @@ export default function ChatPage() {
     setReplying(true);
     try {
       const history = toHistory([...messages, sent]);
-      await streamChat({ messages: history, session_id: sessionId, plan, research, notification, approval: approvalMode }, handleEvent, abort.signal);
+      await streamChat({ messages: history, session_id: sessionId, plan, research, notification, approval: approvalMode, incognito }, handleEvent, abort.signal);
       suggestFor.current = sessionId;
     } catch (error) {
       if (abort.signal.aborted) {
@@ -253,6 +254,15 @@ export default function ChatPage() {
     } catch {
       addMessage("error", "Couldn't read that image.");
     }
+  }
+
+  function toggleIncognito() {
+    const on = !incognito;
+    setIncognito(on);
+    addMessage(
+      "info",
+      on ? "Incognito on: nothing is remembered or recalled until you turn it off." : "Incognito off: memory works as usual.",
+    );
   }
 
   function toggleResearch() {
@@ -427,6 +437,7 @@ export default function ChatPage() {
     { name: "/hooks", description: "List the hooks that run at each event", run: () => showListing("/hooks", "hooks") },
     { name: "/settings", description: "Open the settings: model, limits, approval, MCP servers, hooks", run: () => setSettingsOpen(true) },
     { name: "/memory", description: "Open the memory page: see, add, edit or delete what Forgeline remembers", run: () => setMemoryOpen(true) },
+    { name: "/incognito", description: "Turn incognito on or off: nothing is remembered or recalled", run: toggleIncognito },
     { name: "/approval", description: "Turn asking before changes on or off", run: toggleApproval },
   ];
   type Command = (typeof commands)[number];
@@ -780,6 +791,15 @@ export default function ChatPage() {
             >
               Research
             </button>
+            <button
+              type="button"
+              className={`research-toggle ${incognito ? "on" : ""}`}
+              onClick={toggleIncognito}
+              aria-pressed={incognito}
+              title="Incognito: nothing is remembered or recalled"
+            >
+              Incognito
+            </button>
             {replying ? (
               // type="button": Enter still submits the form, so /inspect works mid-reply.
               <button type="button" className="send-button stop-button" onClick={stopReply} aria-label="Stop" title="Stop">
@@ -804,6 +824,7 @@ export default function ChatPage() {
             )}
           </div>
           <p className="composer-hint">
+            {incognito && <strong className="research-hint">Incognito: nothing is remembered or recalled · </strong>}
             {researchMode && <strong className="research-hint">Research on · every message starts a research run · </strong>}
             {approvalMode ? "Asks before changes" : "Changes without asking"} ·{" "}
             {nextPrompt && !input ? "Tab to use the suggestion · " : ""}Enter to send · Shift+Enter for a new line · / for commands

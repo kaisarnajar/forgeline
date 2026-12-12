@@ -4,17 +4,18 @@ type Props = {
   onModelClick: () => void;
   onNewChat: () => void;
   onInspect: () => void;
+  onMemory: () => void;
   onSettings: () => void;
 };
 
-export default function Header({ model, loading, onModelClick, onNewChat, onInspect, onSettings }: Props) {
+export default function Header({ model, loading, onModelClick, onNewChat, onInspect, onMemory, onSettings }: Props) {
   return (
     <header>
       <div className="brand">
         <span className="brand-mark" aria-hidden="true">
           F
         </span>
-        Forgeline
+        <span className="brand-name">Forgeline</span>
         {model && (
           <button type="button" className="model-badge" onClick={onModelClick} disabled={loading} title="Change model (/model)">
             {model}
@@ -28,6 +29,9 @@ export default function Header({ model, loading, onModelClick, onNewChat, onInsp
         </button>
         <button type="button" className="ghost" onClick={onInspect}>
           Inspect
+        </button>
+        <button type="button" className="ghost" onClick={onMemory}>
+          Memory
         </button>
         <button type="button" className="ghost" onClick={onSettings}>
           Settings

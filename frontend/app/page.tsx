@@ -7,6 +7,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import Header from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
 import InspectPanel from "./InspectPanel";
+import MemoryPanel from "./MemoryPanel";
 import SettingsPanel, { SettingsData } from "./SettingsPanel";
 import { Selection, Turn } from "./Inspector";
 import MessageList from "./MessageList";
@@ -51,6 +52,8 @@ export default function ChatPage() {
 
   const [inspectOpen, setInspectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [memoryVersion, setMemoryVersion] = useState(0); // goes up when a reply changed memory
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
 
@@ -209,7 +212,9 @@ export default function ChatPage() {
     const result = response.ok ? await response.json() : { done: true, changes: [] };
     if (!result.done && Date.now() - pending.since < 60_000) return;
     setMemoryPending(null);
-    if (result.changes.length) addMessage("info", describeMemory(result.changes));
+    if (!result.changes.length) return;
+    addMessage("info", describeMemory(result.changes));
+    setMemoryVersion((n) => n + 1);
   }
 
   async function checkApprovals() {
@@ -584,6 +589,7 @@ export default function ChatPage() {
 
   useDismiss(inspectOpen, () => setInspectOpen(false)); // the backdrop handles outside clicks
   useDismiss(settingsOpen, () => setSettingsOpen(false));
+  useDismiss(memoryOpen, () => setMemoryOpen(false));
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);
 
   return (
@@ -613,6 +619,7 @@ export default function ChatPage() {
           onModelClick={openModelPicker}
           onNewChat={clearChat}
           onInspect={openInspect}
+          onMemory={() => setMemoryOpen(true)}
           onSettings={() => setSettingsOpen(true)}
         />
 
@@ -625,6 +632,18 @@ export default function ChatPage() {
         />
 
         <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} onSaved={applySettings} />
+
+        <MemoryPanel
+          open={memoryOpen}
+          version={memoryVersion}
+          chatIds={chats.map((chat) => chat.id)}
+          canOpenChat={!loading}
+          onOpenChat={(id) => {
+            setMemoryOpen(false);
+            openChat(id);
+          }}
+          onClose={() => setMemoryOpen(false)}
+        />
 
         <MessageList
           messages={messages}

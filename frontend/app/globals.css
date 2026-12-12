@@ -1436,6 +1436,18 @@ button:disabled {
   }
 }
 
+/* Too narrow for the name, the model and four buttons: the F mark stays, and /model still works. */
+@media (max-width: 480px) {
+  .brand-name,
+  .model-badge {
+    display: none;
+  }
+
+  .header-buttons button.ghost {
+    padding: 6px 10px;
+  }
+}
+
 .confirm-dialog {
   width: min(400px, calc(100vw - 32px));
   padding: 0;
@@ -1660,6 +1672,80 @@ button.danger {
   align-items: center;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* Memory: the Settings panel's frame, one row per memory. */
+.memory-add,
+.memory-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.memory-add input,
+.memory-edit input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.memory-add input,
+.memory-add select,
+.memory-edit input {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.memory-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.memory-row:last-child {
+  border-bottom: none;
+}
+
+.memory-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.memory-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.memory-scope {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+}
+
+.memory-line button.ghost {
+  padding: 2px 8px;
+  font-size: 0.8rem;
+}
+
+.memory-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.memory-link:disabled {
+  color: var(--text-subtle);
+  cursor: default;
 }
 
 .settings-notice {

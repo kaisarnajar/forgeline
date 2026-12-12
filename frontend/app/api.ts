@@ -11,6 +11,13 @@ export async function postJson(url: string, body: unknown, method: "POST" | "PUT
   return data;
 }
 
+export async function deleteJson(url: string) {
+  const response = await fetch(url, { method: "DELETE" });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail);
+  return data;
+}
+
 // SSE: "data: {json}" blocks separated by a blank line.
 export async function streamChat(body: unknown, onEvent: (data: any) => void, signal?: AbortSignal) {
   const response = await fetch("/chat", {

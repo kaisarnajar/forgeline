@@ -1,0 +1,255 @@
+import { useEffect, useState } from "react";
+import { deleteJson, errorText, postJson } from "./api";
+import ConfirmDialog from "./ConfirmDialog";
+
+type Memory = {
+  id: number;
+  scope: string; // "user" or "workspace:<path>"
+  category: "semantic" | "episodic" | "procedural";
+  text: string;
+  importance: number;
+  source_chat: string | null;
+  created_at: string;
+  last_accessed: string;
+};
+
+type Props = {
+  open: boolean;
+  version: number; // goes up when a reply changed memory, so an open panel reloads
+  chatIds: string[]; // saved chats, so "from chat" only shows for one that still exists
+  canOpenChat: boolean;
+  onOpenChat: (id: string) => void;
+  onClose: () => void;
+};
+
+const GROUPS = [
+  { category: "procedural", title: "Standing instructions" },
+  { category: "semantic", title: "Facts" },
+  { category: "episodic", title: "Events" },
+] as const;
+
+const KINDS = { semantic: "Fact", episodic: "Event", procedural: "Instruction" };
+
+export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpenChat, onClose }: Props) {
+  const [memories, setMemories] = useState<Memory[] | null>(null); // null = loading
+  const [memoryOn, setMemoryOn] = useState(true);
+  const [notice, setNotice] = useState("");
+  const [draft, setDraft] = useState({ text: "", category: "semantic", scope: "user" });
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
+  const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setNotice("");
+    setEditing(null);
+    setRowError(null);
+    load();
+    fetch("/settings")
+      .then((response) => response.json())
+      .then((data) => setMemoryOn(Boolean(data.settings.find((row: { key: string }) => row.key === "memory")?.value)))
+      .catch(() => {});
+  }, [open, version]);
+
+  async function load() {
+    try {
+      const response = await fetch("/memories");
+      if (!response.ok) throw new Error((await response.json()).detail);
+      setMemories(await response.json());
+    } catch (error) {
+      setNotice(errorText(error));
+    }
+  }
+
+  async function add() {
+    setAdding(true);
+    setNotice("");
+    try {
+      await postJson("/memories", draft);
+      setDraft((prev) => ({ ...prev, text: "" }));
+      await load();
+    } catch (error) {
+      setNotice(errorText(error));
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  function startEdit(next: { id: number; text: string } | null) {
+    setEditing(next);
+    setRowError(null);
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    try {
+      await postJson(`/memories/${editing.id}`, { text: editing.text }, "PUT");
+      setEditing(null);
+      setRowError(null);
+      await load();
+    } catch (error) {
+      setRowError({ id: editing.id, text: errorText(error) });
+    }
+  }
+
+  async function remove(id: number) {
+    try {
+      await deleteJson(`/memories/${id}`);
+      await load();
+    } catch (error) {
+      setRowError({ id, text: errorText(error) });
+    }
+  }
+
+  async function removeAll() {
+    setConfirmAll(false);
+    try {
+      await deleteJson("/memories");
+      await load();
+    } catch (error) {
+      setNotice(errorText(error));
+    }
+  }
+
+  return (
+    <>
+      <div className={`inspect-backdrop ${open ? "open" : ""}`} onClick={onClose} />
+
+      {/* Always rendered so it can slide out. */}
+      <aside className={`inspect-panel settings-panel ${open ? "open" : ""}`}>
+        <div className="inspect-header">
+          <h2>Memory</h2>
+          <button type="button" className="ghost" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+        <div className="settings-body">
+          {!memoryOn && <p className="settings-warning">Memory is off in Settings, so nothing new is remembered or recalled.</p>}
+
+          <section className="settings-section">
+            <h3>Add a memory</h3>
+            <div className="memory-add">
+              <input
+                type="text"
+                value={draft.text}
+                placeholder="For example: I write backends in Go"
+                aria-label="New memory"
+                onChange={(e) => setDraft((prev) => ({ ...prev, text: e.target.value }))}
+                onKeyDown={(e) => e.key === "Enter" && draft.text.trim() && !adding && add()}
+              />
+              <select aria-label="Kind" value={draft.category} onChange={(e) => setDraft((prev) => ({ ...prev, category: e.target.value }))}>
+                <option value="semantic">Fact</option>
+                <option value="procedural">Instruction</option>
+                <option value="episodic">Event</option>
+              </select>
+              <select aria-label="Whose" value={draft.scope} onChange={(e) => setDraft((prev) => ({ ...prev, scope: e.target.value }))}>
+                <option value="user">You</option>
+                <option value="workspace">This workspace</option>
+              </select>
+              <button type="button" onClick={add} disabled={!draft.text.trim() || adding}>
+                {adding ? "Adding..." : "Add"}
+              </button>
+            </div>
+            {notice && <p className="settings-error">{notice}</p>}
+          </section>
+
+          {memories === null ? (
+            <p>Loading...</p>
+          ) : memories.length === 0 ? (
+            <p className="settings-help">Nothing remembered yet.</p>
+          ) : (
+            GROUPS.map(({ category, title }) => {
+              const group = memories.filter((memory) => memory.category === category);
+              if (group.length === 0) return null;
+              return (
+                <section key={category} className="settings-section">
+                  <h3>
+                    {title} <span className="settings-source">{group.length}</span>
+                  </h3>
+                  {group.map((memory) => (
+                    <div key={memory.id} className="memory-row">
+                      {editing?.id === memory.id ? (
+                        <div className="memory-edit">
+                          <input
+                            type="text"
+                            value={editing.text}
+                            aria-label="Memory text"
+                            autoFocus
+                            onChange={(e) => setEditing({ id: memory.id, text: e.target.value })}
+                            onKeyDown={(e) => e.key === "Enter" && saveEdit()}
+                          />
+                          <button type="button" onClick={saveEdit} disabled={!editing.text.trim()}>
+                            Save
+                          </button>
+                          <button type="button" className="ghost" onClick={() => startEdit(null)}>
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="memory-line">
+                          <span className="memory-text">{memory.text}</span>
+                          <span className="memory-scope">{memory.scope === "user" ? "you" : "workspace"}</span>
+                          <button
+                            type="button"
+                            className="ghost"
+                            onClick={() => startEdit({ id: memory.id, text: memory.text })}
+                            aria-label={`Edit "${memory.text}"`}
+                          >
+                            Edit
+                          </button>
+                          <button type="button" className="ghost" onClick={() => remove(memory.id)} aria-label={`Delete "${memory.text}"`}>
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                      <p className="settings-help">
+                        {KINDS[memory.category]} · since {day(memory.created_at)} · last used {day(memory.last_accessed)}
+                        {memory.source_chat && chatIds.includes(memory.source_chat) && (
+                          <>
+                            {" · "}
+                            <button
+                              type="button"
+                              className="memory-link"
+                              disabled={!canOpenChat}
+                              onClick={() => onOpenChat(memory.source_chat!)}
+                            >
+                              from chat
+                            </button>
+                          </>
+                        )}
+                      </p>
+                      {rowError?.id === memory.id && <p className="settings-error">{rowError.text}</p>}
+                    </div>
+                  ))}
+                </section>
+              );
+            })
+          )}
+
+          {memories && memories.length > 0 && (
+            <div className="settings-actions">
+              <button type="button" className="danger" onClick={() => setConfirmAll(true)}>
+                Delete all memories
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      <ConfirmDialog
+        open={confirmAll}
+        title="Delete all memories?"
+        message="Forget everything Forgeline remembers about you and this workspace. This can't be undone."
+        confirmLabel="Delete all"
+        danger
+        onConfirm={removeAll}
+        onCancel={() => setConfirmAll(false)}
+      />
+    </>
+  );
+}
+
+function day(timestamp: string) {
+  return new Date(timestamp).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}

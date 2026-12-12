@@ -10,7 +10,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend import (
-    approvals, chats, db, hooks, images, jobs, mcp_client, model, recall, remember, research, settings, team, turns
+    approvals, chats, db, forgetting, hooks, images, jobs, mcp_client, model, recall, remember, research, settings,
+    team, turns,
 )
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, summarize, summary_message
@@ -29,6 +30,7 @@ from backend.worktrees import all_worktrees
 async def lifespan(app: FastAPI):
     db.create_tables()  # fails here, not in the middle of a chat, if the database isn't running
     jobs.fail_unfinished()  # jobs left running have no worker any more
+    forgetting.forget_daily()
     yield
     mcp_client.close()  # stops the stdio MCP servers along with the backend
 

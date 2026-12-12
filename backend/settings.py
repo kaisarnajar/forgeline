@@ -62,6 +62,10 @@ SETTINGS = [
             "chat model."),
     Setting("memory_top_k", "FORGELINE_MEMORY_TOP_K", 3, "int", "Memory", "Memories per message",
             "How many memories go with each message, chosen by relevance, recency and importance."),
+    Setting("memory_episodic_days", "FORGELINE_MEMORY_EPISODIC_DAYS", 90, "int", "Memory",
+            "Forget unused events after (days)",
+            "A memory of a single event is deleted after this many days without being used. Facts and standing "
+            "instructions are kept. 0 keeps everything."),
     Setting("workspace", "FORGELINE_WORKSPACE", str(ROOT / "workspace"), "text", "Workspace", "Workspace folder",
             "The only folder the tools can reach.", restart=True),
     Setting("database_url", "FORGELINE_DATABASE_URL", "postgresql://forgeline:forgeline@localhost:5432/forgeline",

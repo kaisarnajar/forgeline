@@ -75,6 +75,20 @@ def delete(scopes: list[str], memory_id: int, actor: str) -> bool:
     return True
 
 
+def expire(scopes: list[str], days: int) -> int:
+    """Delete episodic memories unused for this many days and log each; returns how many."""
+    with db.connect() as connection:
+        expired = connection.execute(
+            """DELETE FROM memories WHERE scope = ANY(%s) AND category = 'episodic'
+               AND greatest(last_accessed, updated_at) < now() - make_interval(days => %s)
+               RETURNING id, scope, text""",
+            (scopes, days),
+        ).fetchall()
+        for memory in expired:
+            log(connection, memory["scope"], "EXPIRE", "forgetting", memory["id"], old_text=memory["text"])
+    return len(expired)
+
+
 def noop(scope: str, memory_id: int, text: str, actor: str, source_chat: str | None = None) -> None:
     """Log a fact that was already known, so the log shows every fact the extractor found."""
     with db.connect() as connection:

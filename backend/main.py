@@ -109,7 +109,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 if request.research:
                     loop = research.run(messages, turn["steps"], stop, ask)
                 else:
-                    memories.add_to_message(messages[-1], request.messages[-1].content, turn)
+                    note = memories.add_to_message(messages[-1], request.messages[-1].content, turn)
+                    if note:
+                        yield event({"note": note})
                     loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
             else:
                 loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask)

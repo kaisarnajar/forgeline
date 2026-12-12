@@ -151,17 +151,27 @@ def memory_block(recalled: list[dict]) -> str:
     return MEMORY_BLOCK.format(memories="\n".join(lines))
 
 
-def add_to_message(message: dict, text: str, turn: dict) -> None:
-    """Append the best memories for text to the message, for this model call only, and note them for Inspect."""
+def has_memories(scopes: list[str]) -> bool:
+    with db.connect() as connection:
+        return connection.execute(
+            "SELECT EXISTS (SELECT 1 FROM memories WHERE scope = ANY(%s))", (scopes,)
+        ).fetchone()["exists"]
+
+
+def add_to_message(message: dict, text: str, turn: dict) -> str:
+    """Append the best memories for text to the message, for this model call only; returns a note if it failed."""
     scopes = current_scopes()
+    if not settings.get("memory") or not has_memories(scopes):
+        return ""
     try:
         recalled = recall(text, scopes)
     except httpx.HTTPError:
-        return  # embeddings unreachable: reply without memories
+        return f"Memory skipped for this message: can't reach the embedding model at {settings.get('embedding_url')}."
     if not recalled:
-        return
+        return ""
     message["content"] += "\n\n" + memory_block(recalled)
     touch(scopes, [memory["id"] for memory in recalled])
     turn["memories"] = [
         {"text": m["text"], "category": m["category"], "score": m["score"], "scores": m["scores"]} for m in recalled
     ]
+    return ""

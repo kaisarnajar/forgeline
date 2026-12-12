@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend import (
-    approvals, chats, db, hooks, images, jobs, mcp_client, memories, model, research, settings, team, turns
+    approvals, chats, db, hooks, images, jobs, mcp_client, model, recall, remember, research, settings, team, turns
 )
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, summarize, summary_message
@@ -109,7 +109,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 if request.research:
                     loop = research.run(messages, turn["steps"], stop, ask)
                 else:
-                    note = memories.add_to_message(messages[-1], request.messages[-1].content, turn)
+                    note = recall.add_to_message(messages[-1], request.messages[-1].content, turn)
                     if note:
                         yield event({"note": note})
                     loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
@@ -121,7 +121,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 yield from (event({"hook": n}) for n in hooks.stop(request.session_id))
                 if from_user:  # only the user's own words become memories, never a job's report
                     history = [m.model_dump() for m in request.messages]
-                    memories.remember_later(history, request.session_id, turn["steps"])
+                    remember.remember_later(history, request.session_id, turn["steps"])
         except httpx.HTTPError as error:
             yield event({"error": f"Model request failed: {error}"})
         finally:  # also when the reply is stopped or the browser goes away

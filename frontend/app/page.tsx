@@ -618,7 +618,7 @@ export default function ChatPage() {
       <ConfirmDialog
         open={toDelete !== null}
         title="Delete chat?"
-        message={`"${toDelete?.title ?? ""}" will be deleted. This can't be undone.`}
+        message={`"${toDelete?.title ?? ""}" will be deleted. This can't be undone. What Forgeline learned in it stays in memory: see the Memory page to change it.`}
         confirmLabel="Delete"
         danger
         onConfirm={() => toDelete && removeChat(toDelete)}

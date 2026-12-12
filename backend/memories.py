@@ -7,6 +7,7 @@ from backend.embeddings import embed
 from backend.workspace import WORKSPACE
 
 COLUMNS = "id, scope, category, text, importance, source_chat, created_at, updated_at, last_accessed"
+CANDIDATES = 10  # more than are used, so scoring can promote a less similar but important memory
 
 
 def current_scopes() -> list[str]:
@@ -94,3 +95,9 @@ def listing(scopes: list[str]) -> list[dict]:
         return connection.execute(
             f"SELECT {COLUMNS} FROM memories WHERE scope = ANY(%s) ORDER BY created_at DESC", (scopes,)
         ).fetchall()
+
+
+def recall(text: str, scopes: list[str]) -> list[dict]:
+    """The memories closest in meaning to a message: candidates for scoring."""
+    [vector] = embed([text], "query")
+    return search(scopes, vector, CANDIDATES)

@@ -6,14 +6,17 @@ import httpx
 import psycopg
 
 from backend import settings
-from backend.memories import add, current_scopes
+from backend.embeddings import embed
+from backend.memories import add, current_scopes, delete, noop, search, update
 from backend.model import ask_model
-from backend.prompts import EXTRACT_PROMPT
+from backend.prompts import DECIDE_PROMPT, EXTRACT_PROMPT
 from backend.research import parse_json
 
 CATEGORIES = ("semantic", "episodic", "procedural")
 CONTEXT_MESSAGES = 4  # earlier messages sent along, only to make sense of short replies
 CONTEXT_CHARS = 500
+NEIGHBOURS = 2  # closest stored memories the new fact is compared with
+ADD = {"op": "ADD", "id": None, "text": ""}
 
 
 def extract(text: str, context: str, steps: list[dict]) -> list[dict]:
@@ -54,6 +57,39 @@ def remember(text: str, context: str, chat_id: str, steps: list[dict]) -> None:
     try:
         for fact in extract(text, context, steps):
             scope = "user" if fact["scope"] == "user" else current_scopes()[1]
-            add(scope, fact["category"], fact["fact"], fact["importance"], "extractor", chat_id)
+            save(fact, scope, chat_id, steps)
     except (httpx.HTTPError, psycopg.Error):
         pass  # a failed write loses this message's facts, never the chat
+
+
+def save(fact: dict, scope: str, chat_id: str, steps: list[dict]) -> None:
+    """Add, update, delete or skip, by how the fact relates to the closest memories in its own scope."""
+    [vector] = embed([fact["fact"]], "query")
+    neighbours = search([scope], vector, NEIGHBOURS)
+    decision = decide(fact["fact"], neighbours, steps) if neighbours else ADD
+    if decision["op"] == "UPDATE":
+        update([scope], decision["id"], decision["text"], "extractor", chat_id)
+    elif decision["op"] == "DELETE":
+        delete([scope], decision["id"], "extractor")
+    elif decision["op"] == "NOOP":
+        noop(scope, decision["id"], fact["fact"], "extractor", chat_id)
+    else:
+        add(scope, fact["category"], fact["fact"], fact["importance"], "extractor", chat_id)
+
+
+def decide(fact: str, neighbours: list[dict], steps: list[dict]) -> dict:
+    """What the new fact does to its closest memories: {op, id, text}."""
+    listed = "\n".join(f"[{memory['id']}] {memory['text']}" for memory in neighbours)
+    prompt_input = f"Stored memories:\n{listed}\n\nNew fact:\n{fact}"
+    reply = parse_json(ask_model(DECIDE_PROMPT, prompt_input, steps, "decide", temperature=0))
+    return checked_decision(reply, [memory["id"] for memory in neighbours])
+
+
+def checked_decision(reply, ids: list[int]) -> dict:
+    """The model's decision in the expected shape, or ADD if it got it wrong, so a fact is never lost."""
+    if not isinstance(reply, dict) or reply.get("op") not in ("UPDATE", "DELETE", "NOOP") or reply.get("id") not in ids:
+        return ADD
+    text = reply.get("text")
+    if reply["op"] == "UPDATE" and (not isinstance(text, str) or not text.strip()):
+        return ADD
+    return {"op": reply["op"], "id": reply["id"], "text": text.strip() if reply["op"] == "UPDATE" else ""}

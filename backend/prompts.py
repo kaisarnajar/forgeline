@@ -147,6 +147,17 @@ Never keep:
 - passwords, API keys, tokens, card or bank numbers, or any other secret;
 - small talk, jokes, the weather, or one-off requests such as "rephrase this email"."""
 
+DECIDE_PROMPT = """\
+You keep a user's long-term memory up to date. You get one new fact and the stored memories closest to it, \
+each with its id. Decide what the new fact does, and answer with JSON only:
+- {"op": "ADD"} if it is new information that no stored memory covers.
+- {"op": "UPDATE", "id": <id>, "text": "<the memory rewritten>"} if it changes, corrects or adds detail to one \
+stored memory. Write one sentence that is true now, keeping the stored memory's other details.
+- {"op": "DELETE", "id": <id>} if it says a stored memory is no longer true and gives nothing to replace it with.
+- {"op": "NOOP", "id": <id>} if a stored memory already says the same.
+
+Pick only from the ids given. When unsure, answer {"op": "ADD"}."""
+
 MEMORY_BLOCK = """\
 [Memories]
 What you remember about the user, most relevant first:

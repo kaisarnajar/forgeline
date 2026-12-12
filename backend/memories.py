@@ -75,6 +75,12 @@ def delete(scopes: list[str], memory_id: int, actor: str) -> bool:
     return True
 
 
+def noop(scope: str, memory_id: int, text: str, actor: str, source_chat: str | None = None) -> None:
+    """Log a fact that was already known, so the log shows every fact the extractor found."""
+    with db.connect() as connection:
+        log(connection, scope, "NOOP", actor, memory_id, new_text=text, source_chat=source_chat)
+
+
 def search(scopes: list[str], vector: list[float], limit: int) -> list[dict]:
     """The nearest memories, each with its similarity (1 is the same meaning)."""
     query = as_vector(vector)

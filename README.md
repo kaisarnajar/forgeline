@@ -195,10 +195,10 @@ means the main model does everything.
 `vision` capability). Empty means images work only with a main model that can see;
 with neither, the attach button is off.
 
-**Database.** PostgreSQL from `docker-compose.yml`, reachable only from this machine. The
-backend creates its tables at start-up and stops with a message if the database isn't
-running. `docker compose down` keeps the data; `docker compose down -v` deletes it. Other
-database: set `database_url` (`FORGELINE_DATABASE_URL`).
+**Database.** PostgreSQL with the pgvector extension, from `docker-compose.yml`, reachable
+only from this machine. The backend creates its tables at start-up and stops with a message
+if the database isn't running. `docker compose down` keeps the data; `docker compose down -v`
+deletes it. Other database: set `database_url` (`FORGELINE_DATABASE_URL`); it needs pgvector.
 
 What the database keeps, so a backend restart doesn't lose it: chats (with their images),
 Inspect turns, teammates and their history, background jobs (one that was running at the

@@ -16,10 +16,14 @@ def connect() -> psycopg.Connection:
 
 
 def create_tables() -> None:
-    """Create the tables that are missing; RuntimeError, saying how to start the database, if it can't be reached."""
+    """Create the tables that are missing; RuntimeError, saying what to do, if the database can't be used."""
     try:
         with connect() as connection:
             connection.execute(SCHEMA_FILE.read_text())
     except psycopg.OperationalError as error:
         reason = str(error).strip().splitlines()[0]
         raise RuntimeError(f"Can't reach the database ({reason}). Start it with: docker compose up -d") from None
+    except psycopg.errors.FeatureNotSupported:
+        raise RuntimeError(
+            "The database has no pgvector extension. Switch to the pgvector image with: docker compose up -d"
+        ) from None

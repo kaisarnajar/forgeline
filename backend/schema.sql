@@ -1,6 +1,8 @@
 -- Forgeline's saved data. Run at every start: IF NOT EXISTS keeps what's already there.
 -- Ids are text, not uuid: the terminal client uses the session id "default".
 
+CREATE EXTENSION IF NOT EXISTS vector;
+
 CREATE TABLE IF NOT EXISTS chats (
     id text PRIMARY KEY,
     title text NOT NULL,

@@ -1,7 +1,7 @@
 # Forgeline's database. Start it with: docker compose up -d
 services:
   db:
-    image: postgres:17
+    image: pgvector/pgvector:pg17  # PostgreSQL 17 with the vector extension, for memory search
     environment:
       POSTGRES_USER: forgeline
       POSTGRES_PASSWORD: forgeline  # local only: the port below is reachable from this machine alone

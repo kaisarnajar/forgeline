@@ -11,6 +11,7 @@
   "memory": true,
   "embedding_model": "nomic-embed-text",
   "embedding_url": "http://localhost:11434/v1",
+  "memory_top_k": 3,
   "workspace": "workspace",
   "database_url": "postgresql://forgeline:forgeline@localhost:5432/forgeline"
 }

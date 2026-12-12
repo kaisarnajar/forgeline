@@ -60,6 +60,8 @@ SETTINGS = [
             "Embedding API URL",
             "Any OpenAI-compatible API with /embeddings. Separate from the chat API, so memory works with any "
             "chat model."),
+    Setting("memory_top_k", "FORGELINE_MEMORY_TOP_K", 3, "int", "Memory", "Memories per message",
+            "How many memories go with each message, chosen by relevance, recency and importance."),
     Setting("workspace", "FORGELINE_WORKSPACE", str(ROOT / "workspace"), "text", "Workspace", "Workspace folder",
             "The only folder the tools can reach.", restart=True),
     Setting("database_url", "FORGELINE_DATABASE_URL", "postgresql://forgeline:forgeline@localhost:5432/forgeline",

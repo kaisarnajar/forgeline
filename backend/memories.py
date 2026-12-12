@@ -1,5 +1,7 @@
 """Long-term memories in the database. Every read and change is limited to the scopes it is given."""
 
+from datetime import datetime, timezone
+
 import psycopg
 
 from backend import db, settings
@@ -8,6 +10,8 @@ from backend.workspace import WORKSPACE
 
 COLUMNS = "id, scope, category, text, importance, source_chat, created_at, updated_at, last_accessed"
 CANDIDATES = 10  # more than are used, so scoring can promote a less similar but important memory
+DECAY = 0.995
+RELEVANCE_WEIGHT = 3
 
 
 def current_scopes() -> list[str]:
@@ -98,6 +102,32 @@ def listing(scopes: list[str]) -> list[dict]:
 
 
 def recall(text: str, scopes: list[str]) -> list[dict]:
-    """The memories closest in meaning to a message: candidates for scoring."""
+    """The best memories for a message: the closest candidates, ranked, cut to memory_top_k."""
     [vector] = embed([text], "query")
-    return search(scopes, vector, CANDIDATES)
+    return rank(search(scopes, vector, CANDIDATES))[: settings.get("memory_top_k")]
+
+
+def scaled(values: list[float]) -> list[float]:
+    """Min-max to 0..1, so no score outweighs the others by its range; all equal counts as 0."""
+    low, high = min(values), max(values)
+    if high == low:
+        return [0.0] * len(values)
+    return [(value - low) / (high - low) for value in values]
+
+
+def rank(candidates: list[dict]) -> list[dict]:
+    """Best first by relevance (weighted), recency and importance; each memory keeps its three scores."""
+    if not candidates:
+        return []
+    now = datetime.now(timezone.utc)
+    raw = {
+        "relevance": [memory["similarity"] for memory in candidates],
+        "recency": [DECAY ** ((now - memory["last_accessed"]).total_seconds() / 3600) for memory in candidates],
+        "importance": [memory["importance"] for memory in candidates],
+    }
+    scores = {name: scaled(values) for name, values in raw.items()}
+    for index, memory in enumerate(candidates):
+        memory["scores"] = {name: values[index] for name, values in scores.items()}
+        parts = memory["scores"]
+        memory["score"] = RELEVANCE_WEIGHT * parts["relevance"] + parts["recency"] + parts["importance"]
+    return sorted(candidates, key=lambda memory: memory["score"], reverse=True)

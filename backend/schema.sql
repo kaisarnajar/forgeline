@@ -54,3 +54,19 @@ CREATE TABLE IF NOT EXISTS image_descriptions (
     description text NOT NULL,
     used timestamptz NOT NULL
 );
+
+-- No foreign key to chats: deleting a chat keeps the memories it produced.
+CREATE TABLE IF NOT EXISTS memories (
+    id bigserial PRIMARY KEY,
+    scope text NOT NULL,  -- 'user', or 'workspace:' and the workspace folder's path
+    category text NOT NULL CHECK (category IN ('semantic', 'episodic', 'procedural')),
+    text text NOT NULL,
+    embedding vector NOT NULL,  -- no fixed size, so a new embedding model can re-embed in place
+    embed_model text NOT NULL,
+    importance real NOT NULL CHECK (importance BETWEEN 0 AND 1),
+    source_chat text,  -- null for memories added by hand
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    last_accessed timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS memories_scope ON memories (scope);

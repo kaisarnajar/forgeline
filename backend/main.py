@@ -10,8 +10,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend import (
-    approvals, chats, db, forgetting, hooks, images, jobs, mcp_client, model, recall, remember, research, settings,
-    team, turns,
+    approvals, chats, db, forgetting, hooks, images, jobs, mcp_client, memories, model, recall, remember, research,
+    settings, team, turns,
 )
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, summarize, summary_message
@@ -73,6 +73,17 @@ class ApprovalAnswer(BaseModel):
     session_id: str
     id: int
     allowed: bool
+
+
+class NewMemory(BaseModel):
+    text: str
+    category: str
+    scope: str
+    importance: float = 0.5
+
+
+class MemoryEdit(BaseModel):
+    text: str
 
 
 def event(data: dict) -> str:
@@ -263,6 +274,73 @@ def delete_chat(chat_id: str) -> dict:
 @app.get("/memory/changes")
 def memory_changes(session_id: str, turn: int) -> dict:
     return remember.changes_for(session_id, turn)
+
+
+def memory_scopes(scope: str | None) -> list[str]:
+    """The real scope names for "user", "workspace", or both when not given."""
+    user, workspace = memories.current_scopes()
+    choices = {None: [user, workspace], "user": [user], "workspace": [workspace]}
+    if scope not in choices:
+        raise HTTPException(status_code=400, detail="scope must be user or workspace")
+    return choices[scope]
+
+
+def memory_text(text: str) -> str:
+    text = text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="The memory can't be empty.")
+    kind = remember.secret_kind(text)
+    if kind:  # memories go into prompts sent to the model API, whoever adds them
+        raise HTTPException(status_code=400, detail=f"That looks like a {kind}: secrets aren't kept in memory.")
+    return text
+
+
+def no_embeddings() -> HTTPException:
+    url = settings.get("embedding_url")
+    return HTTPException(status_code=503, detail=f"Can't reach the embedding model at {url}, so nothing was saved.")
+
+
+@app.get("/memories")
+def list_memories(scope: str | None = None, category: str | None = None) -> list[dict]:
+    return memories.listing(memory_scopes(scope), category)
+
+
+@app.post("/memories")
+def add_memory(new: NewMemory) -> dict:
+    [scope] = memory_scopes(new.scope)
+    if new.category not in remember.CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"category must be one of {', '.join(remember.CATEGORIES)}")
+    if not 0 <= new.importance <= 1:
+        raise HTTPException(status_code=400, detail="importance must be between 0 and 1")
+    text = memory_text(new.text)
+    try:
+        return {"id": memories.add(scope, new.category, text, new.importance, "user")}
+    except httpx.HTTPError:
+        raise no_embeddings()
+
+
+@app.put("/memories/{memory_id}")
+def edit_memory(memory_id: int, edit: MemoryEdit) -> dict:
+    text = memory_text(edit.text)
+    try:
+        found = memories.update(memory_scopes(None), memory_id, text, "user")
+    except httpx.HTTPError:
+        raise no_embeddings()
+    if not found:
+        raise HTTPException(status_code=404, detail="No such memory.")
+    return {"ok": True}
+
+
+@app.delete("/memories/{memory_id}")
+def delete_memory(memory_id: int) -> dict:
+    if not memories.delete(memory_scopes(None), memory_id, "user"):
+        raise HTTPException(status_code=404, detail="No such memory.")
+    return {"ok": True}
+
+
+@app.delete("/memories")
+def delete_all_memories(scope: str | None = None) -> dict:
+    return {"deleted": memories.delete_all(memory_scopes(scope), "user")}
 
 
 @app.get("/jobs")

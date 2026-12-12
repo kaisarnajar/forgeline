@@ -155,12 +155,25 @@ def search(scopes: list[str], vector: list[float], limit: int) -> list[dict]:
         ).fetchall()
 
 
-def listing(scopes: list[str]) -> list[dict]:
-    """Every memory in these scopes, newest first, without the vectors."""
+def listing(scopes: list[str], category: str | None = None) -> list[dict]:
+    """Every memory in these scopes, or of one category, newest first, without the vectors."""
+    query, params = f"SELECT {COLUMNS} FROM memories WHERE scope = ANY(%s)", [scopes]
+    if category:
+        query += " AND category = %s"
+        params.append(category)
     with db.connect() as connection:
-        return connection.execute(
-            f"SELECT {COLUMNS} FROM memories WHERE scope = ANY(%s) ORDER BY created_at DESC", (scopes,)
+        return connection.execute(query + " ORDER BY created_at DESC", params).fetchall()
+
+
+def delete_all(scopes: list[str], actor: str) -> int:
+    """Delete every memory in these scopes and log each; returns how many."""
+    with db.connect() as connection:
+        removed = connection.execute(
+            "DELETE FROM memories WHERE scope = ANY(%s) RETURNING id, scope, text", (scopes,)
         ).fetchall()
+        for memory in removed:
+            log(connection, memory["scope"], "DELETE", actor, memory["id"], old_text=memory["text"])
+    return len(removed)
 
 
 def touch(scopes: list[str], ids: list[int]) -> None:

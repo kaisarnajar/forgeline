@@ -70,3 +70,17 @@ CREATE TABLE IF NOT EXISTS memories (
     last_accessed timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS memories_scope ON memories (scope);
+
+-- No foreign key to memories: the log outlives the memory it describes.
+CREATE TABLE IF NOT EXISTS memory_events (
+    id bigserial PRIMARY KEY,
+    memory_id bigint,  -- null when no memory was made (NOOP, WITHHELD)
+    scope text NOT NULL,
+    op text NOT NULL CHECK (op IN ('ADD', 'UPDATE', 'DELETE', 'NOOP', 'EXPIRE', 'WITHHELD')),
+    old_text text,
+    new_text text,  -- for WITHHELD only the kind of secret, never the secret
+    actor text NOT NULL CHECK (actor IN ('extractor', 'user', 'forgetting')),
+    source_chat text,
+    at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS memory_events_at ON memory_events (at);

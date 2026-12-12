@@ -14,6 +14,7 @@ from backend import settings
 ATTEMPTS = 3
 RETRY_STATUSES = {429, 500, 502, 503, 504, 529}  # busy or briefly down: another try may work
 MAX_WAIT = 30  # seconds, even if the API's Retry-After asks for more
+NO_TEMPERATURE: set[str] = set()  # models whose API refused a temperature since the backend started
 
 
 def base_url() -> str:
@@ -115,7 +116,7 @@ def stream_model(
     }
     if tools:  # some APIs refuse an empty list
         payload["tools"] = tools
-    if temperature is not None:
+    if temperature is not None and payload["model"] not in NO_TEMPERATURE:
         payload["temperature"] = temperature
     chunks: list[dict] = []  # filled in below; Inspect reads it live while the reply streams
     sent = 0
@@ -132,6 +133,12 @@ def stream_model(
             ) as response:
                 if response.is_error:
                     response.read()
+                    if refused_temperature(response, payload):
+                        NO_TEMPERATURE.add(payload["model"])
+                        del payload["temperature"]
+                        retry = {"attempt": attempt, "reason": "temperature refused", "wait": 0}
+                        step.setdefault("retries", []).append(retry)
+                        continue
                     if response.status_code in RETRY_STATUSES and attempt < ATTEMPTS:
                         wait = retry_wait(attempt, response)
                         yield from wait_to_retry(step, attempt, f"status {response.status_code}", wait, stop)
@@ -177,6 +184,11 @@ def stream_model(
         yield "usage", usage[-1]
     for call in collect_tool_calls(chunks)[sent:]:  # any left, e.g. with broken arguments
         yield "tool_call", call
+
+
+def refused_temperature(response: httpx.Response, payload: dict) -> bool:
+    """Whether the API turned the request down only because of its temperature, which some models don't take."""
+    return response.status_code == 400 and "temperature" in payload and "temperature" in response.text
 
 
 def retry_wait(attempt: int, response: httpx.Response | None = None) -> float:

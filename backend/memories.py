@@ -1,0 +1,96 @@
+"""Long-term memories in the database. Every read and change is limited to the scopes it is given."""
+
+import psycopg
+
+from backend import db, settings
+from backend.embeddings import embed
+from backend.workspace import WORKSPACE
+
+COLUMNS = "id, scope, category, text, importance, source_chat, created_at, updated_at, last_accessed"
+
+
+def current_scopes() -> list[str]:
+    """The user's own memories, and this workspace's."""
+    return ["user", f"workspace:{WORKSPACE}"]
+
+
+def as_vector(numbers: list[float]) -> str:
+    """A vector as pgvector's text form, so no extra library is needed."""
+    return "[" + ",".join(str(number) for number in numbers) + "]"
+
+
+def log(
+    connection: psycopg.Connection, scope: str, op: str, actor: str, memory_id: int | None = None,
+    old_text: str | None = None, new_text: str | None = None, source_chat: str | None = None,
+) -> None:
+    connection.execute(
+        """INSERT INTO memory_events (memory_id, scope, op, old_text, new_text, actor, source_chat)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+        (memory_id, scope, op, old_text, new_text, actor, source_chat),
+    )
+
+
+def add(
+    scope: str, category: str, text: str, importance: float, actor: str, source_chat: str | None = None
+) -> int:
+    """Save a new memory and log it; returns its id."""
+    [vector] = embed([text], "document")  # before the connection: no network call inside a transaction
+    with db.connect() as connection:
+        row = connection.execute(
+            """INSERT INTO memories (scope, category, text, embedding, embed_model, importance, source_chat)
+               VALUES (%s, %s, %s, %s::vector, %s, %s, %s) RETURNING id""",
+            (scope, category, text, as_vector(vector), settings.get("embedding_model"), importance, source_chat),
+        ).fetchone()
+        log(connection, scope, "ADD", actor, row["id"], new_text=text, source_chat=source_chat)
+    return row["id"]
+
+
+def update(scopes: list[str], memory_id: int, text: str, actor: str, source_chat: str | None = None) -> bool:
+    """Replace a memory's text in place, keeping the old text in the log; False if it isn't in these scopes."""
+    [vector] = embed([text], "document")
+    with db.connect() as connection:
+        old = connection.execute(
+            "SELECT scope, text FROM memories WHERE id = %s AND scope = ANY(%s) FOR UPDATE", (memory_id, scopes)
+        ).fetchone()
+        if old is None:
+            return False
+        connection.execute(
+            """UPDATE memories SET text = %s, embedding = %s::vector, embed_model = %s, updated_at = now()
+               WHERE id = %s""",
+            (text, as_vector(vector), settings.get("embedding_model"), memory_id),
+        )
+        log(connection, old["scope"], "UPDATE", actor, memory_id, old["text"], text, source_chat)
+    return True
+
+
+def delete(scopes: list[str], memory_id: int, actor: str) -> bool:
+    """Delete a memory and log it; False if it isn't in these scopes."""
+    with db.connect() as connection:
+        old = connection.execute(
+            "DELETE FROM memories WHERE id = %s AND scope = ANY(%s) RETURNING scope, text", (memory_id, scopes)
+        ).fetchone()
+        if old is None:
+            return False
+        log(connection, old["scope"], "DELETE", actor, memory_id, old_text=old["text"])
+    return True
+
+
+def search(scopes: list[str], vector: list[float], limit: int) -> list[dict]:
+    """The nearest memories, each with its similarity (1 is the same meaning)."""
+    query = as_vector(vector)
+    with db.connect() as connection:
+        # Only vectors from the current model: another model's numbers can't be compared.
+        return connection.execute(
+            f"""SELECT {COLUMNS}, 1 - (embedding <=> %s::vector) AS similarity FROM memories
+                WHERE scope = ANY(%s) AND embed_model = %s
+                ORDER BY embedding <=> %s::vector LIMIT %s""",
+            (query, scopes, settings.get("embedding_model"), query, limit),
+        ).fetchall()
+
+
+def listing(scopes: list[str]) -> list[dict]:
+    """Every memory in these scopes, newest first, without the vectors."""
+    with db.connect() as connection:
+        return connection.execute(
+            f"SELECT {COLUMNS} FROM memories WHERE scope = ANY(%s) ORDER BY created_at DESC", (scopes,)
+        ).fetchall()

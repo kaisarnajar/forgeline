@@ -154,8 +154,8 @@ reason), anything else is shown as failed. `matcher` is a regex on the tool name
 
 ## Context
 
-- **Auto-compact.** Over 6,000 tokens, earlier messages become a summary;
-  `/compact` does it now.
+- **Auto-compact.** Over 6,000 tokens with Ollama, or 200,000 with a hosted API,
+  earlier messages become a summary; `/compact` does it now.
 - **`agent.md`.** Project instructions, read from the workspace, its folders and
   `~/.forgeline/agent.md`.
 - **Skills.** `skills/<name>/SKILL.md`; only names and descriptions are sent until

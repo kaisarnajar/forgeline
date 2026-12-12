@@ -36,6 +36,11 @@ def is_ollama() -> bool:
     return ":11434" in base_url()  # Ollama's port; anything else is a hosted API
 
 
+def compress_at() -> int:
+    """The token count above which earlier messages are summarized."""
+    return settings.get("compress_at_local" if is_ollama() else "compress_at_api")
+
+
 # Starts as the model setting; /model and the settings page change it.
 current_model = settings.get("model")
 

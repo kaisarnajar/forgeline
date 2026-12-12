@@ -3,10 +3,9 @@ import re
 import threading
 from collections.abc import Generator
 
-from backend import settings
 from backend.agent import agent_loop
 from backend.approvals import Ask
-from backend.model import ask_model, stream_model
+from backend.model import ask_model, compress_at, stream_model
 from backend.prompts import (
     EARLIER_RESULTS_TEXT,
     NO_PLAN_RULE,
@@ -98,7 +97,7 @@ def tool_results(messages: list[dict]) -> str:
 
 def earlier_results(carried: str, steps: list[dict]) -> tuple[str, str]:
     """The carried tool results (shortened if they take over half the room) and their prompt text."""
-    if len(carried) // 4 > settings.get("compress_at") // 2:  # about 4 characters per token
+    if len(carried) // 4 > compress_at() // 2:  # about 4 characters per token
         carried = shorten_results(carried, steps)
     return carried, EARLIER_RESULTS_TEXT.format(results=carried.strip()) if carried else ""
 

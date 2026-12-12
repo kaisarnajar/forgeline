@@ -1,19 +1,19 @@
 import httpx
 
-from backend import images, settings
+from backend import images
 from backend.agent import MAIN_SCHEMAS
-from backend.model import ask_model, count_tokens
+from backend.model import ask_model, compress_at, count_tokens
 from backend.prompts import SUMMARY_PROMPT
 
 MAX_SUMMARY_TOOL_CHARS = 500  # tool results are the bulk of the context; the summary needs the gist
 
 
 def auto_compact(messages: list[dict], steps: list[dict]) -> str:
-    """Over the compress_at setting, replace earlier messages in place with a summary; returns it or ""."""
+    """Over the compress limit, replace earlier messages in place with a summary; returns it or ""."""
     if len(messages) <= 2:  # just the system prompt and the new message
         return ""
     try:
-        if count_tokens(messages, MAIN_SCHEMAS) <= settings.get("compress_at"):
+        if count_tokens(messages, MAIN_SCHEMAS) <= compress_at():
             return ""
         summary = summarize(messages[1:-1], steps)  # without the system prompt and the new message
     except (httpx.HTTPError, KeyError):

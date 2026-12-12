@@ -18,6 +18,7 @@ CONTEXT_MESSAGES = 4  # earlier messages sent along, only to make sense of short
 CONTEXT_CHARS = 500
 NEIGHBOURS = 2  # closest stored memories the new fact is compared with
 ADD = {"op": "ADD", "id": None, "text": ""}
+CHANGES: dict[tuple[str, int], list[dict] | None] = {}  # (chat, turn) -> changes; None while extracting
 SECRETS = [  # the prompt asks the model to skip these, but models still output them
     ("credential", re.compile(r"\b(password|passcode|passphrase|pin)\b\s*(is|:|=)\s*\S+", re.IGNORECASE)),
     ("credential", re.compile(r"\b(sk-|ghp_|gho_|github_pat_|AKIA|xox[abp]-)\S+")),
@@ -52,43 +53,62 @@ def checked_fact(item) -> dict | None:
     return {"fact": fact.strip(), "category": item["category"], "importance": importance, "scope": item["scope"]}
 
 
-def remember_later(messages: list[dict], chat_id: str, steps: list[dict]) -> None:
+def remember_later(messages: list[dict], chat_id: str, turn: int, steps: list[dict]) -> bool:
     """Save facts from the user's latest message in a background thread, so the reply never waits for it."""
     if not settings.get("memory"):
-        return
+        return False
     earlier = [m for m in messages[-1 - CONTEXT_MESSAGES:-1] if m["role"] in ("user", "assistant")]
     context = "\n".join(f"{m['role']}: {m['content'][:CONTEXT_CHARS]}" for m in earlier)
-    args = (messages[-1]["content"], context, chat_id, steps)
+    args = (messages[-1]["content"], context, chat_id, turn, steps)
+    CHANGES[(chat_id, turn)] = None
     threading.Thread(target=remember, args=args, daemon=True).start()
+    return True
 
 
-def remember(text: str, context: str, chat_id: str, steps: list[dict]) -> None:
+def changes_for(chat_id: str, turn: int) -> dict:
+    """What extraction did to memory for one turn; forgotten once read as done."""
+    if CHANGES.get((chat_id, turn), []) is None:
+        return {"done": False, "changes": []}
+    return {"done": True, "changes": CHANGES.pop((chat_id, turn), [])}
+
+
+def remember(text: str, context: str, chat_id: str, turn: int, steps: list[dict]) -> None:
     """Extract facts from text, which must be the user's own words, and save them."""
+    changes = []
     try:
         for fact in extract(text, context, steps):
             scope = "user" if fact["scope"] == "user" else current_scopes()[1]
-            save(fact, scope, chat_id, steps)
+            change = save(fact, scope, chat_id, steps)
+            if change:
+                changes.append(change)
     except (httpx.HTTPError, psycopg.Error):
         pass  # a failed write loses this message's facts, never the chat
+    finally:
+        CHANGES[(chat_id, turn)] = changes
 
 
-def save(fact: dict, scope: str, chat_id: str, steps: list[dict]) -> None:
-    """Add, update, delete or skip, by how the fact relates to the closest memories in its own scope."""
+def save(fact: dict, scope: str, chat_id: str, steps: list[dict]) -> dict | None:
+    """Add, update, delete or skip, against the closest memories in its scope; returns the change, or None."""
     kind = secret_kind(fact["fact"])
     if kind:
         withheld(scope, kind, chat_id)
-        return
+        return {"op": "WITHHELD", "text": kind, "old": ""}
     [vector] = embed([fact["fact"]], "query")
     neighbours = search([scope], vector, NEIGHBOURS)
     decision = decide(fact["fact"], neighbours, steps) if neighbours else ADD
+    old = next((memory["text"] for memory in neighbours if memory["id"] == decision["id"]), "")
     if decision["op"] == "UPDATE":
-        update([scope], decision["id"], decision["text"], "extractor", chat_id)
+        if update([scope], decision["id"], decision["text"], "extractor", chat_id):
+            return {"op": "UPDATE", "text": decision["text"], "old": old}
     elif decision["op"] == "DELETE":
-        delete([scope], decision["id"], "extractor")
+        if delete([scope], decision["id"], "extractor"):
+            return {"op": "DELETE", "text": old, "old": old}
     elif decision["op"] == "NOOP":
         noop(scope, decision["id"], fact["fact"], "extractor", chat_id)
     else:
         add(scope, fact["category"], fact["fact"], fact["importance"], "extractor", chat_id)
+        return {"op": "ADD", "text": fact["fact"], "old": ""}
+    return None
 
 
 def secret_kind(text: str) -> str | None:

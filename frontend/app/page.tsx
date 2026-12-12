@@ -2,7 +2,7 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import ApprovalCards from "./ApprovalCards";
-import { deleteChat, describeHook, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory } from "./api";
+import { deleteChat, describeHook, describeMemory, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import Header from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
@@ -20,6 +20,7 @@ const OPEN_CHAT_KEY = "forgeline.openChat"; // localStorage: the open chat's id,
 
 export default function ChatPage() {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
+  const [memoryPending, setMemoryPending] = useState<{ session: string; turn: number; since: number } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false); // a reply (or a model switch, or /compact) is running
@@ -142,6 +143,7 @@ export default function ChatPage() {
       );
     if (data.section) addMessage("section", data.section);
     if (data.note) addMessage("info", data.note);
+    if (data.memory_turn) setMemoryPending({ session: sessionId, turn: data.memory_turn, since: Date.now() });
     if (data.retry) addMessage("info", `Model call failed (${data.retry.reason}); trying again in ${data.retry.wait} s…`);
     // run_subagents shows as the Sub agents card instead.
     if (data.tool && data.tool.name !== "run_subagents") addMessage("tool", describeTool(data.tool));
@@ -200,6 +202,14 @@ export default function ChatPage() {
         .filter((job) => job.done && undelivered(job.id) && !prev.some((item) => item.job === job.id))
         .map((job) => ({ job: job.id, report: job.report! })),
     ]);
+  }
+
+  async function checkMemory(pending: { session: string; turn: number; since: number }) {
+    const response = await fetch(`/memory/changes?session_id=${pending.session}&turn=${pending.turn}`);
+    const result = response.ok ? await response.json() : { done: true, changes: [] };
+    if (!result.done && Date.now() - pending.since < 60_000) return;
+    setMemoryPending(null);
+    if (result.changes.length) addMessage("info", describeMemory(result.changes));
   }
 
   async function checkApprovals() {
@@ -513,6 +523,13 @@ export default function ChatPage() {
       refreshInspect();
     };
   }, [inspectOpen, loading]);
+
+  // Memory is saved in the background after a reply; show what changed once it's done.
+  useEffect(() => {
+    if (!memoryPending || memoryPending.session !== sessionId) return;
+    const timer = setInterval(() => checkMemory(memoryPending), 1000);
+    return () => clearInterval(timer);
+  }, [memoryPending, sessionId]);
 
   const jobsPending = messages.some((m) => m.job && !m.delivered);
   useEffect(() => {

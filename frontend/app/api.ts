@@ -57,6 +57,17 @@ export function describeHook(hook: { event: string; status: string; text: string
   return `Hook in ${label}: ${hook.text}`;
 }
 
+// One turn's memory changes as a chat line, like 'Memory: remembered "The user plays the guitar"'.
+export function describeMemory(changes: { op: string; text: string; old: string }[]) {
+  const parts = changes.map((change) => {
+    if (change.op === "ADD") return `remembered "${change.text}"`;
+    if (change.op === "UPDATE") return `updated "${change.old}" → "${change.text}"`;
+    if (change.op === "DELETE") return `forgot "${change.text}"`;
+    return `kept a ${change.text} out of memory`;
+  });
+  return `Memory: ${parts.join(" · ")}`;
+}
+
 // Shows one argument, never e.g. a whole file.
 export function describeTool(tool: { name: string; arguments: string }) {
   try {

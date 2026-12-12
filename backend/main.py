@@ -121,7 +121,8 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 yield from (event({"hook": n}) for n in hooks.stop(request.session_id))
                 if from_user:  # only the user's own words become memories, never a job's report
                     history = [m.model_dump() for m in request.messages]
-                    remember.remember_later(history, request.session_id, turn["steps"])
+                    if remember.remember_later(history, request.session_id, turn["number"], turn["steps"]):
+                        yield event({"memory_turn": turn["number"]})
         except httpx.HTTPError as error:
             yield event({"error": f"Model request failed: {error}"})
         finally:  # also when the reply is stopped or the browser goes away
@@ -255,6 +256,11 @@ def delete_chat(chat_id: str) -> dict:
     team.delete(chat_id)
     approvals.deny_all(chat_id)
     return {"ok": True}
+
+
+@app.get("/memory/changes")
+def memory_changes(session_id: str, turn: int) -> dict:
+    return remember.changes_for(session_id, turn)
 
 
 @app.get("/jobs")

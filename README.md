@@ -175,7 +175,7 @@ reason), anything else is shown as failed. `matcher` is a regex on the tool name
   next-prompt suggestions (Tab), saved chats in the sidebar (kept in PostgreSQL, and the
   open chat reopens after a reload), and a model picker.
 - **Slash commands:** `/inspect`, `/clear`, `/model`, `/tokens`, `/compact`,
-  `/plan`, `/research`, `/worktrees`, `/approval`, `/mcp`, `/hooks`, `/settings`.
+  `/plan`, `/research`, `/worktrees`, `/approval`, `/mcp`, `/hooks`, `/settings`, `/memory`.
 - `python client.py "Hello!"` sends one message from the terminal.
 
 ![Inspect showing a teammate's write_file call](docs/screenshots/inspect.png)

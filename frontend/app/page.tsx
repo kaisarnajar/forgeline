@@ -426,6 +426,7 @@ export default function ChatPage() {
     { name: "/mcp", description: "List the MCP servers and their tools", run: () => showListing("/mcp", "MCP servers") },
     { name: "/hooks", description: "List the hooks that run at each event", run: () => showListing("/hooks", "hooks") },
     { name: "/settings", description: "Open the settings: model, limits, approval, MCP servers, hooks", run: () => setSettingsOpen(true) },
+    { name: "/memory", description: "Open the memory page: see, add, edit or delete what Forgeline remembers", run: () => setMemoryOpen(true) },
     { name: "/approval", description: "Turn asking before changes on or off", run: toggleApproval },
   ];
   type Command = (typeof commands)[number];

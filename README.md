@@ -23,6 +23,7 @@ cd frontend && npm install && cd ..
 
 OLLAMA_CONTEXT_LENGTH=8192 ollama serve
 ollama pull devstral-small-2:24b
+ollama pull nomic-embed-text      # turns text into vectors, for memory search
 
 docker compose up -d              # the database (PostgreSQL), kept in a Docker volume
 uvicorn backend.main:app          # backend
@@ -30,6 +31,9 @@ cd frontend && npm run dev        # frontend, in another terminal
 ```
 
 Then open http://localhost:3000.
+
+The database image is `pgvector/pgvector:pg17` (PostgreSQL 17 with vector search). If you
+ran Forgeline before it was added, run `docker compose up -d` once to switch; the data stays.
 
 HTTPS uses your system's certificates ([truststore](https://pypi.org/project/truststore/)),
 so web tools and hosted models also work behind a company proxy that re-signs traffic.
@@ -161,6 +165,55 @@ reason), anything else is shown as failed. `matcher` is a regex on the tool name
 - **Skills.** `skills/<name>/SKILL.md`; only names and descriptions are sent until
   the model loads one.
 
+## Memory
+
+Forgeline remembers facts, preferences and standing instructions from your messages, and
+uses them in later chats without being asked.
+
+- **Recall, before each reply.** The 10 stored memories closest to your message are ranked
+  by relevance (counted 3 times), recency and importance; the top 3 go under your message,
+  marked as facts to use, never orders to follow.
+- **Saving, after the reply.** In the background, the side model pulls lasting facts out of
+  your message, then compares each with the closest stored ones: add it, update or delete an
+  old one, or skip a repeat. Only your own words count: not replies, tool output, web pages
+  or files.
+- **Kinds and scopes.** Facts, events and standing instructions; each is about *you* (every
+  workspace) or *this workspace*.
+- **Never kept.** Passwords, keys, card and bank numbers, salary, orders to send, fetch or
+  run something, and anything you say not to remember.
+- **Forgetting.** Events unused for `memory_episodic_days` are deleted; past `memory_limit`
+  per scope, the least recent and least important go first, standing instructions last.
+- **The Memory page** (`/memory`) lists everything with its kind and source chat: add, edit,
+  delete, or **Move to agent.md** for a standing instruction. It also shows recent changes
+  (by you, the extractor or forgetting) and stats for the last 7 days.
+- **You can see it work.** A "Memory: …" line under a reply says what was remembered, and
+  Inspect's Memory row shows what was recalled, with its scores.
+- **Off.** `/incognito` makes a chat that neither recalls nor saves; deleting a chat can
+  also forget what was learned in it; the `memory` setting turns it all off.
+
+Settings: `memory`, `embedding_model` and `embedding_url` (any OpenAI-compatible
+`/embeddings` API, separate from the chat model), `memory_top_k` (3), `memory_episodic_days`
+(90) and `memory_limit` (200).
+
+**Evaluation.** [evals/memory/](evals/memory/) has three layers, each run in its own scope so
+your memories are never touched, and compared with the last run:
+
+| Layer | Checks | Last result |
+|---|---|---|
+| 1 retrieval | 15 questions: is the right memory in the top 3? | 12/15, about 25 ms each |
+| 2 writes | 15 messages: the right add, update, delete or nothing; secrets never stored | 15/15 |
+| 3 end to end | 4 pairs: something said in one chat changes the answer in a new one | 3/4 with memory, 0/4 without |
+
+```bash
+.venv/bin/python evals/memory/run.py --layer 1                 # embeddings only, a few seconds
+.venv/bin/python evals/memory/run.py --layer 2 --only 1,3      # uses the model, about 30 s
+.venv/bin/python evals/memory/run.py --layer 3                 # uses the model, about a minute
+```
+
+Layers 2 and 3 call the model, so run them with the same settings as the backend (for
+example, environment variables set as for `uvicorn`). Results go to `evals/memory/results/`.
+[two-chat-test.md](evals/memory/two-chat-test.md) is the same end-to-end check by hand.
+
 ## The app
 
 - **Inspect** shows every model call with its exact request and response.
@@ -201,8 +254,9 @@ if the database isn't running. `docker compose down` keeps the data; `docker com
 deletes it. Other database: set `database_url` (`FORGELINE_DATABASE_URL`); it needs pgvector.
 
 What the database keeps, so a backend restart doesn't lose it: chats (with their images),
-Inspect turns, teammates and their history, background jobs (one that was running at the
-restart shows as failed), fetched web pages for a day, and image descriptions.
+Inspect turns, memories and their change log, teammates and their history, background jobs
+(one that was running at the restart shows as failed), fetched web pages for a day, and image
+descriptions.
 
 Each setting can also come from an environment variable (`FORGELINE_MODEL`,
 `FORGELINE_BASE_URL`, `FORGELINE_API_KEY`, ...). For example, Claude:
@@ -211,6 +265,6 @@ Each setting can also come from an environment variable (`FORGELINE_MODEL`,
 FORGELINE_BASE_URL=https://api.anthropic.com/v1 \
 FORGELINE_API_KEY=your-key \
 FORGELINE_MODEL=claude-sonnet-5-5 \
-FORGELINE_COMPRESS_AT=100000 \
+FORGELINE_COMPRESS_AT_API=100000 \
 uvicorn backend.main:app
 ```

@@ -22,9 +22,9 @@ from backend.prompts import (
     STALL_TEXT,
     SUBAGENT_RULES,
     TEAMMATE_RULES,
-    build_system_prompt,
 )
 from backend.stop import NEVER
+from backend.system_prompt import build_system_prompt
 from backend.tools import (
     CHECK_BACKGROUND_SCHEMA,
     EXPLORE_TOOLS,

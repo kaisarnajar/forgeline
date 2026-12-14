@@ -20,7 +20,7 @@ from backend.plan import plan_and_execute
 from backend.safety import refusal
 from backend.stop import new_flag, request_stop
 from backend.suggest import suggest_next
-from backend.prompts import AGENT_FILE, USER_AGENT_FILE, add_to_agent_file, build_system_prompt
+from backend.system_prompt import AGENT_FILE, USER_AGENT_FILE, add_to_agent_file, build_system_prompt
 from backend.token_count import breakdown, latest_request
 from backend.workspace import WORKSPACE, safe_path
 from backend.worktrees import all_worktrees

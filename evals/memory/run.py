@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # run as a script,
 
 from backend import db, memories, recall, remember, settings
 from backend.model import ask_model
-from backend.prompts import build_system_prompt
+from backend.system_prompt import build_system_prompt
 from backend.research import parse_json
 
 FOLDER = Path(__file__).parent

@@ -1,15 +1,49 @@
-"""Search over the document index: the chunks nearest a question."""
+"""Search over the document index: the chunks nearest a question, and the chunks that share its words."""
+
+import re
 
 from backend import db, settings
 from backend.memories import as_vector
 from backend.workspace import WORKSPACE
 
 COLUMNS = "path, source, start_line, end_line, page, symbol, section, kind, text, flagged, safe_score"
+WORD = re.compile(r"\w+(?:-\w+)*")  # keeps codes like E-4012 whole; a leading "-" would mean NOT to Postgres
 
 
 def dense(vector: list[float], path: str | None = None, limit: int = 50) -> list[dict]:
     """The chunks nearest the query vector, best first, each with its similarity (1 is the same meaning)."""
     query = as_vector(vector)
+    conditions, params = filters(path)
+    with db.connect() as connection:
+        # Without this the index walk stops after about 40 chunks, so a narrow filter could return only a few.
+        connection.execute("SET LOCAL hnsw.iterative_scan = strict_order")
+        return connection.execute(
+            f"""SELECT {COLUMNS}, 1 - (embedding <=> %s::vector) AS similarity FROM chunks
+                WHERE {conditions}
+                ORDER BY embedding <=> %s::vector LIMIT %s""",
+            [query, *params, query, limit],
+        ).fetchall()
+
+
+def keyword(question: str, path: str | None = None, limit: int = 50) -> list[dict]:
+    """The chunks sharing the question's words, best first; catches exact codes and names that dense search misses."""
+    words = [word for word in WORD.findall(question) if word.lower() != "or"]
+    if not words:
+        return []
+    # Any word may match, so a chunk needn't hold the whole question; holding more of it ranks higher.
+    query = " or ".join(words)
+    conditions, params = filters(path)
+    with db.connect() as connection:
+        return connection.execute(
+            f"""SELECT {COLUMNS}, ts_rank(keywords, websearch_to_tsquery('english', %s)) AS rank FROM chunks
+                WHERE {conditions} AND keywords @@ websearch_to_tsquery('english', %s)
+                ORDER BY rank DESC LIMIT %s""",
+            [query, *params, query, limit],
+        ).fetchall()
+
+
+def filters(path: str | None) -> tuple[str, list]:
+    """The WHERE conditions both searches share: this workspace, the current model, the path, safe chunks only."""
     conditions = ["workspace = %s", "embed_model = %s"]
     params: list = [str(WORKSPACE), settings.get("embedding_model")]
     if path:
@@ -19,12 +53,4 @@ def dense(vector: list[float], path: str | None = None, limit: int = 50) -> list
     if settings.get("rag_classifier"):
         conditions.append("(safe_score IS NULL OR safe_score >= %s)")
         params.append(settings.get("rag_unsafe_below"))
-    with db.connect() as connection:
-        # Without this the index walk stops after about 40 chunks, so a narrow filter could return only a few.
-        connection.execute("SET LOCAL hnsw.iterative_scan = strict_order")
-        return connection.execute(
-            f"""SELECT {COLUMNS}, 1 - (embedding <=> %s::vector) AS similarity FROM chunks
-                WHERE {" AND ".join(conditions)}
-                ORDER BY embedding <=> %s::vector LIMIT %s""",
-            [query, *params, query, limit],
-        ).fetchall()
+    return " AND ".join(conditions), params

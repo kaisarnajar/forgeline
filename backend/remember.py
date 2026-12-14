@@ -6,7 +6,7 @@ import threading
 import httpx
 import psycopg
 
-from backend import settings
+from backend import settings, turns
 from backend.forgetting import trim
 from backend.embeddings import embed
 from backend.memories import add, current_scopes, delete, noop, search, update, withheld
@@ -54,14 +54,14 @@ def checked_fact(item) -> dict | None:
     return {"fact": fact.strip(), "category": item["category"], "importance": importance, "scope": item["scope"]}
 
 
-def remember_later(messages: list[dict], chat_id: str, turn: int, steps: list[dict]) -> bool:
+def remember_later(messages: list[dict], chat_id: str, turn: dict) -> bool:
     """Save facts from the user's latest message in a background thread, so the reply never waits for it."""
     if not settings.get("memory"):
         return False
     earlier = [m for m in messages[-1 - CONTEXT_MESSAGES:-1] if m["role"] in ("user", "assistant")]
     context = "\n".join(f"{m['role']}: {m['content'][:CONTEXT_CHARS]}" for m in earlier)
-    args = (messages[-1]["content"], context, chat_id, turn, steps)
-    CHANGES[(chat_id, turn)] = None
+    args = (messages[-1]["content"], context, chat_id, turn)
+    CHANGES[(chat_id, turn["number"])] = None
     threading.Thread(target=remember, args=args, daemon=True).start()
     return True
 
@@ -73,8 +73,9 @@ def changes_for(chat_id: str, turn: int) -> dict:
     return {"done": True, "changes": CHANGES.pop((chat_id, turn), [])}
 
 
-def remember(text: str, context: str, chat_id: str, turn: int, steps: list[dict]) -> None:
+def remember(text: str, context: str, chat_id: str, turn: dict) -> None:
     """Extract facts from text, which must be the user's own words, and save them."""
+    steps = turn["steps"]
     changes = []
     try:
         scopes = set()
@@ -89,7 +90,9 @@ def remember(text: str, context: str, chat_id: str, turn: int, steps: list[dict]
     except (httpx.HTTPError, psycopg.Error):
         pass  # a failed write loses this message's facts, never the chat
     finally:
-        CHANGES[(chat_id, turn)] = changes
+        CHANGES[(chat_id, turn["number"])] = [change for change in changes if change["op"] != "NOOP"]
+        turn["memory_changes"] = changes  # Inspect shows NOOPs too; the chat line doesn't
+        turns.save(chat_id, turn)
 
 
 def save(fact: dict, scope: str, chat_id: str, steps: list[dict]) -> dict | None:
@@ -110,6 +113,7 @@ def save(fact: dict, scope: str, chat_id: str, steps: list[dict]) -> dict | None
             return {"op": "DELETE", "text": old, "old": old}
     elif decision["op"] == "NOOP":
         noop(scope, decision["id"], fact["fact"], "extractor", chat_id)
+        return {"op": "NOOP", "text": fact["fact"], "old": old}
     else:
         add(scope, fact["category"], fact["fact"], fact["importance"], "extractor", chat_id)
         return {"op": "ADD", "text": fact["fact"], "old": ""}

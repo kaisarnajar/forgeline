@@ -1,5 +1,6 @@
 """The read path: the best memories for a message, added to it before the model replies."""
 
+import time
 from datetime import datetime, timezone
 
 import httpx
@@ -58,6 +59,7 @@ def add_to_message(message: dict, text: str, turn: dict) -> str:
     scopes = current_scopes()
     if not settings.get("memory") or not has_memories(scopes):
         return ""
+    started = time.monotonic()
     try:
         recalled = recall(text, scopes)
     except httpx.HTTPError:
@@ -67,6 +69,8 @@ def add_to_message(message: dict, text: str, turn: dict) -> str:
     message["content"] += "\n\n" + memory_block(recalled)
     touch(scopes, [memory["id"] for memory in recalled])
     turn["memories"] = [
-        {"text": m["text"], "category": m["category"], "score": m["score"], "scores": m["scores"]} for m in recalled
+        {"id": m["id"], "text": m["text"], "category": m["category"], "score": m["score"], "scores": m["scores"]}
+        for m in recalled
     ]
+    turn["recall_ms"] = round((time.monotonic() - started) * 1000)
     return ""

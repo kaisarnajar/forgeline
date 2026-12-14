@@ -317,6 +317,24 @@ button.ghost:hover {
 .inspector-call.clarify, .inspector-call.brief, .inspector-call.research_plan, .inspector-call.report { --dot: var(--response); }
 .inspector-call.image { --dot: var(--part-answers); }
 .inspector-call.sub { --dot: var(--tool-result); }
+.inspector-call.memory, .inspector-call.extract, .inspector-call.decide { --dot: var(--accent); }
+
+.memory-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+}
+
+.memory-list li + li {
+  margin-top: 6px;
+}
+
+.memory-scores {
+  display: block;
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
 
 .inspector-dot {
   width: 8px;

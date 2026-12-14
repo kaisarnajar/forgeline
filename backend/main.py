@@ -136,7 +136,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 yield from (event({"hook": n}) for n in hooks.stop(request.session_id))
                 if from_user and not request.incognito:  # only the user's own words become memories
                     history = [m.model_dump() for m in request.messages]
-                    if remember.remember_later(history, request.session_id, turn["number"], turn["steps"]):
+                    if remember.remember_later(history, request.session_id, turn):
                         yield event({"memory_turn": turn["number"]})
         except httpx.HTTPError as error:
             yield event({"error": f"Model request failed: {error}"})
@@ -228,6 +228,9 @@ def inspect(session_id: str = "default") -> list[dict]:
                 }
                 for step in turn["steps"]
             ],
+            "memories": turn.get("memories", []),
+            "recall_ms": turn.get("recall_ms"),
+            "memory_changes": turn.get("memory_changes", []),
         }
         for turn in turns.all_turns(session_id)
     ]

@@ -20,18 +20,32 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image"; // summary = compaction; safety = the check on each new message
+  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image" | "extract" | "decide"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
   retries?: { attempt: number; reason: string; wait: number }[]; // failed tries before this one worked
 };
+
+type RecalledMemory = {
+  text: string;
+  category: string;
+  score: number;
+  scores: { relevance: number; recency: number; importance: number };
+};
+
+type MemoryChange = { op: string; text: string; old: string };
 
 export type Turn = {
   time: string;
   user: string;
   steps: Step[];
+  memories?: RecalledMemory[]; // added under the user's message
+  recall_ms?: number;
+  memory_changes?: MemoryChange[]; // saved by extraction after the reply
 };
 
-export type Selection = { turn: number; step: number };
+export type Selection = { turn: number; step: number }; // step MEMORY_ROW = the turn's Memory row
+
+const MEMORY_ROW = -2; // not -1, which an empty turn already gives as "the newest call"
 
 function Entry({ kind, title, children }: { kind: string; title: string; children?: ReactNode }) {
   return (
@@ -61,6 +75,8 @@ const LABELS: Partial<Record<Step["purpose"], string>> = {
   verify: "Citation check",
   repair: "Report repair call",
   image: "Image description call",
+  extract: "Memory extract call",
+  decide: "Memory decision call",
 };
 
 const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
@@ -76,6 +92,8 @@ const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
   verify: "Verdict (saved in verify.json)",
   repair: "Fixed report (saved as report.md)",
   image: "Description (added to your message as text)",
+  extract: "Facts (each one is then checked against your memories)",
+  decide: "Decision",
 };
 
 function outcome(step: Step) {
@@ -110,6 +128,12 @@ function outcome(step: Step) {
       return "→ fixed report";
     case "image":
       return "→ description";
+    case "extract": {
+      const facts = text.match(/"fact"\s*:/g)?.length ?? 0;
+      return `→ ${facts} ${facts === 1 ? "fact" : "facts"}`;
+    }
+    case "decide":
+      return `→ ${/"op"\s*:\s*"(\w+)"/.exec(text)?.[1] ?? "ADD"}`;
   }
   return step.subagent ? "→ result" : "→ answer";
 }
@@ -125,6 +149,9 @@ function about(turn: Turn, step: Step, callNumber: number) {
   if (step.purpose === "report") return "The researchers' findings, with numbered sources, were sent to write the cited report.";
   if (step.purpose === "verify") return "One cited sentence of the report was checked against excerpts of the pages it cites.";
   if (step.purpose === "image") return "The main model can't read images, so the vision model described yours as text.";
+  if (step.purpose === "extract")
+    return "After the reply, your own words (with a few earlier messages for context) were sent to find facts worth remembering.";
+  if (step.purpose === "decide") return "One new fact was compared with the closest memories, to add, update, delete or skip it.";
   if (step.purpose === "repair") return "The report was sent back with its unsupported sentences, to fix or remove them.";
   if (step.purpose === "summary") {
     return turn.user === "/compact"
@@ -207,6 +234,56 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
   );
 }
 
+function memorySummary(turn: Turn) {
+  const recalled = turn.memories?.length ?? 0;
+  const changed = turn.memory_changes?.length ?? 0;
+  const parts = [recalled && `${recalled} recalled`, changed && `${changed} ${changed === 1 ? "change" : "changes"}`];
+  return parts.filter(Boolean).join(" · ");
+}
+
+function describeChange(change: MemoryChange) {
+  if (change.op === "UPDATE") return `"${change.old}" → "${change.text}"`;
+  if (change.op === "NOOP") return `"${change.text}" (already known: "${change.old}")`;
+  if (change.op === "WITHHELD") return `a ${change.text} (not stored)`;
+  if (change.op === "TRIM") return `"${change.text}" (memory full)`;
+  return `"${change.text}"`;
+}
+
+function MemoryDetails({ turn }: { turn: Turn }) {
+  return (
+    <>
+      {turn.memories?.length ? (
+        <Entry kind="request" title={`Recalled: ${turn.memories.length} added under your message · ${turn.recall_ms ?? "?"} ms`}>
+          <ol className="memory-list">
+            {turn.memories.map((memory, i) => (
+              <li key={i}>
+                {memory.text}
+                {memory.category === "procedural" && " (standing instruction)"}
+                <span className="memory-scores">
+                  relevance {memory.scores.relevance.toFixed(2)} · recency {memory.scores.recency.toFixed(2)} · importance{" "}
+                  {memory.scores.importance.toFixed(2)} · total {memory.score.toFixed(2)}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="inspect-about">Each score is scaled to 0–1 across the candidates; relevance counts three times.</p>
+        </Entry>
+      ) : null}
+      {turn.memory_changes?.length ? (
+        <Entry kind="answer" title="Changed after the reply">
+          <ul className="memory-list">
+            {turn.memory_changes.map((change, i) => (
+              <li key={i}>
+                <strong>{change.op}</strong> {describeChange(change)}
+              </li>
+            ))}
+          </ul>
+        </Entry>
+      ) : null}
+    </>
+  );
+}
+
 export default function Inspector({
   turns,
   selected,
@@ -239,6 +316,20 @@ export default function Inspector({
               </span>
               <time>{t.time}</time>
             </div>
+            {memorySummary(t) && (
+              <button
+                type="button"
+                ref={ti === current.turn && current.step === MEMORY_ROW ? activeRef : undefined}
+                className={`inspector-call memory ${ti === current.turn && current.step === MEMORY_ROW ? "active" : ""}`}
+                onClick={() => onSelect({ turn: ti, step: MEMORY_ROW })}
+              >
+                <span className="inspector-dot" />
+                <span className="inspector-call-text">
+                  <span>Memory</span>
+                  <span className="inspector-outcome">{memorySummary(t)}</span>
+                </span>
+              </button>
+            )}
             {t.steps.map((_, si) => {
               const { kind, label, outcome, tokens } = describe(t, si);
               const active = ti === current.turn && si === current.step;
@@ -264,7 +355,12 @@ export default function Inspector({
       </nav>
 
       <div className="inspector-detail">
-        {!step ? (
+        {current.step === MEMORY_ROW ? (
+          <>
+            <h3>Memory</h3>
+            <MemoryDetails turn={turn} />
+          </>
+        ) : !step ? (
           <p className="inspect-about">Waiting for the first model call...</p>
         ) : (
           <>

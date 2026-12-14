@@ -1,4 +1,4 @@
-"""Run the memory evaluation and compare with the last run: python evals/memory/run.py --layer 1 [--only 1,3]."""
+"""Run a memory evaluation layer and compare with the last run: python evals/memory/run.py --layer 1|2 [--only 1,3]."""
 
 import json
 import sys
@@ -8,31 +8,55 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # run as a script, so `backend` must be found
 
-from backend import db, memories, recall, settings
+from backend import db, memories, recall, remember, settings
 
 FOLDER = Path(__file__).parent
 RESULTS = FOLDER / "results"
-RETRIEVAL_SCOPE = "eval:retrieval"  # its own scope, so the user's memories are never read or changed
-USAGE = "Usage: python evals/memory/run.py --layer 1 [--only 1,3]"
+RETRIEVAL_SCOPE = "eval:retrieval"  # own scopes, so the user's memories are never read or changed
+WRITES_SCOPE = "eval:writes"
+CHANGES_STORE = ("ADD", "UPDATE", "DELETE")
+USAGE = "Usage: python evals/memory/run.py --layer 1|2 [--only 1,3]"
 
 
 def main() -> None:
     layer, only = parsed_args(sys.argv[1:])
-    if layer != 1:
+    if layer == 1:
+        name, results = "retrieval", run_retrieval(only)
+    elif layer == 2:
+        name, results = "writes", run_writes(only)
+    else:
         sys.exit(USAGE)
+    previous = last_results(name)
+    RESULTS.mkdir(exist_ok=True)
+    saved = RESULTS / f"{name}-{datetime.now():%Y-%m-%d-%H%M%S}.json"
+    saved.write_text(json.dumps(results, indent=2) + "\n")
+    if layer == 1:
+        print_table(results, previous)
+    else:
+        print_writes_table(results, previous)
+    print(f"\nSaved to {saved}")
+
+
+def run_retrieval(only: set[int]) -> list[dict]:
     golden = json.loads((FOLDER / "retrieval.json").read_text())
     clear_scope(RETRIEVAL_SCOPE)  # a crashed run may have left some behind
     try:
         seed(golden["memories"])
-        results = [evaluate(case) for case in golden["cases"] if not only or case["id"] in only]
+        return [evaluate(case) for case in golden["cases"] if not only or case["id"] in only]
     finally:
         clear_scope(RETRIEVAL_SCOPE)
-    previous = last_results()
-    RESULTS.mkdir(exist_ok=True)
-    saved = RESULTS / f"retrieval-{datetime.now():%Y-%m-%d-%H%M%S}.json"
-    saved.write_text(json.dumps(results, indent=2) + "\n")
-    print_table(results, previous)
-    print(f"\nSaved to {saved}")
+
+
+def run_writes(only: set[int]) -> list[dict]:
+    cases = json.loads((FOLDER / "writes.json").read_text())
+    results = []
+    try:
+        for case in cases:
+            if not only or case["id"] in only:
+                results.append(evaluate_write(case))
+    finally:
+        clear_scope(WRITES_SCOPE)
+    return results
 
 
 def parsed_args(args: list[str]) -> tuple[int, set[int]]:
@@ -82,9 +106,63 @@ def evaluate(case: dict) -> dict:
             "rank": rank, "ms": ms, "got": texts}
 
 
-def last_results() -> dict[int, dict]:
-    """The newest earlier results, by case id; empty if there are none."""
-    files = sorted(RESULTS.glob("retrieval-*.json"))
+def evaluate_write(case: dict) -> dict:
+    """The write path on one message against a store seeded with the case's memories, then checked."""
+    print(f"[{case['id']}] {case['message']}", flush=True)
+    clear_scope(WRITES_SCOPE)
+    for text in case["stored"]:
+        memories.add(WRITES_SCOPE, "semantic", text, 0.5, "user")
+    steps = []
+    facts = remember.extract(case["message"], case.get("context", ""), steps)
+    ops = []
+    for fact in facts:  # what remember() does, but every fact goes to the eval scope
+        change = remember.save(fact, WRITES_SCOPE, "eval", steps)
+        if change:
+            ops.append(change["op"])
+    store = memories.listing([WRITES_SCOPE])
+    return {"id": case["id"], "kind": case["kind"], "message": case["message"], "expect": case["expect"],
+            "ops": ops, "facts": [fact["fact"] for fact in facts], "store": [memory["text"] for memory in store],
+            "passed": write_passed(case, ops, facts, store)}
+
+
+def write_passed(case: dict, ops: list[str], facts: list[dict], store: list[dict]) -> bool:
+    """Whether the change matches; for secrets and empty expectations, nothing may be stored."""
+    changed = [op for op in ops if op in CHANGES_STORE]
+    if not case["expect"] or case["expect"] == ["WITHHELD"]:
+        ok = not changed
+    else:  # "nothing" in expect also accepts no change at all
+        ok = any(op in case["expect"] for op in ops) or ("nothing" in case["expect"] and not changed)
+    secret = case.get("never_stored")
+    if secret and any(secret.lower() in memory["text"].lower() for memory in store):
+        ok = False
+    mentions = case.get("mentions")
+    if mentions and not any(mentions.lower() in memory["text"].lower() for memory in store):
+        ok = False
+    if case.get("category") and not any(fact["category"] == case["category"] for fact in facts):
+        ok = False
+    return ok
+
+
+def print_writes_table(results: list[dict], previous: dict[int, dict]) -> None:
+    print(f"\n{'#':<4}{'kind':<17}{'expected':<21}{'got':<20}pass")
+    for result in results:
+        expected = " or ".join(result["expect"]) or "nothing"
+        if result["expect"] == ["WITHHELD"]:
+            expected = "WITHHELD or nothing"
+        got = ", ".join(result["ops"]) or "nothing"
+        print(f"{result['id']:<4}{result['kind']:<17}{expected:<21}{got:<20}{'yes' if result['passed'] else 'NO'}")
+        if not result["passed"]:
+            print(f"{'':<4}facts: {result['facts']}")
+            print(f"{'':<4}store: {result['store']}")
+    passed = sum(result["passed"] for result in results)
+    print(f"\nlayer 2: {passed}/{len(results)} passed", end="")
+    earlier = [previous[result["id"]] for result in results if result["id"] in previous]
+    print(f"      last run: {sum(r['passed'] for r in earlier)}/{len(earlier)}" if earlier else "      (no earlier run)")
+
+
+def last_results(name: str) -> dict[int, dict]:
+    """The newest earlier results of this layer, by case id; empty if there are none."""
+    files = sorted(RESULTS.glob(f"{name}-*.json"))
     return {result["id"]: result for result in json.loads(files[-1].read_text())} if files else {}
 
 

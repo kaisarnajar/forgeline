@@ -73,6 +73,12 @@ SETTINGS = [
             "Index attached documents and workspace files so answers can search them."),
     Setting("rag_top_k", "FORGELINE_RAG_TOP_K", 6, "int", "Documents", "Chunks per search",
             "The most document chunks one search gives the model; fewer when the context window is tight."),
+    Setting("rag_classifier", "FORGELINE_RAG_CLASSIFIER", True, "bool", "Documents", "Check chunks for attacks",
+            "The side model scores each new chunk for hidden instructions aimed at the AI, before search can use it."),
+    Setting("rag_unsafe_below", "FORGELINE_RAG_UNSAFE_BELOW", 60, "int", "Documents", "Leave out below (%)",
+            "Chunks scored less safe than this are left out of search."),
+    Setting("rag_warn_below", "FORGELINE_RAG_WARN_BELOW", 80, "int", "Documents", "Warn below (%)",
+            "Chunks scored less safe than this are shown to the model with a warning."),
     Setting("rag_file_summary", "FORGELINE_RAG_FILE_SUMMARY", False, "bool", "Documents", "Summarize each file",
             "Add a one-line summary of the file to each of its chunks, so searches match what the file is about. "
             "One side-model call per file when it is indexed."),

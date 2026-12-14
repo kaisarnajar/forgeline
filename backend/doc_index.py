@@ -12,6 +12,7 @@ from pathlib import Path
 import httpx
 
 from backend import db, settings
+from backend.chunk_safety import safety_scores
 from backend.chunking import CHARS_PER_TOKEN, structured, with_header
 from backend.embeddings import embed
 from backend.memories import as_vector
@@ -90,6 +91,8 @@ def index_file(path: Path) -> bool:
         return False
     chunks = file_chunks(path, relative)
     vectors = chunk_vectors(chunks)
+    for chunk, score in zip(chunks, safety_scores(chunks)):
+        chunk["safe_score"] = score
     modified = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
     save_chunks(relative, chunks, vectors, file_hash, modified)
     return True
@@ -197,14 +200,15 @@ def save_chunks(relative: str, chunks: list[dict], vectors: list[str], file_hash
         rows.append((
             str(WORKSPACE), relative, source, chunk["start_line"], chunk["end_line"], chunk["page"],
             chunk["symbol"], chunk["section"], chunk["kind"], chunk["text"], chunk["hash"], file_hash, modified,
-            vector, settings.get("embedding_model"), keyword_text(chunk), chunk["flagged"],
+            vector, settings.get("embedding_model"), keyword_text(chunk), chunk["flagged"], chunk["safe_score"],
         ))
     with db.connect() as connection:
         connection.execute("DELETE FROM chunks WHERE workspace = %s AND path = %s", (str(WORKSPACE), relative))
         connection.cursor().executemany(
             """INSERT INTO chunks (workspace, path, source, start_line, end_line, page, symbol, section, kind, text,
-                                   text_hash, file_hash, file_mtime, embedding, embed_model, keywords, flagged)
+                                   text_hash, file_hash, file_mtime, embedding, embed_model, keywords, flagged,
+                                   safe_score)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s,
-                       to_tsvector('english', %s), %s)""",
+                       to_tsvector('english', %s), %s, %s)""",
             rows,
         )

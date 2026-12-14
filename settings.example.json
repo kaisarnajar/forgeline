@@ -16,6 +16,9 @@
   "memory_limit": 200,
   "rag": true,
   "rag_top_k": 6,
+  "rag_classifier": true,
+  "rag_unsafe_below": 60,
+  "rag_warn_below": 80,
   "rag_file_summary": false,
   "workspace": "workspace",
   "database_url": "postgresql://forgeline:forgeline@localhost:5432/forgeline"

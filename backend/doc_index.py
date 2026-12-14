@@ -1,6 +1,7 @@
 """The document index: which workspace files are searched, cut into chunks with vectors."""
 
 import hashlib
+import logging
 import os
 import re
 from collections.abc import Iterator
@@ -17,6 +18,7 @@ from backend.memories import as_vector
 from backend.model import ask_model
 from backend.parsing import parse
 from backend.prompts import FILE_SUMMARY_PROMPT
+from backend.web import INJECTION
 from backend.workspace import SKIPPED_FOLDERS, WORKSPACE
 
 MAX_TEXT_BYTES = 200_000  # bigger text files are mostly data or generated
@@ -28,6 +30,14 @@ GENERATED = ["*.min.js", "*.min.css", "*.map", "*.pyc"]  # they repeat words and
 EMBED_BATCH = 32
 NAME_PUNCTUATION = re.compile(r"[/._\-]")  # Postgres keeps "docs/leave-policy.md" as one word
 SUMMARY_INPUT_TOKENS = 2000  # the start of a file says what it is; reading all of it costs more for little gain
+# Narrower than the memory layer's list: files often say "password: str" or "salary", and those must stay searchable.
+FILE_SECRETS = [
+    ("API key", re.compile(r"\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[A-Z0-9]{16}|xox[abp]-[\w-]{10,})")),
+    ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("password", re.compile(r"\b(password|passwd|passphrase)\w*\s*[:=]\s*[\"'][^\"'\s]{4,}[\"']", re.IGNORECASE)),
+]
+CARD_NUMBER = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
+log = logging.getLogger(__name__)
 SECRETS = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", ".netrc", ".npmrc"]
 
 
@@ -111,8 +121,37 @@ def file_chunks(path: Path, relative: str) -> list[dict]:
             chunk = with_header(chunk, relative, summary)
             chunk["kind"] = parsed["kind"]
             chunk["hash"] = hashlib.sha256(searchable(chunk).encode()).hexdigest()
+            chunk["flagged"] = bool(INJECTION.search(chunk["text"]))
+            kind = secret_kind(chunk["text"])
+            if kind:
+                log.warning("Left %s lines %s-%s out of the index: it holds a secret (%s).",
+                            relative, chunk["start_line"], chunk["end_line"], kind)
+                continue
             chunks.append(chunk)
     return chunks
+
+
+def secret_kind(text: str) -> str | None:
+    for kind, pattern in FILE_SECRETS:
+        if pattern.search(text):
+            return kind
+    for match in CARD_NUMBER.finditer(text):
+        if passes_luhn(match.group()):
+            return "card number"
+    return None
+
+
+def passes_luhn(number: str) -> bool:
+    """The checksum every real card number passes, so order numbers and phone numbers don't count."""
+    digits = [int(d) for d in number if d.isdigit()]
+    total = 0
+    for position, digit in enumerate(reversed(digits)):
+        if position % 2 == 1:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return total % 10 == 0
 
 
 def searchable(chunk: dict) -> str:
@@ -158,13 +197,14 @@ def save_chunks(relative: str, chunks: list[dict], vectors: list[str], file_hash
         rows.append((
             str(WORKSPACE), relative, source, chunk["start_line"], chunk["end_line"], chunk["page"],
             chunk["symbol"], chunk["section"], chunk["kind"], chunk["text"], chunk["hash"], file_hash, modified,
-            vector, settings.get("embedding_model"), keyword_text(chunk),
+            vector, settings.get("embedding_model"), keyword_text(chunk), chunk["flagged"],
         ))
     with db.connect() as connection:
         connection.execute("DELETE FROM chunks WHERE workspace = %s AND path = %s", (str(WORKSPACE), relative))
         connection.cursor().executemany(
             """INSERT INTO chunks (workspace, path, source, start_line, end_line, page, symbol, section, kind, text,
-                                   text_hash, file_hash, file_mtime, embedding, embed_model, keywords)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s, to_tsvector('english', %s))""",
+                                   text_hash, file_hash, file_mtime, embedding, embed_model, keywords, flagged)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s,
+                       to_tsvector('english', %s), %s)""",
             rows,
         )

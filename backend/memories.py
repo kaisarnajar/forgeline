@@ -80,6 +80,14 @@ def update(scopes: list[str], memory_id: int, text: str, actor: str, source_chat
     return True
 
 
+def get(scopes: list[str], memory_id: int) -> dict | None:
+    """One memory, if it is in these scopes."""
+    with db.connect() as connection:
+        return connection.execute(
+            f"SELECT {COLUMNS} FROM memories WHERE id = %s AND scope = ANY(%s)", (memory_id, scopes)
+        ).fetchone()
+
+
 def delete(scopes: list[str], memory_id: int, actor: str) -> bool:
     """Delete a memory and log it; False if it isn't in these scopes."""
     with db.connect() as connection:

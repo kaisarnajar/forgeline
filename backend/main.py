@@ -20,9 +20,9 @@ from backend.plan import plan_and_execute
 from backend.safety import refusal
 from backend.stop import new_flag, request_stop
 from backend.suggest import suggest_next
-from backend.prompts import build_system_prompt
+from backend.prompts import AGENT_FILE, USER_AGENT_FILE, add_to_agent_file, build_system_prompt
 from backend.token_count import breakdown, latest_request
-from backend.workspace import WORKSPACE
+from backend.workspace import WORKSPACE, safe_path
 from backend.worktrees import all_worktrees
 
 
@@ -357,6 +357,25 @@ def delete_memory(memory_id: int) -> dict:
     if not memories.delete(memory_scopes(None), memory_id, "user"):
         raise HTTPException(status_code=404, detail="No such memory.")
     return {"ok": True}
+
+
+@app.post("/memories/{memory_id}/to-agent-md")
+def move_to_agent_file(memory_id: int) -> dict:
+    """Make a standing instruction apply to every message, by moving it from memory to agent.md."""
+    memory = memories.get(memory_scopes(None), memory_id)
+    if memory is None:
+        raise HTTPException(status_code=404, detail="No such memory.")
+    if memory["category"] != "procedural":
+        raise HTTPException(status_code=400, detail="Only standing instructions can move to agent.md.")
+    if memories.gives_orders(memory["text"]):  # agent.md is in the system prompt, so an order there runs every time
+        raise HTTPException(status_code=400, detail="This memory tells Forgeline to act, so it can't move to agent.md.")
+    try:
+        file = USER_AGENT_FILE if memory["scope"] == "user" else safe_path(AGENT_FILE)
+        added = add_to_agent_file(file, memory["text"])
+    except (ValueError, OSError) as error:
+        raise HTTPException(status_code=500, detail=f"Could not write agent.md: {error}")
+    memories.delete(memory_scopes(None), memory_id, "user")
+    return {"file": "~/.forgeline/agent.md" if memory["scope"] == "user" else "workspace/agent.md", "added": added}
 
 
 @app.delete("/memories")

@@ -10,6 +10,7 @@ from backend.worktrees import WORKTREES_FOLDER
 SYSTEM_PROMPT_FILE = Path(__file__).parent / "system_prompt.md"
 AGENT_FILE = "agent.md"  # the user's instructions: in the workspace, or in one of its folders
 USER_AGENT_FILE = Path.home() / ".forgeline" / AGENT_FILE  # the user's, for every workspace
+LEARNED_HEADING = "## Learned from chats"
 
 
 def build_system_prompt() -> str:
@@ -63,6 +64,19 @@ def instruction_files() -> list[tuple[str, str]]:
     except (OSError, UnicodeDecodeError):
         pass
     return [(where, text) for where, text in found if text]
+
+
+def add_to_agent_file(file: Path, line: str) -> bool:
+    """Add "- line" under the learned heading at the end of an agent.md; False if it was already there."""
+    entry = f"- {line}"
+    text = file.read_text(encoding="utf-8") if file.exists() else ""
+    if entry in text.splitlines():
+        return False
+    if LEARNED_HEADING not in text.splitlines():
+        text = text.rstrip("\n") + ("\n\n" if text.strip() else "") + LEARNED_HEADING + "\n"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text.rstrip("\n") + "\n" + entry + "\n", encoding="utf-8")
+    return True
 
 
 SUMMARY_PROMPT = """\

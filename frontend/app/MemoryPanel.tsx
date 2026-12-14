@@ -65,12 +65,15 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
   const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [moving, setMoving] = useState<Memory | null>(null); // asking before moving it to agent.md
+  const [moved, setMoved] = useState("");
   const [events, setEvents] = useState<MemoryEvent[] | null>(null);
   const [stats, setStats] = useState<MemoryStats | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setNotice("");
+    setMoved("");
     setEditing(null);
     setRowError(null);
     load();
@@ -148,6 +151,19 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
     }
   }
 
+  async function moveToAgentFile() {
+    if (!moving) return;
+    const memory = moving;
+    setMoving(null);
+    try {
+      const data = await postJson(`/memories/${memory.id}/to-agent-md`, {});
+      setMoved(data.added ? `Moved to ${data.file}: it now applies to every message.` : `Already in ${data.file}, so it was only removed from memory.`);
+      await load();
+    } catch (error) {
+      setRowError({ id: memory.id, text: errorText(error) });
+    }
+  }
+
   async function removeAll() {
     setConfirmAll(false);
     try {
@@ -200,6 +216,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
               </button>
             </div>
             {notice && <p className="settings-error">{notice}</p>}
+            {moved && <p className="settings-help">{moved}</p>}
           </section>
 
           {memories === null ? (
@@ -246,6 +263,11 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
                           >
                             Edit
                           </button>
+                          {memory.category === "procedural" && !memory.flagged && (
+                            <button type="button" className="ghost" onClick={() => setMoving(memory)} aria-label={`Move "${memory.text}" to agent.md`}>
+                              Move to agent.md
+                            </button>
+                          )}
                           <button type="button" className="ghost" onClick={() => remove(memory.id)} aria-label={`Delete "${memory.text}"`}>
                             Delete
                           </button>
@@ -303,6 +325,15 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
           )}
         </div>
       </aside>
+
+      <ConfirmDialog
+        open={moving !== null}
+        title="Move to agent.md?"
+        message={`"${moving?.text}" will be added to ${moving?.scope === "user" ? "~/.forgeline/agent.md" : "workspace/agent.md"}, so it applies to every message, and removed from memory.`}
+        confirmLabel="Move"
+        onConfirm={moveToAgentFile}
+        onCancel={() => setMoving(null)}
+      />
 
       <ConfirmDialog
         open={confirmAll}

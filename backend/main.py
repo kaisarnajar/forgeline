@@ -306,6 +306,11 @@ def no_embeddings() -> HTTPException:
     return HTTPException(status_code=503, detail=f"Can't reach the embedding model at {url}, so nothing was saved.")
 
 
+@app.get("/memory/events")
+def memory_events(limit: int = 50) -> list[dict]:
+    return memories.recent_events(memory_scopes(None), min(max(limit, 1), 500))
+
+
 @app.get("/memories")
 def list_memories(scope: str | None = None, category: str | None = None) -> list[dict]:
     return memories.listing(memory_scopes(scope), category)

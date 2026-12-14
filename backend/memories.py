@@ -165,6 +165,16 @@ def listing(scopes: list[str], category: str | None = None) -> list[dict]:
         return connection.execute(query + " ORDER BY created_at DESC", params).fetchall()
 
 
+def recent_events(scopes: list[str], limit: int) -> list[dict]:
+    """The newest memory changes in these scopes, newest first."""
+    with db.connect() as connection:
+        return connection.execute(
+            "SELECT id, scope, op, old_text, new_text, actor, source_chat, at FROM memory_events"
+            " WHERE scope = ANY(%s) ORDER BY at DESC, id DESC LIMIT %s",
+            (scopes, limit),
+        ).fetchall()
+
+
 def delete_all(scopes: list[str], actor: str) -> int:
     """Delete every memory in these scopes and log each; returns how many."""
     with db.connect() as connection:

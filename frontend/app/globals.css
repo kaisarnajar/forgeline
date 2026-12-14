@@ -1773,6 +1773,32 @@ button.danger {
   font-size: 0.8rem;
 }
 
+.memory-event {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.memory-op {
+  flex-shrink: 0;
+  min-width: 72px;
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.memory-op.add { color: var(--response); }
+.memory-op.update { color: var(--accent); }
+.memory-op.delete, .memory-op.expire, .memory-op.withheld { color: var(--error); }
+
+.settings-section details summary {
+  cursor: pointer;
+}
+
+.settings-section details summary h3 {
+  display: inline;
+}
+
 .memory-link {
   padding: 0;
   border: none;

@@ -13,6 +13,16 @@ type Memory = {
   last_accessed: string;
 };
 
+type MemoryEvent = {
+  id: number;
+  op: "ADD" | "UPDATE" | "DELETE" | "NOOP" | "EXPIRE" | "WITHHELD";
+  old_text: string | null;
+  new_text: string | null; // for WITHHELD, the kind of secret
+  actor: "extractor" | "user" | "forgetting";
+  source_chat: string | null;
+  at: string;
+};
+
 type Props = {
   open: boolean;
   version: number; // goes up when a reply changed memory, so an open panel reloads
@@ -39,6 +49,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
   const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [events, setEvents] = useState<MemoryEvent[] | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -57,9 +68,24 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
       const response = await fetch("/memories");
       if (!response.ok) throw new Error((await response.json()).detail);
       setMemories(await response.json());
+      const eventsResponse = await fetch("/memory/events");
+      if (!eventsResponse.ok) throw new Error((await eventsResponse.json()).detail);
+      setEvents(await eventsResponse.json());
     } catch (error) {
       setNotice(errorText(error));
     }
+  }
+
+  function chatLink(chatId: string | null) {
+    if (!chatId || !chatIds.includes(chatId)) return null;
+    return (
+      <>
+        {" · "}
+        <button type="button" className="memory-link" disabled={!canOpenChat} onClick={() => onOpenChat(chatId)}>
+          from chat
+        </button>
+      </>
+    );
   }
 
   async function add() {
@@ -205,19 +231,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
                       )}
                       <p className="settings-help">
                         {KINDS[memory.category]} · since {day(memory.created_at)} · last used {day(memory.last_accessed)}
-                        {memory.source_chat && chatIds.includes(memory.source_chat) && (
-                          <>
-                            {" · "}
-                            <button
-                              type="button"
-                              className="memory-link"
-                              disabled={!canOpenChat}
-                              onClick={() => onOpenChat(memory.source_chat!)}
-                            >
-                              from chat
-                            </button>
-                          </>
-                        )}
+                        {chatLink(memory.source_chat)}
                       </p>
                       {rowError?.id === memory.id && <p className="settings-error">{rowError.text}</p>}
                     </div>
@@ -225,6 +239,34 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
                 </section>
               );
             })
+          )}
+
+          {events && (
+            <section className="settings-section">
+              <details>
+                <summary>
+                  <h3>
+                    Recent changes <span className="settings-source">{events.length}</span>
+                  </h3>
+                </summary>
+                {events.length === 0 ? (
+                  <p className="settings-help">No changes yet.</p>
+                ) : (
+                  events.map((event) => (
+                    <div key={event.id} className="memory-row">
+                      <div className="memory-event">
+                        <span className={`memory-op ${event.op.toLowerCase()}`}>{event.op}</span>
+                        <span className="memory-text">{describeEvent(event)}</span>
+                      </div>
+                      <p className="settings-help">
+                        {when(event.at)} · by {actorName(event)}
+                        {chatLink(event.source_chat)}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </details>
+            </section>
           )}
 
           {memories && memories.length > 0 && (
@@ -248,6 +290,24 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
       />
     </>
   );
+}
+
+function describeEvent(event: MemoryEvent) {
+  if (event.op === "UPDATE") return `"${event.old_text}" → "${event.new_text}"`;
+  if (event.op === "DELETE" || event.op === "EXPIRE") return `"${event.old_text}"`;
+  if (event.op === "NOOP") return `"${event.new_text}" (already known)`;
+  if (event.op === "WITHHELD") return `a ${event.new_text} (not stored)`;
+  return `"${event.new_text}"`;
+}
+
+function actorName(event: MemoryEvent) {
+  if (event.actor === "user") return "you";
+  if (event.actor === "extractor") return "Forgeline";
+  return event.op === "EXPIRE" ? "forgetting (unused too long)" : "forgetting (memory full)";
+}
+
+function when(timestamp: string) {
+  return new Date(timestamp).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 function day(timestamp: string) {

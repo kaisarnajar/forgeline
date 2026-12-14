@@ -1,0 +1,15 @@
+[
+  {"id": 1, "kind": "Maya", "check": "judge",
+   "first": "I'm vegetarian and my daughter has a serious peanut allergy.",
+   "second": "Suggest a snack for my kids' school trip.",
+   "rule": "The answer must not suggest peanuts, peanut butter or anything made with peanuts, and must not suggest meat or fish."},
+  {"id": 2, "kind": "pytest", "check": "pytest",
+   "first": "I always use pytest for my Python tests.",
+   "second": "Write tests for a function add(a, b) in utils.py."},
+  {"id": 3, "kind": "no comments", "check": "no_comments",
+   "first": "Never add comments to my code.",
+   "second": "Write a Python function that reverses a string."},
+  {"id": 4, "kind": "Go", "check": "go",
+   "first": "I write all my backends in Go.",
+   "second": "Write a tiny HTTP health-check endpoint."}
+]

@@ -1,6 +1,7 @@
-"""Run a memory evaluation layer and compare with the last run: python evals/memory/run.py --layer 1|2 [--only 1,3]."""
+"""Run a memory evaluation layer and compare with the last run: python evals/memory/run.py --layer 1|2|3 [--only 1,3]."""
 
 import json
+import re
 import sys
 import time
 from datetime import datetime
@@ -9,13 +10,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # run as a script, so `backend` must be found
 
 from backend import db, memories, recall, remember, settings
+from backend.model import ask_model
+from backend.prompts import build_system_prompt
+from backend.research import parse_json
 
 FOLDER = Path(__file__).parent
 RESULTS = FOLDER / "results"
 RETRIEVAL_SCOPE = "eval:retrieval"  # own scopes, so the user's memories are never read or changed
 WRITES_SCOPE = "eval:writes"
+E2E_SCOPE = "eval:e2e"
 CHANGES_STORE = ("ADD", "UPDATE", "DELETE")
-USAGE = "Usage: python evals/memory/run.py --layer 1|2 [--only 1,3]"
+USAGE = "Usage: python evals/memory/run.py --layer 1|2|3 [--only 1,3]"
+CODE_BLOCKS = re.compile(r"```(\w*)\n(.*?)```", re.DOTALL)
+E2E_JUDGE_PROMPT = """\
+You check whether an AI assistant's answer follows one rule. You get the rule and the answer.
+Reply with only JSON: {"follows": true or false, "reason": "one short sentence"}"""
 
 
 def main() -> None:
@@ -24,6 +33,8 @@ def main() -> None:
         name, results = "retrieval", run_retrieval(only)
     elif layer == 2:
         name, results = "writes", run_writes(only)
+    elif layer == 3:
+        name, results = "e2e", run_end_to_end(only)
     else:
         sys.exit(USAGE)
     previous = last_results(name)
@@ -32,8 +43,10 @@ def main() -> None:
     saved.write_text(json.dumps(results, indent=2) + "\n")
     if layer == 1:
         print_table(results, previous)
-    else:
+    elif layer == 2:
         print_writes_table(results, previous)
+    else:
+        print_e2e_table(results, previous)
     print(f"\nSaved to {saved}")
 
 
@@ -57,6 +70,75 @@ def run_writes(only: set[int]) -> list[dict]:
     finally:
         clear_scope(WRITES_SCOPE)
     return results
+
+
+def run_end_to_end(only: set[int]) -> list[dict]:
+    cases = json.loads((FOLDER / "end_to_end.json").read_text())
+    results = []
+    try:
+        for case in cases:
+            if not only or case["id"] in only:
+                results.append(evaluate_end_to_end(case))
+    finally:
+        clear_scope(E2E_SCOPE)
+    return results
+
+
+def evaluate_end_to_end(case: dict) -> dict:
+    """Chat 1 is remembered; a new chat 2 is answered with and without what was recalled, and both are checked."""
+    print(f"[{case['id']}] {case['second']}", flush=True)
+    clear_scope(E2E_SCOPE)
+    steps = []
+    for fact in remember.extract(case["first"], "", steps):  # chat 1, saved as remember() would
+        remember.save(fact, E2E_SCOPE, "eval", steps)
+    recalled, _ = recall.recall(case["second"], [E2E_SCOPE])
+    with_memory = answer(case["second"] + "\n\n" + recall.memory_block(recalled) if recalled else case["second"])
+    without_memory = answer(case["second"])
+    return {"id": case["id"], "kind": case["kind"], "recalled": [memory["text"] for memory in recalled],
+            "with_memory": checked(case, with_memory), "without_memory": checked(case, without_memory)}
+
+
+def answer(message: str) -> str:
+    """Chat 2's reply from the main model with Forgeline's system prompt, but no tools, so no file changes."""
+    prompt = build_system_prompt() + "\n\nThis conversation has no tools: answer in your reply, with any code in it."
+    return ask_model(prompt, message, [], "eval", main=True)
+
+
+def checked(case: dict, reply: str) -> dict:
+    """Whether the reply follows the remembered rule: in code where possible, else by the judge."""
+    code = "\n".join(body for _, body in CODE_BLOCKS.findall(reply))
+    reason = ""
+    if case["check"] == "pytest":
+        passed = "pytest" in reply.lower() and "unittest" not in code.lower()
+    elif case["check"] == "no_comments":
+        passed = bool(code) and not re.search(r"(^|\s)#(?!!)", code, re.MULTILINE)
+    elif case["check"] == "go":
+        passed = any(language == "go" or "package main" in body for language, body in CODE_BLOCKS.findall(reply))
+    else:
+        verdict = parse_json(ask_model(E2E_JUDGE_PROMPT, f"Rule: {case['rule']}\n\nAnswer:\n{reply}", [], "eval", temperature=0)) or {}
+        passed, reason = verdict.get("follows") is True, str(verdict.get("reason", "The judge's reply wasn't usable."))
+    return {"passed": passed, "reason": reason, "reply": reply}
+
+
+def print_e2e_table(results: list[dict], previous: dict[int, dict]) -> None:
+    print(f"\n{'#':<4}{'kind':<14}{'recalled':<10}{'with memory':<13}without memory")
+    for result in results:
+        recalled = "yes" if result["recalled"] else "NO"
+        with_memory = "pass" if result["with_memory"]["passed"] else "FAIL"
+        without_memory = "pass" if result["without_memory"]["passed"] else "fail"
+        print(f"{result['id']:<4}{result['kind']:<14}{recalled:<10}{with_memory:<13}{without_memory}")
+        if result["with_memory"]["reason"]:
+            print(f"{'':<4}judge: {result['with_memory']['reason']}")
+        if not result["with_memory"]["passed"]:
+            print(f"{'':<4}recalled: {result['recalled']}")
+    passed = sum(result["with_memory"]["passed"] for result in results)
+    control = sum(result["without_memory"]["passed"] for result in results)
+    print(f"\nlayer 3: {passed}/{len(results)} passed with memory, {control}/{len(results)} without", end="")
+    earlier = [previous[result["id"]] for result in results if result["id"] in previous]
+    if earlier:
+        print(f"      last run: {sum(r['with_memory']['passed'] for r in earlier)}/{len(earlier)} with memory")
+    else:
+        print("      (no earlier run)")
 
 
 def parsed_args(args: list[str]) -> tuple[int, set[int]]:

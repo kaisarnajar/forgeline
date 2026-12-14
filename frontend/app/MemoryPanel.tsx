@@ -23,6 +23,21 @@ type MemoryEvent = {
   at: string;
 };
 
+type MemoryStats = {
+  by_category: { semantic: number; episodic: number; procedural: number };
+  by_scope: { user: number; workspace: number };
+  writes_today: number;
+  recall_ms: number | null; // null when no turn in the last 7 days recalled
+  memories_per_answer: number | null;
+  extract_ms: number | null;
+  updates: number;
+  deletes: number;
+  your_edits: number;
+  your_deletes: number;
+};
+
+const TOO_MANY_WRITES = 50; // a store growing this fast is saving things it shouldn't
+
 type Props = {
   open: boolean;
   version: number; // goes up when a reply changed memory, so an open panel reloads
@@ -50,6 +65,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [events, setEvents] = useState<MemoryEvent[] | null>(null);
+  const [stats, setStats] = useState<MemoryStats | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -71,6 +87,9 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
       const eventsResponse = await fetch("/memory/events");
       if (!eventsResponse.ok) throw new Error((await eventsResponse.json()).detail);
       setEvents(await eventsResponse.json());
+      const statsResponse = await fetch("/memory/stats");
+      if (!statsResponse.ok) throw new Error((await statsResponse.json()).detail);
+      setStats(await statsResponse.json());
     } catch (error) {
       setNotice(errorText(error));
     }
@@ -152,6 +171,8 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
         </div>
         <div className="settings-body">
           {!memoryOn && <p className="settings-warning">Memory is off in Settings, so nothing new is remembered or recalled.</p>}
+
+          {stats && <StatsBlock stats={stats} />}
 
           <section className="settings-section">
             <h3>Add a memory</h3>
@@ -289,6 +310,53 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
         onCancel={() => setConfirmAll(false)}
       />
     </>
+  );
+}
+
+function plural(count: number, word: string) {
+  return `${count} ${count === 1 ? word : word + "s"}`;
+}
+
+function StatsBlock({ stats }: { stats: MemoryStats }) {
+  const { semantic, episodic, procedural } = stats.by_category;
+  const ms = (value: number | null) => (value === null ? "—" : value < 1000 ? `${Math.round(value)} ms` : `${(value / 1000).toFixed(1)} s`);
+  return (
+    <section className="settings-section memory-stats">
+      <dl>
+        <dt>Memories</dt>
+        <dd>
+          {plural(semantic, "fact")} · {plural(episodic, "event")} · {plural(procedural, "instruction")}
+          <span className="settings-help">
+            {" "}
+            (you {stats.by_scope.user} · workspace {stats.by_scope.workspace})
+          </span>
+        </dd>
+        <dt>Today</dt>
+        <dd>
+          {plural(stats.writes_today, "write")}
+          {stats.writes_today > TOO_MANY_WRITES && <span className="settings-error"> · unusually many: check Recent changes</span>}
+        </dd>
+      </dl>
+      <h3>Last 7 days</h3>
+      <dl title="Timings cover chats in every workspace">
+        <dt>Recall</dt>
+        <dd>
+          {ms(stats.recall_ms)} avg
+          {stats.memories_per_answer !== null && ` · ${stats.memories_per_answer.toFixed(1)} memories per answer`}
+        </dd>
+        <dt>Extraction</dt>
+        <dd>{ms(stats.extract_ms)} avg</dd>
+        <dt>Changes</dt>
+        <dd>
+          {plural(stats.updates, "update")} · {plural(stats.deletes, "delete")} by Forgeline
+          <span className="settings-help"> (contradictions)</span>
+        </dd>
+        <dt>Your fixes</dt>
+        <dd>
+          {plural(stats.your_edits, "edit")} · {plural(stats.your_deletes, "delete")}
+        </dd>
+      </dl>
+    </section>
   );
 }
 

@@ -1773,6 +1773,22 @@ button.danger {
   font-size: 0.8rem;
 }
 
+.memory-stats dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+
+.memory-stats dt {
+  color: var(--text-subtle);
+}
+
+.memory-stats dd {
+  margin: 0;
+}
+
 .memory-event {
   display: flex;
   align-items: baseline;

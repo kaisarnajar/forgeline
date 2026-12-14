@@ -2,6 +2,7 @@
 
 import re
 import threading
+import time
 
 import httpx
 import psycopg
@@ -77,6 +78,7 @@ def remember(text: str, context: str, chat_id: str, turn: dict) -> None:
     """Extract facts from text, which must be the user's own words, and save them."""
     steps = turn["steps"]
     changes = []
+    started = time.monotonic()
     try:
         scopes = set()
         for fact in extract(text, context, steps):
@@ -92,6 +94,7 @@ def remember(text: str, context: str, chat_id: str, turn: dict) -> None:
     finally:
         CHANGES[(chat_id, turn["number"])] = [change for change in changes if change["op"] != "NOOP"]
         turn["memory_changes"] = changes  # Inspect shows NOOPs too; the chat line doesn't
+        turn["extract_ms"] = round((time.monotonic() - started) * 1000)
         turns.save(chat_id, turn)
 
 

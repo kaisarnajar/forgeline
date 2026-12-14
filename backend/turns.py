@@ -1,6 +1,6 @@
 """Inspect history: each chat's turns (a message and its model calls), saved in PostgreSQL."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from psycopg.types.json import Jsonb
 
@@ -35,7 +35,8 @@ def new_turn(session_id: str, user: str) -> dict:
             "SELECT max(turn) AS last FROM inspect_turns WHERE chat_id = %s", (session_id,)
         ).fetchone()
     last = max([row["last"] or 0] + [turn["number"] for turn in live.get(session_id, [])])
-    turn = {"number": last + 1, "time": datetime.now().strftime("%H:%M:%S"), "user": user}
+    now = datetime.now()
+    turn = {"number": last + 1, "time": now.strftime("%H:%M:%S"), "started_at": now.astimezone(timezone.utc).isoformat(), "user": user}
     turn["steps"] = Steps(lambda: save(session_id, turn))
     live.setdefault(session_id, []).append(turn)
     return turn

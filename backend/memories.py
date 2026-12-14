@@ -165,6 +165,53 @@ def listing(scopes: list[str], category: str | None = None) -> list[dict]:
         return connection.execute(query + " ORDER BY created_at DESC", params).fetchall()
 
 
+WRITES = ("ADD", "UPDATE", "DELETE", "EXPIRE")  # NOOP and WITHHELD change nothing
+
+
+def stats(scopes: list[str]) -> dict:
+    """Counts for these scopes, and recall and extraction timings over the last 7 days of turns."""
+    with db.connect() as connection:
+        counts = connection.execute(
+            "SELECT category, scope = 'user' AS mine, count(*) FROM memories WHERE scope = ANY(%s) GROUP BY 1, 2",
+            (scopes,),
+        ).fetchall()
+        writes_today = connection.execute(
+            "SELECT count(*) FROM memory_events WHERE scope = ANY(%s) AND op = ANY(%s) AND at >= current_date",
+            (scopes, list(WRITES)),
+        ).fetchone()["count"]
+        changes = connection.execute(
+            """SELECT actor, op, count(*) FROM memory_events
+               WHERE scope = ANY(%s) AND op IN ('UPDATE', 'DELETE') AND at >= now() - interval '7 days'
+               GROUP BY 1, 2""",
+            (scopes,),
+        ).fetchall()
+        # Turns aren't tagged with a workspace, so timings cover every chat.
+        timings = connection.execute(
+            """SELECT avg((data->>'recall_ms')::real) AS recall_ms,
+                      (avg(jsonb_array_length(data->'memories')) FILTER (WHERE data ? 'recall_ms'))::real AS per_answer,
+                      avg((data->>'extract_ms')::real) AS extract_ms
+               FROM inspect_turns WHERE (data->>'started_at')::timestamptz >= now() - interval '7 days'"""
+        ).fetchone()
+    by_category = {category: 0 for category in ("semantic", "episodic", "procedural")}
+    by_scope = {"user": 0, "workspace": 0}
+    for row in counts:
+        by_category[row["category"]] += row["count"]
+        by_scope["user" if row["mine"] else "workspace"] += row["count"]
+    changed = {f"{row['actor']}_{row['op'].lower()}": row["count"] for row in changes}
+    return {
+        "by_category": by_category,
+        "by_scope": by_scope,
+        "writes_today": writes_today,
+        "recall_ms": timings["recall_ms"],
+        "memories_per_answer": timings["per_answer"],
+        "extract_ms": timings["extract_ms"],
+        "updates": changed.get("extractor_update", 0),
+        "deletes": changed.get("extractor_delete", 0),
+        "your_edits": changed.get("user_update", 0),
+        "your_deletes": changed.get("user_delete", 0),
+    }
+
+
 def recent_events(scopes: list[str], limit: int) -> list[dict]:
     """The newest memory changes in these scopes, newest first."""
     with db.connect() as connection:

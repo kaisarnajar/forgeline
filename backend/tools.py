@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from backend.doc_index import refresh
+from backend.doc_search import search_docs
 from backend.skills import load_skill
 from backend.web import MAX_SEARCH_RESULTS, fetch_url, web_search
 from backend.workspace import (
@@ -340,6 +341,20 @@ SEARCH_FILES_SCHEMA = schema(
     ["pattern"],
 )
 
+SEARCH_DOCS_SCHEMA = schema(
+    "search_docs",
+    "Search the workspace's files and attached documents (PDF, Word, Markdown, code) by meaning and by "
+    "keyword. Returns the best passages, best first, each as [n] path:lines or path p.page with its "
+    "section or function. Use it for questions about what the files or documents say; use search_files "
+    "for an exact regex. Cite results as [n].",
+    {
+        "query": {"type": "string", "description": "What to look for, in plain words, e.g. leave carry-over rules"},
+        "path": {"type": "string", "description": "Only this file or folder, e.g. documents/handbook.pdf"},
+        "file_pattern": {"type": "string", "description": "Only files matching this glob, e.g. **/*.py"},
+    },
+    ["query"],
+)
+
 RUN_COMMAND_SCHEMA = schema(
     "run_command",
     "Run one simple command in the workspace folder and return its exit code and output. "
@@ -464,7 +479,7 @@ SEARCH_MEMORY_SCHEMA = schema(
 )
 
 # What an explore sub agent may use: nothing that writes (run_command's list is read-only).
-EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "run_command", "fetch_url", "web_search", "load_skill", "unload_skill"}
+EXPLORE_TOOLS = {"read_file", "list_files", "search_files", "search_docs", "run_command", "fetch_url", "web_search", "load_skill", "unload_skill"}
 
 # "teammate", not "name": Ollama's parser drops calls with a "name" argument.
 TEAM_SCHEMA = schema(
@@ -526,6 +541,7 @@ def setup_tools() -> ToolRegistry:
     registry.register(MOVE_FILE_SCHEMA, move_file)
     registry.register(LIST_FILES_SCHEMA, list_files)
     registry.register(SEARCH_FILES_SCHEMA, search_files)
+    registry.register(SEARCH_DOCS_SCHEMA, search_docs)
     registry.register(RUN_COMMAND_SCHEMA, run_command)
     registry.register(RUN_PYTHON_SCHEMA, run_python)
     registry.register(FETCH_URL_SCHEMA, fetch_url)

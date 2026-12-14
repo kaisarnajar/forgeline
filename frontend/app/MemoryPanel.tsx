@@ -11,6 +11,7 @@ type Memory = {
   source_chat: string | null;
   created_at: string;
   last_accessed: string;
+  flagged: boolean; // it gives orders, so recall never uses it
 };
 
 type MemoryEvent = {
@@ -254,6 +255,9 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
                         {KINDS[memory.category]} · since {day(memory.created_at)} · last used {day(memory.last_accessed)}
                         {chatLink(memory.source_chat)}
                       </p>
+                      {memory.flagged && (
+                        <p className="settings-error">Never used: it tells Forgeline to send, fetch or run something. Edit or delete it.</p>
+                      )}
                       {rowError?.id === memory.id && <p className="settings-error">{rowError.text}</p>}
                     </div>
                   ))}

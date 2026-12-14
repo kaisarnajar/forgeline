@@ -7,7 +7,7 @@ import httpx
 
 from backend import settings
 from backend.embeddings import embed
-from backend.memories import current_scopes, has_memories, search, touch
+from backend.memories import current_scopes, gives_orders, has_memories, search, touch
 from backend.prompts import MEMORY_BLOCK
 
 CANDIDATES = 10  # more than are used, so scoring can promote a less similar but important memory
@@ -15,10 +15,13 @@ DECAY = 0.995
 RELEVANCE_WEIGHT = 3
 
 
-def recall(text: str, scopes: list[str]) -> list[dict]:
-    """The best memories for a message: the closest candidates, ranked, cut to memory_top_k."""
+def recall(text: str, scopes: list[str]) -> tuple[list[dict], list[dict]]:
+    """The best memories for a message, ranked and cut to memory_top_k; and the candidates left out for giving orders."""
     [vector] = embed([text], "query")
-    return rank(search(scopes, vector, CANDIDATES))[: settings.get("memory_top_k")]
+    candidates = search(scopes, vector, CANDIDATES)
+    left_out = [memory for memory in candidates if gives_orders(memory["text"])]
+    usable = [memory for memory in candidates if not gives_orders(memory["text"])]
+    return rank(usable)[: settings.get("memory_top_k")], left_out
 
 
 def scaled(values: list[float]) -> list[float]:
@@ -61,9 +64,10 @@ def add_to_message(message: dict, text: str, turn: dict) -> str:
         return ""
     started = time.monotonic()
     try:
-        recalled = recall(text, scopes)
+        recalled, left_out = recall(text, scopes)
     except httpx.HTTPError:
         return f"Memory skipped for this message: can't reach the embedding model at {settings.get('embedding_url')}."
+    turn["memories_left_out"] = [memory["text"] for memory in left_out]
     if not recalled:
         return ""
     message["content"] += "\n\n" + memory_block(recalled)

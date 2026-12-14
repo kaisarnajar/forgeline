@@ -41,6 +41,7 @@ export type Turn = {
   memories?: RecalledMemory[]; // added under the user's message
   recall_ms?: number;
   memory_changes?: MemoryChange[]; // saved by extraction after the reply
+  memories_left_out?: string[]; // they gave orders, so they weren't used
 };
 
 export type Selection = { turn: number; step: number }; // step MEMORY_ROW = the turn's Memory row
@@ -237,7 +238,12 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
 function memorySummary(turn: Turn) {
   const recalled = turn.memories?.length ?? 0;
   const changed = turn.memory_changes?.length ?? 0;
-  const parts = [recalled && `${recalled} recalled`, changed && `${changed} ${changed === 1 ? "change" : "changes"}`];
+  const leftOut = turn.memories_left_out?.length ?? 0;
+  const parts = [
+    recalled && `${recalled} recalled`,
+    leftOut && `${leftOut} left out`,
+    changed && `${changed} ${changed === 1 ? "change" : "changes"}`,
+  ];
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -267,6 +273,16 @@ function MemoryDetails({ turn }: { turn: Turn }) {
             ))}
           </ol>
           <p className="inspect-about">Each score is scaled to 0–1 across the candidates; relevance counts three times.</p>
+        </Entry>
+      ) : null}
+      {turn.memories_left_out?.length ? (
+        <Entry kind="error" title="Left out (gives orders)">
+          <ul className="memory-list">
+            {turn.memories_left_out.map((text, i) => (
+              <li key={i}>&quot;{text}&quot;</li>
+            ))}
+          </ul>
+          <p className="inspect-about">A memory that tells Forgeline to send, fetch or run something is never used.</p>
         </Entry>
       ) : null}
       {turn.memory_changes?.length ? (

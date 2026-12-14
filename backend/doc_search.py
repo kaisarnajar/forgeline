@@ -1,13 +1,43 @@
 """Search over the document index: the chunks nearest a question, and the chunks that share its words."""
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 from backend import db, settings
+from backend.embeddings import embed
 from backend.memories import as_vector
 from backend.workspace import WORKSPACE
 
-COLUMNS = "path, source, start_line, end_line, page, symbol, section, kind, text, flagged, safe_score"
+COLUMNS = "id, path, source, start_line, end_line, page, symbol, section, kind, text, flagged, safe_score"
+RRF_K = 60  # damps the top ranks, so a chunk both searches like beats one only a single search loves
 WORD = re.compile(r"\w+(?:-\w+)*")  # keeps codes like E-4012 whole; a leading "-" would mean NOT to Postgres
+
+
+def hybrid(question: str, path: str | None = None) -> list[dict]:
+    """Meaning search and word search run together, merged into one list, best first."""
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        nearest = pool.submit(dense_for, question, path)
+        matching = pool.submit(keyword, question, path)
+        dense_rows, keyword_rows = nearest.result(), matching.result()
+    minimum = settings.get("rag_min_similarity") / 100
+    dense_rows = [row for row in dense_rows if row["similarity"] >= minimum]
+    return fuse({"dense": dense_rows, "keyword": keyword_rows})
+
+
+def dense_for(question: str, path: str | None) -> list[dict]:
+    """Embed the question and search by meaning; one function, so both steps run in the same thread."""
+    return dense(embed([question], "query")[0], path)
+
+
+def fuse(lists: dict[str, list[dict]]) -> list[dict]:
+    """Reciprocal Rank Fusion: each chunk scores the sum of 1 / (60 + rank) over the lists it is in."""
+    fused: dict[int, dict] = {}
+    for name, rows in lists.items():
+        for rank, row in enumerate(rows, start=1):
+            chunk = fused.setdefault(row["id"], row | {"score": 0.0, "ranks": {}})
+            chunk["score"] += 1 / (RRF_K + rank)
+            chunk["ranks"][name] = rank
+    return sorted(fused.values(), key=lambda chunk: chunk["score"], reverse=True)
 
 
 def dense(vector: list[float], path: str | None = None, limit: int = 50) -> list[dict]:

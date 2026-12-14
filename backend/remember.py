@@ -11,9 +11,8 @@ from backend import settings, turns
 from backend.forgetting import trim
 from backend.embeddings import embed
 from backend.memories import add, current_scopes, delete, gives_orders, noop, search, update, withheld
-from backend.model import ask_model
+from backend.model import ask_model, parse_json
 from backend.prompts import DECIDE_PROMPT, EXTRACT_PROMPT
-from backend.research import parse_json
 
 CATEGORIES = ("semantic", "episodic", "procedural")
 CONTEXT_MESSAGES = 4  # earlier messages sent along, only to make sense of short replies

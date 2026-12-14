@@ -3,9 +3,8 @@
 import httpx
 
 from backend import db, settings
-from backend.model import ask_model
+from backend.model import ask_model, parse_json
 from backend.prompts import CHUNK_SAFETY_PROMPT
-from backend.research import parse_json
 from backend.workspace import WORKSPACE
 
 CHUNKS_PER_CALL = 10

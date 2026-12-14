@@ -83,7 +83,7 @@ export default function DocumentsPanel({ open, onClose }: Props) {
                   <div>
                     <div className="document-name">{document.name}</div>
                     <div className="settings-help">
-                      {sizeText(document.size)} · {document.chunks ? `${document.chunks} chunks` : "not indexed yet"} · added{" "}
+                      {sizeText(document.size)} · {chunksText(document.chunks)} · added{" "}
                       {new Date(document.added).toLocaleString()}
                     </div>
                   </div>
@@ -122,4 +122,9 @@ function statusText(status: IndexStatus) {
   if (status.state === "ready") return `Search index ready: ${status.total} workspace files${unread}.`;
   if (status.state === "not started") return "Search index is off.";
   return `Indexing workspace files: ${status.done} of ${status.total}${unread}…`;
+}
+
+function chunksText(chunks: number) {
+  if (chunks === 0) return "not indexed yet";
+  return chunks === 1 ? "1 chunk" : `${chunks} chunks`;
 }

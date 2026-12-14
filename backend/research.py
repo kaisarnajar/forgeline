@@ -15,7 +15,7 @@ from backend import web
 from backend.agent import card_labels, run_cards
 from backend.approvals import Ask
 from backend.compaction import describe_message
-from backend.model import ask_model, stream_model
+from backend.model import ask_model, parse_json, stream_model
 from backend.prompts import (
     BRIEF_PROMPT,
     CLARIFY_PROMPT,
@@ -244,18 +244,6 @@ def check_plan(data) -> dict | str:
 def cap(value, most: int) -> int:
     """A budget number from the model, at most `most`; the full `most` if it's missing or not a number."""
     return min(value, most) if isinstance(value, int) and value > 0 else most
-
-
-def parse_json(text: str) -> dict | None:
-    """The JSON object in a model's reply (it may wrap it in a code fence or a sentence), or None."""
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end < start:
-        return None
-    try:
-        data = json.loads(text[start:end + 1])
-    except json.JSONDecodeError:
-        return None
-    return data if isinstance(data, dict) else None
 
 
 def usable_findings(reply: str) -> tuple[list[dict], dict]:

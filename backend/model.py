@@ -219,6 +219,18 @@ def ask_model(
     return "".join(piece for kind, piece in stream if kind == "text").strip()
 
 
+def parse_json(text: str) -> dict | None:
+    """The JSON object in a model's reply (it may wrap it in a code fence or a sentence), or None."""
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end < start:
+        return None
+    try:
+        data = json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def count_tokens(messages: list[dict], tools: list[dict]) -> int:
     """Prompt size as the model counts it, via a 1-token reply (no counting endpoint exists)."""
     payload = {"model": current_model, "messages": api_messages(messages), "max_tokens": 1}

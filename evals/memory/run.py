@@ -10,9 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # run as a script, so `backend` must be found
 
 from backend import db, memories, recall, remember, settings
-from backend.model import ask_model
+from backend.model import ask_model, parse_json
 from backend.system_prompt import build_system_prompt
-from backend.research import parse_json
 
 FOLDER = Path(__file__).parent
 RESULTS = FOLDER / "results"

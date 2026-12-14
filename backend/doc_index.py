@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import os
+import queue
 import re
 import threading
 import time
@@ -43,6 +44,7 @@ FILE_SECRETS = [
 CARD_NUMBER = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
 log = logging.getLogger(__name__)
 # What the Documents page shows; one indexing thread writes it.
+refresh_queue: queue.Queue[Path] = queue.Queue()
 index_status = {"state": "not started", "done": 0, "total": 0, "problem": "", "skipped": {}}
 SECRETS = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", ".netrc", ".npmrc"]
 
@@ -92,6 +94,40 @@ def start_indexing() -> None:
     """Index the workspace in a background thread, so start-up doesn't wait for it."""
     if settings.get("rag"):
         threading.Thread(target=index_all, daemon=True).start()
+    threading.Thread(target=refresh_worker, daemon=True).start()
+
+
+def refresh(path: Path) -> None:
+    """Update the index for a file or folder Forgeline just changed, in the background so the tool doesn't wait."""
+    if settings.get("rag") and in_index_scope(path):
+        refresh_queue.put(path)
+
+
+def refresh_worker() -> None:
+    while True:
+        refresh_now(refresh_queue.get())
+
+
+def refresh_now(path: Path) -> None:
+    if path.is_dir():
+        for file in indexable_files(path):
+            index_with_retry(file)
+    elif is_indexable(path):
+        index_with_retry(path)
+    else:
+        drop_tree(relative_path(path))  # deleted, moved away, or no longer worth indexing
+
+
+def in_index_scope(path: Path) -> bool:
+    """Inside the main workspace, and not in a worktree or a skipped folder."""
+    if not path.is_relative_to(WORKSPACE):
+        return False
+    folder = WORKSPACE
+    for part in path.relative_to(WORKSPACE).parts[:-1]:
+        folder = folder / part
+        if part in SKIPPED_FOLDERS or is_worktree(folder):
+            return False
+    return True
 
 
 def index_all() -> None:
@@ -152,6 +188,15 @@ def index_file(path: Path) -> bool:
 def drop_file(relative: str) -> None:
     with db.connect() as connection:
         connection.execute("DELETE FROM chunks WHERE workspace = %s AND path = %s", (str(WORKSPACE), relative))
+
+
+def drop_tree(relative: str) -> None:
+    """Drop a file's rows, or every file's under a folder."""
+    with db.connect() as connection:
+        connection.execute(
+            "DELETE FROM chunks WHERE workspace = %s AND (path = %s OR starts_with(path, %s))",
+            (str(WORKSPACE), relative, relative + "/"),
+        )
 
 
 def stored_file_hash(relative: str) -> str | None:

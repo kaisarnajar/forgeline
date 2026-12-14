@@ -357,6 +357,7 @@ async def attach_document(name: str, request: Request) -> dict:
         path = documents.save(name, data)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
+    doc_index.refresh(path)
     return {"path": str(path.relative_to(WORKSPACE)), "name": path.name, "size": len(data)}
 
 

@@ -10,6 +10,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from backend.doc_index import refresh
 from backend.skills import load_skill
 from backend.web import MAX_SEARCH_RESULTS, fetch_url, web_search
 from backend.workspace import (
@@ -84,6 +85,7 @@ def write_file(path: str, content: str) -> str:
     target = writable_path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
+    refresh(target)
     return f"Wrote {len(content)} characters to {path}."
 
 
@@ -104,6 +106,7 @@ def edit_file(path: str, old_string: str, new_string: str) -> str:
             "Include more surrounding lines so it matches only once."
         )
     target.write_text(content.replace(old_string, new_string, 1), encoding="utf-8")
+    refresh(target)
     return f"Edited {path}: replaced 1 occurrence."
 
 
@@ -113,12 +116,14 @@ def delete_file(path: str) -> str:
         return "Error: the workspace itself cannot be deleted."
     if target.is_file():
         target.unlink()
+        refresh(target)
         return f"Deleted {path}."
     if not target.is_dir():
         return f"Error: {path} does not exist."
     if any(target.iterdir()):
         return f"Error: {path} is a folder with files in it. Delete its files first."
     target.rmdir()
+    refresh(target)
     return f"Deleted the empty folder {path}."
 
 
@@ -132,6 +137,8 @@ def move_file(source: str, destination: str) -> str:
         return f"Error: {destination} already exists."
     new.parent.mkdir(parents=True, exist_ok=True)
     old.rename(new)
+    refresh(old)
+    refresh(new)
     return f"Moved {source} to {destination}."
 
 

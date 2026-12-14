@@ -1,7 +1,10 @@
 """Turn a file into clean text for the document index, with where each piece came from."""
 
 from pathlib import Path
+from zipfile import BadZipFile
 
+import docx
+from docx.opc.exceptions import PackageNotFoundError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
@@ -13,7 +16,7 @@ KINDS = {
     ".rb": "ruby", ".php": "php", ".sh": "shell", ".sql": "sql", ".css": "css",
     ".md": "markdown", ".markdown": "markdown", ".txt": "text", ".rst": "text",
     ".html": "html", ".htm": "html", ".json": "json", ".yaml": "yaml", ".yml": "yaml", ".toml": "toml",
-    ".pdf": "pdf", ".docx": "word",
+    ".pdf": "pdf", ".docx": "word", ".doc": "old word",
 }
 
 
@@ -26,8 +29,11 @@ def parse(path: Path) -> dict:
     kind = kind_of(path)
     if kind == "pdf":
         return {"kind": kind, "pieces": pdf_pieces(path)}
+    if kind == "old word":
+        raise ValueError(f"{path.name} is an old .doc file; save it as .docx to use it.")
     if kind == "word":
-        raise ValueError(f"{path.name}: reading {kind} files isn't supported yet.")
+        text = word_text(path)
+        return {"kind": kind, "pieces": [piece(text)] if text.strip() else []}
     text = path.read_text(encoding="utf-8", errors="replace")
     if kind == "html":
         text = html_to_text(text)  # its line numbers are of the clean text, not of the HTML source
@@ -47,6 +53,34 @@ def pdf_pieces(path: Path) -> list[dict]:
     if not pieces:
         raise ValueError(f"{path.name} has no text to read; it may be a scan.")
     return pieces
+
+
+def word_text(path: Path) -> str:
+    """Paragraphs and tables in order; headings marked with # so they can split sections."""
+    try:
+        document = docx.Document(str(path))
+    except (PackageNotFoundError, BadZipFile, KeyError, ValueError) as error:
+        raise ValueError(f"{path.name} couldn't be read as a Word file: {error}") from error
+    lines = []
+    for block in document.iter_inner_content():
+        if isinstance(block, docx.table.Table):
+            for row in block.rows:
+                cells = [cell.text.strip() for cell in row.cells]
+                lines.append(" | ".join(cells))
+            continue
+        text = block.text.strip()
+        if text:
+            lines.append(heading_mark(block.style.name if block.style else "") + text)
+    return "\n".join(lines)
+
+
+def heading_mark(style: str) -> str:
+    """'# ' for Title and Heading 1, '## ' for Heading 2, and so on; '' for normal text."""
+    if style == "Title":
+        return "# "
+    if style.startswith("Heading ") and style[8:].isdigit():
+        return "#" * int(style[8:]) + " "
+    return ""
 
 
 def piece(text: str, page: int | None = None) -> dict:

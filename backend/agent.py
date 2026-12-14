@@ -7,7 +7,7 @@ from functools import partial
 
 import httpx
 
-from backend import agent_types, hooks, jobs, mcp_client, settings, team, tool_search
+from backend import agent_types, hooks, jobs, mcp_client, recall, settings, team, tool_search
 from backend.tool_search import TOOL_SEARCH_SCHEMA
 from backend.approvals import NEEDS_APPROVAL, Ask
 from backend.model import stream_model
@@ -28,6 +28,7 @@ from backend.stop import NEVER
 from backend.tools import (
     CHECK_BACKGROUND_SCHEMA,
     EXPLORE_TOOLS,
+    SEARCH_MEMORY_SCHEMA,
     SUBAGENTS_SCHEMA,
     TEAM_SCHEMA,
     UNLOAD_SKILL_SCHEMA,
@@ -89,8 +90,11 @@ def agent_loop(
     model: str = "",
     budget: dict[str, int] | None = None,
     stall_limit: int = 0,  # refuse web calls after this many in a row found no new page; 0 = never
+    memory: bool = False,  # give it search_memory
 ) -> Generator[dict, None, tuple[str, bool]]:
     """Call the model and run its tools until it answers; returns (answer, finished)."""
+    if memory:
+        schemas = schemas + [SEARCH_MEMORY_SCHEMA]
     calls, nagged = 0, False
     budget, used = budget or {}, {}  # tool -> calls allowed / calls run
     listed, fetched, fruitless = set(), set(), 0  # URLs seen in search results / fetched; web calls in a row with nothing new
@@ -114,7 +118,10 @@ def agent_loop(
             used[name] = used.get(name, 0) + 1
         if name in deferred:
             loaded.setdefault(name, deferred[name])  # called without searching: load it anyway
-        result = tools.run(name, arguments)
+        if name == "search_memory":
+            result = recall.search_memory(arguments)
+        else:
+            result = tools.run(name, arguments)
         if stall_limit and name in WEB_TOOLS:
             fruitless = 0 if found_new_page(name, arguments, result) else fruitless + 1
         return result

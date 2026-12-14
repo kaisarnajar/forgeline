@@ -26,11 +26,12 @@ def plan_and_execute(
     session_id: str,
     stop: threading.Event,
     ask: Ask | None = None,
+    memory: bool = False,
 ) -> Generator[dict, None, None]:
     """Plan the request and run each step, or just answer it if the planner says no plan."""
     tasks = make_plan(messages, steps, forced)
     if not tasks:
-        yield from agent_loop(messages, steps, session_id=session_id, stop=stop, ask=ask)
+        yield from agent_loop(messages, steps, session_id=session_id, stop=stop, ask=ask, memory=memory)
         return
     yield {"plan": tasks}
 
@@ -56,7 +57,7 @@ def plan_and_execute(
         yield {"task": {"index": i, "status": "running"}}
         # Sub agents wait here (background=False), since later steps need their results.
         result, finished = yield from agent_loop(
-            conversation, steps, session_id=session_id, background=False, stop=stop, ask=ask
+            conversation, steps, session_id=session_id, background=False, stop=stop, ask=ask, memory=memory
         )
         yield {"task": {"index": i, "status": "done" if finished else "failed"}}
 
@@ -72,7 +73,7 @@ def plan_and_execute(
     carried, earlier = earlier_results(carried, steps)
     report = f"{request}\n\nWe did this in steps. What each step did:\n{progress}\n\n{earlier}{REPORT_PROMPT}"
     yield {"section": "Summary"}
-    yield from agent_loop(history + [{"role": "user", "content": report}], steps, stop=stop, ask=ask)
+    yield from agent_loop(history + [{"role": "user", "content": report}], steps, stop=stop, ask=ask, memory=memory)
 
 
 def make_plan(messages: list[dict], steps: list[dict], forced: bool) -> list[str]:

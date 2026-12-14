@@ -1,5 +1,6 @@
 """The read path: the best memories for a message, added to it before the model replies."""
 
+import json
 import time
 from datetime import datetime, timezone
 
@@ -56,6 +57,29 @@ def memory_block(recalled: list[dict]) -> str:
         label = "Standing instruction: " if memory["category"] == "procedural" else ""
         lines.append(f"- {label}{memory['text']} ({memory['updated_at']:%Y-%m-%d})")
     return MEMORY_BLOCK.format(memories="\n".join(lines))
+
+def search_memory(arguments: str) -> str:
+    """The search_memory tool: the best memories for the model's query, framed like recalled ones."""
+    try:
+        query = str(json.loads(arguments or "{}")["query"]).strip()
+    except (json.JSONDecodeError, KeyError, TypeError):
+        query = ""
+    if not query:
+        return 'Error: give a query, e.g. {"query": "how the user deploys"}.'
+    scopes = current_scopes()
+    if not settings.get("memory"):
+        return "Memory is off."
+    if not has_memories(scopes):
+        return "No memories match."
+    try:
+        recalled, _ = recall(query, scopes)
+    except httpx.HTTPError:
+        return f"Error: can't reach the embedding model at {settings.get('embedding_url')}."
+    if not recalled:
+        return "No memories match."
+    touch(scopes, [memory["id"] for memory in recalled])
+    return memory_block(recalled)
+
 
 def add_to_message(message: dict, text: str, turn: dict) -> str:
     """Append the best memories for text to the message, for this model call only; returns a note if it failed."""

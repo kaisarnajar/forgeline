@@ -127,9 +127,13 @@ def chat(request: ChatRequest) -> StreamingResponse:
                         note = recall.add_to_message(messages[-1], request.messages[-1].content, turn)
                         if note:
                             yield event({"note": note})
-                    loop = plan_and_execute(messages, turn["steps"], request.plan, request.session_id, stop, ask)
+                    loop = plan_and_execute(
+                        messages, turn["steps"], request.plan, request.session_id, stop, ask, memory=not request.incognito
+                    )
             else:
-                loop = agent_loop(messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask)
+                loop = agent_loop(
+                    messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask, memory=not request.incognito
+                )
             for data in loop:
                 yield event(data)
             if not stop.is_set():  # the reply finished, rather than being stopped

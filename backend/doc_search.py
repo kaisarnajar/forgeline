@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 
@@ -17,10 +18,11 @@ COLUMNS = "id, path, source, start_line, end_line, page, symbol, section, kind, 
 RRF_K = 60  # damps the top ranks, so a chunk both searches like beats one only a single search loves
 SEARCH_RESULT_CAP = 3000  # tokens; about rag_top_k chunks with their source lines
 ANSWER_RESERVE = 500  # tokens kept free for the reply
+SHOWN_IN_INSPECT = 10  # of each ranked list
 WORD = re.compile(r"\w+(?:-\w+)*")  # keeps codes like E-4012 whole; a leading "-" would mean NOT to Postgres
 
 
-def search_docs_call(arguments: str, messages: list[dict], tools: list[dict]) -> str:
+def search_docs_call(arguments: str, messages: list[dict], tools: list[dict], steps: list[dict]) -> str:
     """The search_docs tool as the agent loop runs it, with the room the conversation leaves."""
     try:
         args = json.loads(arguments or "{}")
@@ -30,7 +32,7 @@ def search_docs_call(arguments: str, messages: list[dict], tools: list[dict]) ->
         query = ""
     if not query:
         return 'Error: give a query, e.g. {"query": "leave carry-over rules"}.'
-    return search_docs(query, path, file_pattern, context_room(messages, tools))
+    return search_docs(query, path, file_pattern, context_room(messages, tools), steps)
 
 
 def context_room(messages: list[dict], tools: list[dict]) -> int:
@@ -39,13 +41,16 @@ def context_room(messages: list[dict], tools: list[dict]) -> int:
     return min(SEARCH_RESULT_CAP, compress_at() - used - ANSWER_RESERVE)
 
 
-def search_docs(query: str, path: str = "", file_pattern: str = "", room: int = SEARCH_RESULT_CAP) -> str:
+def search_docs(
+    query: str, path: str = "", file_pattern: str = "", room: int = SEARCH_RESULT_CAP, steps: list[dict] | None = None
+) -> str:
     """The best chunks for the query, best first, as many as fit the room (at least one), framed as data."""
     if not settings.get("rag"):
         return "Document search is off in Settings."
-    found = hybrid(query, path, file_pattern)[:settings.get("rag_top_k")]
-    if not found:
-        return f"No indexed chunks match {query!r}."
+    started = time.monotonic()
+    record = {"query": query, "path": path, "file_pattern": file_pattern, "room": room}
+    fused = hybrid(query, path, file_pattern, record)
+    found = fused[:settings.get("rag_top_k")]
     results, used = [], 0
     for n, chunk in enumerate(found, start=1):
         result = f"[{n}] {source_line(chunk)}\n{chunk['text']}"
@@ -53,6 +58,15 @@ def search_docs(query: str, path: str = "", file_pattern: str = "", room: int = 
             break
         results.append(result)
         used += tokens(result)
+    record.update(
+        fused=[brief(chunk, "score") for chunk in fused[:SHOWN_IN_INSPECT]],
+        chunks=[brief(chunk, "score") for chunk in found[:len(results)]],
+        found=len(found), tokens=used, total_ms=milliseconds(started),
+    )
+    if steps is not None:
+        steps.append({"search": record})
+    if not found:
+        return f"No indexed chunks match {query!r}."
     note = ""
     if len(results) < len(found):
         note = f"({len(results)} of {len(found)} results; the rest didn't fit the context.)\n"
@@ -69,20 +83,52 @@ def source_line(chunk: dict) -> str:
     return f"{where} {name}" if name else where
 
 
-def hybrid(question: str, path: str | None = None, file_pattern: str = "") -> list[dict]:
-    """Meaning search and word search run together, merged into one list, best first."""
+def hybrid(question: str, path: str | None = None, file_pattern: str = "", record: dict | None = None) -> list[dict]:
+    """Meaning search and word search run together, merged into one list, best first; record gets the details."""
+    record = {} if record is None else record
     with ThreadPoolExecutor(max_workers=2) as pool:
-        nearest = pool.submit(dense_for, question, path, file_pattern)
-        matching = pool.submit(keyword, question, path, file_pattern)
+        nearest = pool.submit(dense_for, question, path, file_pattern, record)
+        matching = pool.submit(keyword_for, question, path, file_pattern, record)
         dense_rows, keyword_rows = nearest.result(), matching.result()
     minimum = settings.get("rag_min_similarity") / 100
-    dense_rows = [row for row in dense_rows if row["similarity"] >= minimum]
-    return fuse({"dense": dense_rows, "keyword": keyword_rows})
+    strong = [row for row in dense_rows if row["similarity"] >= minimum]
+    record.update(
+        dense=[brief(row, "similarity") for row in dense_rows[:SHOWN_IN_INSPECT]],
+        keyword=[brief(row, "rank") for row in keyword_rows[:SHOWN_IN_INSPECT]],
+        too_weak=len(dense_rows) - len(strong),
+    )
+    return fuse({"dense": strong, "keyword": keyword_rows})
 
 
-def dense_for(question: str, path: str | None, file_pattern: str = "") -> list[dict]:
+def dense_for(question: str, path: str | None, file_pattern: str = "", record: dict | None = None) -> list[dict]:
     """Embed the question and search by meaning; one function, so both steps run in the same thread."""
-    return dense(embed([question], "query")[0], path, file_pattern)
+    record = {} if record is None else record
+    started = time.monotonic()
+    vector = embed([question], "query")[0]
+    record["embed_ms"] = milliseconds(started)
+    started = time.monotonic()
+    rows = dense(vector, path, file_pattern)
+    record["dense_ms"] = milliseconds(started)
+    return rows
+
+
+def keyword_for(question: str, path: str | None, file_pattern: str, record: dict) -> list[dict]:
+    started = time.monotonic()
+    rows = keyword(question, path, file_pattern)
+    record["keyword_ms"] = milliseconds(started)
+    return rows
+
+
+def brief(chunk: dict, score: str) -> dict:
+    """A chunk as Inspect lists it: where it's from and one score, plus its ranks once fused."""
+    shown = {"source": source_line(chunk), score: round(chunk[score], 4)}
+    if "ranks" in chunk:
+        shown["ranks"] = chunk["ranks"]
+    return shown
+
+
+def milliseconds(started: float) -> int:
+    return round((time.monotonic() - started) * 1000)
 
 
 def fuse(lists: dict[str, list[dict]]) -> list[dict]:

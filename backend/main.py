@@ -241,6 +241,7 @@ def inspect(session_id: str = "default") -> list[dict]:
             "recall_ms": turn.get("recall_ms"),
             "memory_changes": turn.get("memory_changes", []),
             "memories_left_out": turn.get("memories_left_out", []),
+            "searches": turn.get("searches", []),
         }
         for turn in turns.all_turns(session_id)
     ]

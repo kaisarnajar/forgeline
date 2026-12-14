@@ -34,6 +34,26 @@ type RecalledMemory = {
 
 type MemoryChange = { op: string; text: string; old: string };
 
+type RankedChunk = { source: string; similarity?: number; rank?: number; score?: number; ranks?: Record<string, number> };
+
+type DocSearch = {
+  query: string;
+  path: string;
+  file_pattern: string;
+  room: number; // tokens the results could take
+  dense: RankedChunk[]; // top 10 of each list
+  keyword: RankedChunk[];
+  fused: RankedChunk[];
+  chunks: RankedChunk[]; // what the model got
+  found: number; // chunks wanted before the room was applied
+  too_weak: number; // dense hits under the minimum similarity
+  tokens: number;
+  embed_ms: number;
+  dense_ms: number;
+  keyword_ms: number;
+  total_ms: number;
+};
+
 export type Turn = {
   time: string;
   user: string;
@@ -42,11 +62,13 @@ export type Turn = {
   recall_ms?: number;
   memory_changes?: MemoryChange[]; // saved by extraction after the reply
   memories_left_out?: string[]; // they gave orders, so they weren't used
+  searches?: DocSearch[]; // search_docs calls, by any agent
 };
 
-export type Selection = { turn: number; step: number }; // step MEMORY_ROW = the turn's Memory row
+export type Selection = { turn: number; step: number }; // step MEMORY_ROW or SEARCH_ROW = those rows
 
 const MEMORY_ROW = -2; // not -1, which an empty turn already gives as "the newest call"
+const SEARCH_ROW = -3;
 
 function Entry({ kind, title, children }: { kind: string; title: string; children?: ReactNode }) {
   return (
@@ -300,6 +322,70 @@ function MemoryDetails({ turn }: { turn: Turn }) {
   );
 }
 
+function searchSummary(turn: Turn) {
+  const searches = turn.searches ?? [];
+  if (!searches.length) return "";
+  const chunks = searches.reduce((sum, search) => sum + search.chunks.length, 0);
+  return `${searches.length} ${searches.length === 1 ? "search" : "searches"} · ${chunks} chunks`;
+}
+
+function searchTitle(search: DocSearch) {
+  const filters = [search.path && `in ${search.path}`, search.file_pattern && `matching ${search.file_pattern}`];
+  const where = filters.filter(Boolean).join(" ");
+  return `"${search.query}"${where ? ` ${where}` : ""} · ${search.chunks.length} of ${search.found} chunks · ${search.tokens.toLocaleString()} tokens · ${search.total_ms} ms`;
+}
+
+function RankedList({ title, chunks, show }: { title: string; chunks: RankedChunk[]; show: (chunk: RankedChunk) => string }) {
+  return (
+    <details className="inspect-reasoning">
+      <summary>
+        {title} ({chunks.length})
+      </summary>
+      <ol className="memory-list">
+        {chunks.map((chunk, i) => (
+          <li key={i}>
+            {chunk.source}
+            <span className="memory-scores">{show(chunk)}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function fusedScore(chunk: RankedChunk) {
+  const ranks = Object.entries(chunk.ranks ?? {}).map(([list, rank]) => `${list} #${rank}`);
+  return `RRF ${chunk.score?.toFixed(4)} · ${ranks.join(" · ")}`;
+}
+
+function SearchDetails({ turn }: { turn: Turn }) {
+  return (
+    <>
+      {(turn.searches ?? []).map((search, i) => (
+        <Entry key={i} kind="request" title={searchTitle(search)}>
+          <ol className="memory-list">
+            {search.chunks.map((chunk, n) => (
+              <li key={n}>
+                {chunk.source}
+                <span className="memory-scores">{fusedScore(chunk)}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="inspect-about">
+            Embed {search.embed_ms} ms · dense search {search.dense_ms} ms · keyword search {search.keyword_ms} ms (the two
+            run together) · room {search.room.toLocaleString()} tokens
+            {search.too_weak > 0 && ` · ${search.too_weak} dense hits under the minimum similarity`}
+            {search.chunks.length < search.found && ` · ${search.found - search.chunks.length} didn't fit the room`}
+          </p>
+          <RankedList title="Dense (meaning)" chunks={search.dense} show={(c) => `similarity ${c.similarity?.toFixed(3)}`} />
+          <RankedList title="Keyword" chunks={search.keyword} show={(c) => `rank ${c.rank?.toFixed(3)}`} />
+          <RankedList title="Merged (RRF)" chunks={search.fused} show={fusedScore} />
+        </Entry>
+      ))}
+    </>
+  );
+}
+
 export default function Inspector({
   turns,
   selected,
@@ -346,6 +432,20 @@ export default function Inspector({
                 </span>
               </button>
             )}
+            {searchSummary(t) && (
+              <button
+                type="button"
+                ref={ti === current.turn && current.step === SEARCH_ROW ? activeRef : undefined}
+                className={`inspector-call memory ${ti === current.turn && current.step === SEARCH_ROW ? "active" : ""}`}
+                onClick={() => onSelect({ turn: ti, step: SEARCH_ROW })}
+              >
+                <span className="inspector-dot" />
+                <span className="inspector-call-text">
+                  <span>Document search</span>
+                  <span className="inspector-outcome">{searchSummary(t)}</span>
+                </span>
+              </button>
+            )}
             {t.steps.map((_, si) => {
               const { kind, label, outcome, tokens } = describe(t, si);
               const active = ti === current.turn && si === current.step;
@@ -375,6 +475,11 @@ export default function Inspector({
           <>
             <h3>Memory</h3>
             <MemoryDetails turn={turn} />
+          </>
+        ) : current.step === SEARCH_ROW ? (
+          <>
+            <h3>Document search</h3>
+            <SearchDetails turn={turn} />
           </>
         ) : !step ? (
           <p className="inspect-about">Waiting for the first model call...</p>

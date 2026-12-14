@@ -15,16 +15,24 @@ live: dict[str, list[dict]] = {}
 class Steps(list):
     """A turn's model calls. Adding one saves the turn, so a crash mid-reply loses at most the call in progress."""
 
-    def __init__(self, on_change):
+    def __init__(self, on_change, searches: list[dict]):
         super().__init__()
         self.on_change = on_change
+        self.searches = searches  # document searches go here, so code reading model calls never meets one
 
     def append(self, step: dict) -> None:
-        super().append(step)
+        if "search" in step:
+            self.searches.append(step["search"])
+        else:
+            super().append(step)
         self.on_change()  # the calls before this one have finished
 
     def extend(self, steps) -> None:  # a sub agent's calls, added when it finishes
-        super().extend(steps)
+        for step in steps:
+            if "search" in step:
+                self.searches.append(step["search"])
+            else:
+                super().append(step)
         self.on_change()
 
 
@@ -37,7 +45,8 @@ def new_turn(session_id: str, user: str) -> dict:
     last = max([row["last"] or 0] + [turn["number"] for turn in live.get(session_id, [])])
     now = datetime.now()
     turn = {"number": last + 1, "time": now.strftime("%H:%M:%S"), "started_at": now.astimezone(timezone.utc).isoformat(), "user": user}
-    turn["steps"] = Steps(lambda: save(session_id, turn))
+    turn["searches"] = []
+    turn["steps"] = Steps(lambda: save(session_id, turn), turn["searches"])
     live.setdefault(session_id, []).append(turn)
     return turn
 

@@ -122,7 +122,7 @@ def agent_loop(
         if name == "search_memory":
             result = recall.search_memory(arguments)
         elif name == "search_docs":  # here, as only the loop knows how full the conversation is
-            result = search_docs_call(arguments, messages, schemas + list(loaded.values()))
+            result = search_docs_call(arguments, messages, schemas + list(loaded.values()), steps)
         else:
             result = tools.run(name, arguments)
         if stall_limit and name in WEB_TOOLS:

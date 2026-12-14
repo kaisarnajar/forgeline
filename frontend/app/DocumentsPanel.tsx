@@ -10,6 +10,14 @@ type AttachedDocument = {
   chunks: number;
 };
 
+type IndexStatus = {
+  state: string; // "not started", "indexing", "waiting" or "ready"
+  done: number;
+  total: number;
+  problem: string;
+  skipped: Record<string, string>; // path: why it couldn't be read
+};
+
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -19,6 +27,7 @@ export default function DocumentsPanel({ open, onClose }: Props) {
   const [documents, setDocuments] = useState<AttachedDocument[] | null>(null); // null = loading
   const [notice, setNotice] = useState("");
   const [toDelete, setToDelete] = useState<AttachedDocument | null>(null);
+  const [status, setStatus] = useState<IndexStatus | null>(null);
 
   useEffect(() => {
     if (open) load();
@@ -30,6 +39,8 @@ export default function DocumentsPanel({ open, onClose }: Props) {
       const response = await fetch("/documents");
       if (!response.ok) throw new Error((await response.json()).detail);
       setDocuments(await response.json());
+      const statusResponse = await fetch("/index/status");
+      if (statusResponse.ok) setStatus(await statusResponse.json());
     } catch (error) {
       setNotice(errorText(error));
     }
@@ -61,6 +72,8 @@ export default function DocumentsPanel({ open, onClose }: Props) {
         </div>
         <div className="settings-body">
           <p className="settings-help">Attached documents are saved in the workspace&apos;s documents/ folder.</p>
+          {status && <p className="settings-help">{statusText(status)}</p>}
+          {status?.problem && <p className="settings-warning">{status.problem}</p>}
           {notice && <p className="settings-warning">{notice}</p>}
           {documents?.length === 0 && <p className="settings-help">No documents yet. Attach one with the paperclip.</p>}
           {documents && documents.length > 0 && (
@@ -101,4 +114,12 @@ function sizeText(bytes: number) {
   if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
   if (bytes >= 1000) return `${Math.round(bytes / 1000)} KB`;
   return `${bytes} bytes`;
+}
+
+function statusText(status: IndexStatus) {
+  const skipped = Object.keys(status.skipped).length;
+  const unread = skipped ? ` · ${skipped} couldn't be read` : "";
+  if (status.state === "ready") return `Search index ready: ${status.total} workspace files${unread}.`;
+  if (status.state === "not started") return "Search index is off.";
+  return `Indexing workspace files: ${status.done} of ${status.total}${unread}…`;
 }

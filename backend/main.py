@@ -10,8 +10,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend import (
-    approvals, chats, db, documents, forgetting, hooks, images, jobs, mcp_client, memories, model, recall, remember, research,
-    settings, team, turns,
+    approvals, chats, db, doc_index, documents, forgetting, hooks, images, jobs, mcp_client, memories, model, recall,
+    remember, research, settings, team, turns,
 )
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, compact, kept_from, summary_message
@@ -31,6 +31,7 @@ async def lifespan(app: FastAPI):
     db.create_tables()  # fails here, not in the middle of a chat, if the database isn't running
     jobs.fail_unfinished()  # jobs left running have no worker any more
     forgetting.forget_daily()
+    doc_index.start_indexing()
     yield
     mcp_client.close()  # stops the stdio MCP servers along with the backend
 
@@ -333,6 +334,11 @@ def list_memories(scope: str | None = None, category: str | None = None) -> list
 @app.get("/documents")
 def list_documents() -> list[dict]:
     return documents.listing()
+
+
+@app.get("/index/status")
+def index_status() -> dict:
+    return doc_index.index_status
 
 
 @app.delete("/documents/{name}")

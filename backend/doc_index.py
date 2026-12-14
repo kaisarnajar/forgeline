@@ -4,6 +4,8 @@ import hashlib
 import logging
 import os
 import re
+import threading
+import time
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from fnmatch import fnmatch
@@ -29,6 +31,7 @@ LOCKFILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", 
              "composer.lock", "Gemfile.lock", "uv.lock", "go.sum"}
 GENERATED = ["*.min.js", "*.min.css", "*.map", "*.pyc"]  # they repeat words and would win searches unfairly
 EMBED_BATCH = 32
+RETRY_WAIT = 30  # seconds between tries while the embedding service is down
 NAME_PUNCTUATION = re.compile(r"[/._\-]")  # Postgres keeps "docs/leave-policy.md" as one word
 SUMMARY_INPUT_TOKENS = 2000  # the start of a file says what it is; reading all of it costs more for little gain
 # Narrower than the memory layer's list: files often say "password: str" or "salary", and those must stay searchable.
@@ -39,6 +42,8 @@ FILE_SECRETS = [
 ]
 CARD_NUMBER = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
 log = logging.getLogger(__name__)
+# What the Documents page shows; one indexing thread writes it.
+index_status = {"state": "not started", "done": 0, "total": 0, "problem": "", "skipped": {}}
 SECRETS = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", ".netrc", ".npmrc"]
 
 
@@ -83,9 +88,55 @@ def file_summary(path: str, text: str) -> str:
     return " ".join(reply.split())
 
 
+def start_indexing() -> None:
+    """Index the workspace in a background thread, so start-up doesn't wait for it."""
+    if settings.get("rag"):
+        threading.Thread(target=index_all, daemon=True).start()
+
+
+def index_all() -> None:
+    """Bring the index in line with the workspace: new and changed files indexed, vanished ones dropped."""
+    files = list(indexable_files(WORKSPACE))
+    index_status.update(state="indexing", done=0, total=len(files), problem="", skipped={})
+    for path in files:
+        index_with_retry(path)
+        index_status["done"] += 1
+    present = {relative_path(path) for path in files}
+    for relative in indexed_paths():
+        if relative not in present:
+            drop_file(relative)
+    index_status["state"] = "ready"
+
+
+def index_with_retry(path: Path) -> None:
+    """Index one file, waiting while the embedding service is down; a file that can't be read is skipped."""
+    while True:
+        try:
+            index_file(path)
+            return
+        except (ValueError, OSError) as error:
+            index_status["skipped"][relative_path(path)] = str(error)
+            drop_file(relative_path(path))
+            return
+        except httpx.HTTPError:
+            index_status.update(state="waiting", problem="Can't reach the embedding service; trying again every 30 s.")
+            time.sleep(RETRY_WAIT)
+            index_status.update(state="indexing", problem="")
+
+
+def relative_path(path: Path) -> str:
+    return path.relative_to(WORKSPACE).as_posix()
+
+
+def indexed_paths() -> list[str]:
+    with db.connect() as connection:
+        rows = connection.execute("SELECT DISTINCT path FROM chunks WHERE workspace = %s", (str(WORKSPACE),)).fetchall()
+    return [row["path"] for row in rows]
+
+
 def index_file(path: Path) -> bool:
     """Chunk, embed and store one workspace file; False when it hasn't changed since it was indexed."""
-    relative = path.relative_to(WORKSPACE).as_posix()
+    relative = relative_path(path)
     file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
     if stored_file_hash(relative) == file_hash:
         return False

@@ -32,6 +32,7 @@ LOCKFILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", 
              "composer.lock", "Gemfile.lock", "uv.lock", "go.sum"}
 GENERATED = ["*.min.js", "*.min.css", "*.map", "*.pyc"]  # they repeat words and would win searches unfairly
 EMBED_BATCH = 32
+EMBED_DIMENSIONS = 768  # the size of chunks.embedding in schema.sql
 RETRY_WAIT = 30  # seconds between tries while the embedding service is down
 SCAN_EVERY = 60  # seconds; keeps edits made outside Forgeline searchable well within 5 minutes
 NAME_PUNCTUATION = re.compile(r"[/._\-]")  # Postgres keeps "docs/leave-policy.md" as one word
@@ -134,6 +135,7 @@ def scan_worker() -> None:
 
 def scan() -> None:
     """Catch edits made outside Forgeline (an editor, git, a copied file) and check chunks the side model missed."""
+    index_status["problem"] = ""
     present = set()
     for path in indexable_files(WORKSPACE):
         relative = relative_path(path)
@@ -146,7 +148,44 @@ def scan() -> None:
         if relative not in present:
             indexed_mtimes.pop(relative)
             drop_file(relative)
+    index_status.update(done=len(present), total=len(present))
+    reembed_stale(len(present))
     score_unchecked()
+
+
+def reembed_stale(file_count: int) -> None:
+    """Re-index files embedded with another model, so search, which only uses the current model's rows, finds them."""
+    paths = stale_paths()
+    if not paths:
+        return
+    try:
+        size = len(embed(["dimension check"], "document")[0])
+    except httpx.HTTPError:
+        return  # tried again at the next scan
+    if size != EMBED_DIMENSIONS:
+        index_status["problem"] = (f"The embedding model gives {size} numbers per vector; the index needs "
+                                   f"{EMBED_DIMENSIONS}. Pick a model with {EMBED_DIMENSIONS}.")
+        return
+    index_status.update(state="indexing", done=0, total=len(paths))
+    try:
+        for relative in paths:
+            path = WORKSPACE / relative
+            if path.is_file():
+                index_with_retry(path)
+            else:
+                drop_file(relative)
+            index_status["done"] += 1
+    finally:
+        index_status.update(state="ready", done=file_count, total=file_count)
+
+
+def stale_paths() -> list[str]:
+    with db.connect() as connection:
+        rows = connection.execute(
+            "SELECT DISTINCT path FROM chunks WHERE workspace = %s AND embed_model IS DISTINCT FROM %s",
+            (str(WORKSPACE), settings.get("embedding_model")),
+        ).fetchall()
+    return [row["path"] for row in rows]
 
 
 def in_index_scope(path: Path) -> bool:

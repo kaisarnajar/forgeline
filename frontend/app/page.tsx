@@ -37,6 +37,7 @@ export default function ChatPage() {
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const unsaved = useRef(false);
   const [toDelete, setToDelete] = useState<ChatSummary | null>(null);
+  const [forgetToo, setForgetToo] = useState(false); // the delete dialog's "Also forget" box
 
   // Finished job reports wait here until the main agent is free.
   const [inbox, setInbox] = useState<{ job: number; report: string }[]>([]);
@@ -308,9 +309,13 @@ export default function ChatPage() {
 
   async function removeChat(chat: ChatSummary) {
     setToDelete(null);
-    await deleteChat(chat.id);
+    const forgotten = await deleteChat(chat.id, forgetToo);
     if (chat.id === sessionId) showChat(crypto.randomUUID(), []);
     refreshChats();
+    if (forgetToo) {
+      addMessage("info", `Forgot ${forgotten} ${forgotten === 1 ? "memory" : "memories"} learned in that chat.`);
+      setMemoryVersion((version) => version + 1);
+    }
   }
 
   // A chat's session id is also its id in the sidebar and in Inspect.
@@ -613,14 +618,22 @@ export default function ChatPage() {
         onNew={clearChat}
         onOpen={openChat}
         onPin={togglePin}
-        onDelete={setToDelete}
+        onDelete={(chat) => {
+          setForgetToo(false);
+          setToDelete(chat);
+        }}
       />
       <ConfirmDialog
         open={toDelete !== null}
         title="Delete chat?"
-        message={`"${toDelete?.title ?? ""}" will be deleted. This can't be undone. What Forgeline learned in it stays in memory: see the Memory page to change it.`}
+        message={`"${toDelete?.title ?? ""}" will be deleted. This can't be undone. ${
+          forgetToo
+            ? "What Forgeline learned in it will be forgotten too."
+            : "What Forgeline learned in it stays in memory: see the Memory page to change it."
+        }`}
         confirmLabel="Delete"
         danger
+        option={{ label: "Also forget what I learned in this chat", checked: forgetToo, onChange: setForgetToo }}
         onConfirm={() => toDelete && removeChat(toDelete)}
         onCancel={() => setToDelete(null)}
       />

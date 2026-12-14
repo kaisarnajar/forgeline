@@ -264,13 +264,14 @@ def pin_chat(chat_id: str, pin: Pin) -> dict:
 
 
 @app.delete("/chats/{chat_id}")
-def delete_chat(chat_id: str) -> dict:
+def delete_chat(chat_id: str, forget: bool = False) -> dict:
+    forgotten = memories.delete_from_chat(memory_scopes(None), chat_id, "user") if forget else 0
     chats.delete(chat_id)
     turns.delete(chat_id)
     jobs.delete(chat_id)
     team.delete(chat_id)
     approvals.deny_all(chat_id)
-    return {"ok": True}
+    return {"ok": True, "forgotten": forgotten}
 
 
 @app.get("/memory/changes")

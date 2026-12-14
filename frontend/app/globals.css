@@ -1503,6 +1503,14 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+.confirm-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 0.9rem;
+}
+
 .confirm-buttons {
   display: flex;
   justify-content: flex-end;

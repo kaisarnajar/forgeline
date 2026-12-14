@@ -6,12 +6,13 @@ type Props = {
   message: string;
   confirmLabel: string;
   danger?: boolean;
+  option?: { label: string; checked: boolean; onChange: (checked: boolean) => void }; // an extra checkbox
   onConfirm: () => void;
   onCancel: () => void;
 };
 
 // <dialog> gives us Escape to cancel, focus kept inside, and the dimmed page.
-export default function ConfirmDialog({ open, title, message, confirmLabel, danger, onConfirm, onCancel }: Props) {
+export default function ConfirmDialog({ open, title, message, confirmLabel, danger, option, onConfirm, onCancel }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -33,6 +34,12 @@ export default function ConfirmDialog({ open, title, message, confirmLabel, dang
       <div className="confirm-body">
         <h2>{title}</h2>
         <p>{message}</p>
+        {option && (
+          <label className="confirm-option">
+            <input type="checkbox" checked={option.checked} onChange={(event) => option.onChange(event.target.checked)} />
+            {option.label}
+          </label>
+        )}
         <div className="confirm-buttons">
           <button type="button" className="ghost" onClick={onCancel}>
             Cancel

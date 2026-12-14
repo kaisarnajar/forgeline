@@ -120,6 +120,8 @@ export async function pinChat(id: string, pinned: boolean) {
   });
 }
 
-export async function deleteChat(id: string) {
-  await fetch(`/chats/${id}`, { method: "DELETE" });
+// forget: also delete the memories first learned in this chat; returns how many went.
+export async function deleteChat(id: string, forget = false): Promise<number> {
+  const response = await fetch(`/chats/${id}${forget ? "?forget=true" : ""}`, { method: "DELETE" });
+  return (await response.json()).forgotten ?? 0;
 }

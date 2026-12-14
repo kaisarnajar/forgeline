@@ -176,6 +176,18 @@ def delete_all(scopes: list[str], actor: str) -> int:
     return len(removed)
 
 
+def delete_from_chat(scopes: list[str], chat_id: str, actor: str) -> int:
+    """Delete the memories first learned in this chat and log each; returns how many."""
+    with db.connect() as connection:
+        removed = connection.execute(
+            "DELETE FROM memories WHERE source_chat = %s AND scope = ANY(%s) RETURNING id, scope, text",
+            (chat_id, scopes),
+        ).fetchall()
+        for memory in removed:
+            log(connection, memory["scope"], "DELETE", actor, memory["id"], old_text=memory["text"], source_chat=chat_id)
+    return len(removed)
+
+
 def touch(scopes: list[str], ids: list[int]) -> None:
     """Mark memories as just used, for recency."""
     with db.connect() as connection:

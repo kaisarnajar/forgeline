@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend import db
-from backend.doc_index import DOCUMENT_SUFFIXES, MAX_DOCUMENT_BYTES, MAX_TEXT_BYTES
+from backend.doc_index import DOCUMENT_SUFFIXES, MAX_DOCUMENT_BYTES, MAX_TEXT_BYTES, drop_file
 from backend.parsing import KINDS
 from backend.workspace import WORKSPACE
 
@@ -65,10 +65,7 @@ def delete(name: str) -> None:
     path = FOLDER / name
     if Path(name).name != name or not path.is_file():
         raise ValueError(f"No attached document is called {name}.")
-    with db.connect() as connection:
-        connection.execute(
-            "DELETE FROM chunks WHERE workspace = %s AND path = %s", (str(WORKSPACE), str(path.relative_to(WORKSPACE)))
-        )
+    drop_file(path.relative_to(WORKSPACE).as_posix())
     path.unlink()
 
 

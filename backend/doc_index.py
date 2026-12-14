@@ -1,16 +1,23 @@
 """The document index: which workspace files are searched, cut into chunks with vectors."""
 
+import hashlib
 import os
+import re
 from collections.abc import Iterator
+from datetime import datetime, timezone
 from fnmatch import fnmatch
 from pathlib import Path
 
 import httpx
 
-from backend.chunking import CHARS_PER_TOKEN
+from backend import db, settings
+from backend.chunking import CHARS_PER_TOKEN, structured, with_header
+from backend.embeddings import embed
+from backend.memories import as_vector
 from backend.model import ask_model
+from backend.parsing import parse
 from backend.prompts import FILE_SUMMARY_PROMPT
-from backend.workspace import SKIPPED_FOLDERS
+from backend.workspace import SKIPPED_FOLDERS, WORKSPACE
 
 MAX_TEXT_BYTES = 200_000  # bigger text files are mostly data or generated
 MAX_DOCUMENT_BYTES = 20_000_000
@@ -18,6 +25,8 @@ DOCUMENT_SUFFIXES = {".pdf", ".docx"}
 LOCKFILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "Pipfile.lock", "Cargo.lock",
              "composer.lock", "Gemfile.lock", "uv.lock", "go.sum"}
 GENERATED = ["*.min.js", "*.min.css", "*.map", "*.pyc"]  # they repeat words and would win searches unfairly
+EMBED_BATCH = 32
+NAME_PUNCTUATION = re.compile(r"[/._\-]")  # Postgres keeps "docs/leave-policy.md" as one word
 SUMMARY_INPUT_TOKENS = 2000  # the start of a file says what it is; reading all of it costs more for little gain
 SECRETS = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", ".netrc", ".npmrc"]
 
@@ -61,3 +70,101 @@ def file_summary(path: str, text: str) -> str:
     except httpx.HTTPError:
         return ""  # chunks are still useful without it
     return " ".join(reply.split())
+
+
+def index_file(path: Path) -> bool:
+    """Chunk, embed and store one workspace file; False when it hasn't changed since it was indexed."""
+    relative = path.relative_to(WORKSPACE).as_posix()
+    file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+    if stored_file_hash(relative) == file_hash:
+        return False
+    chunks = file_chunks(path, relative)
+    vectors = chunk_vectors(chunks)
+    modified = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    save_chunks(relative, chunks, vectors, file_hash, modified)
+    return True
+
+
+def drop_file(relative: str) -> None:
+    with db.connect() as connection:
+        connection.execute("DELETE FROM chunks WHERE workspace = %s AND path = %s", (str(WORKSPACE), relative))
+
+
+def stored_file_hash(relative: str) -> str | None:
+    """The hash the file had when indexed with the current embedding model, if it was."""
+    with db.connect() as connection:
+        row = connection.execute(
+            "SELECT file_hash FROM chunks WHERE workspace = %s AND path = %s AND embed_model = %s LIMIT 1",
+            (str(WORKSPACE), relative, settings.get("embedding_model")),
+        ).fetchone()
+    return row["file_hash"] if row else None
+
+
+def file_chunks(path: Path, relative: str) -> list[dict]:
+    parsed = parse(path)
+    summary = ""
+    if parsed["pieces"] and settings.get("rag_file_summary"):
+        summary = file_summary(relative, "".join(piece["text"] for piece in parsed["pieces"]))
+    chunks = []
+    for piece in parsed["pieces"]:
+        for chunk in structured(piece, parsed["kind"]):
+            chunk = with_header(chunk, relative, summary)
+            chunk["kind"] = parsed["kind"]
+            chunk["hash"] = hashlib.sha256(searchable(chunk).encode()).hexdigest()
+            chunks.append(chunk)
+    return chunks
+
+
+def searchable(chunk: dict) -> str:
+    """What is embedded and keyword-indexed: the header too, so its file and section names match."""
+    return chunk["header"] + "\n" + chunk["text"]
+
+
+def keyword_text(chunk: dict) -> str:
+    """The searchable text with the header's names split into words, so "leave policy" matches leave-policy.md."""
+    return searchable(chunk) + "\n" + NAME_PUNCTUATION.sub(" ", chunk["header"])
+
+
+def chunk_vectors(chunks: list[dict]) -> list[str]:
+    """A vector per chunk; text already embedded with this model reuses its vector instead of a new call."""
+    vectors = stored_vectors([chunk["hash"] for chunk in chunks])
+    new = {}
+    for chunk in chunks:
+        if chunk["hash"] not in vectors:
+            new[chunk["hash"]] = searchable(chunk)
+    hashes = list(new)
+    for start in range(0, len(hashes), EMBED_BATCH):
+        batch = hashes[start:start + EMBED_BATCH]
+        for text_hash, vector in zip(batch, embed([new[h] for h in batch], "document")):
+            vectors[text_hash] = as_vector(vector)
+    return [vectors[chunk["hash"]] for chunk in chunks]
+
+
+def stored_vectors(hashes: list[str]) -> dict[str, str]:
+    with db.connect() as connection:
+        rows = connection.execute(
+            """SELECT DISTINCT ON (text_hash) text_hash, embedding::text AS vector FROM chunks
+               WHERE workspace = %s AND text_hash = ANY(%s) AND embed_model = %s""",
+            (str(WORKSPACE), hashes, settings.get("embedding_model")),
+        ).fetchall()
+    return {row["text_hash"]: row["vector"] for row in rows}
+
+
+def save_chunks(relative: str, chunks: list[dict], vectors: list[str], file_hash: str, modified: datetime) -> None:
+    """Replace the file's rows in one transaction, so a search never sees it half indexed."""
+    source = "attached" if relative.startswith("documents/") else "workspace"
+    rows = []
+    for chunk, vector in zip(chunks, vectors):
+        rows.append((
+            str(WORKSPACE), relative, source, chunk["start_line"], chunk["end_line"], chunk["page"],
+            chunk["symbol"], chunk["section"], chunk["kind"], chunk["text"], chunk["hash"], file_hash, modified,
+            vector, settings.get("embedding_model"), keyword_text(chunk),
+        ))
+    with db.connect() as connection:
+        connection.execute("DELETE FROM chunks WHERE workspace = %s AND path = %s", (str(WORKSPACE), relative))
+        connection.cursor().executemany(
+            """INSERT INTO chunks (workspace, path, source, start_line, end_line, page, symbol, section, kind, text,
+                                   text_hash, file_hash, file_mtime, embedding, embed_model, keywords)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s, to_tsvector('english', %s))""",
+            rows,
+        )

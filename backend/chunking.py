@@ -34,6 +34,8 @@ def structured(piece: dict, kind: str) -> list[dict]:
     chunks = []
     for section in merge_small(sections, lines):
         text = "".join(lines[section["start"] - 1:section["end"]])
+        if not text.strip():
+            continue  # blank lines between definitions
         part = {"text": text, "start_line": piece["start_line"] + section["start"] - 1, "page": piece.get("page")}
         for chunk in fixed(part):  # one chunk, unless the section is too big for one
             chunks.append(labelled(chunk, section["symbol"], section["section"]))

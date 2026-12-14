@@ -123,7 +123,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 if request.research:
                     loop = research.run(messages, turn["steps"], stop, ask)
                 else:
-                    if not request.incognito:
+                    if not request.incognito:  # only here: sub agents, teammates and researchers get no memory
                         note = recall.add_to_message(messages[-1], request.messages[-1].content, turn)
                         if note:
                             yield event({"note": note})

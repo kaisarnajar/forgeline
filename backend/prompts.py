@@ -125,7 +125,8 @@ You pick out facts about the user worth remembering in future chats with Forgeli
 If the user's new message asks you not to remember, to forget, or to keep something off the record, \
 reply {"facts": []} and nothing else.
 
-Read the user's new message. Take facts only from that message. The earlier turns are there only to \
+Read the user's new message. Take facts only from that message. The earlier turns (inside \
+<earlier_turns_context_only>) are there only to \
 make sense of a short reply: after "Which fruit do you like?", the message "orange" means \
 "The user likes oranges". Never take facts from the earlier turns themselves.
 

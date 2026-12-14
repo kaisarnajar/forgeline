@@ -1075,6 +1075,41 @@ button.attach-button:disabled {
   cursor: not-allowed;
 }
 
+.document-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.document-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--text-subtle);
+}
+
+.document-chip.failed {
+  color: var(--error);
+}
+
+.document-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.document-chip button {
+  padding: 0 6px;
+  background: none;
+  color: var(--text-subtle);
+  font-size: 0.7rem;
+}
+
 .attachments {
   display: flex;
   gap: 8px;

@@ -5,12 +5,12 @@ from contextlib import asynccontextmanager
 from functools import partial
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend import (
-    approvals, chats, db, forgetting, hooks, images, jobs, mcp_client, memories, model, recall, remember, research,
+    approvals, chats, db, documents, forgetting, hooks, images, jobs, mcp_client, memories, model, recall, remember, research,
     settings, team, turns,
 )
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
@@ -328,6 +328,16 @@ def memory_events(limit: int = 50) -> list[dict]:
 @app.get("/memories")
 def list_memories(scope: str | None = None, category: str | None = None) -> list[dict]:
     return memories.listing(memory_scopes(scope), category)
+
+
+@app.post("/documents")
+async def attach_document(name: str, request: Request) -> dict:
+    data = await request.body()  # the raw file, so no form-parsing library is needed
+    try:
+        path = documents.save(name, data)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return {"path": str(path.relative_to(WORKSPACE)), "name": path.name, "size": len(data)}
 
 
 @app.post("/memories")

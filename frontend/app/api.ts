@@ -18,6 +18,14 @@ export async function deleteJson(url: string) {
   return data;
 }
 
+// Attached documents go up as the raw file, so the backend needs no form parser.
+export async function uploadDocument(file: File): Promise<{ name: string; path: string }> {
+  const response = await fetch(`/documents?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+  const data = await response.json().catch(() => ({ detail: `Upload failed (${response.status}).` }));
+  if (!response.ok) throw new Error(data.detail);
+  return data;
+}
+
 // SSE: "data: {json}" blocks separated by a blank line.
 export async function streamChat(body: unknown, onEvent: (data: any) => void, signal?: AbortSignal) {
   const response = await fetch("/chat", {

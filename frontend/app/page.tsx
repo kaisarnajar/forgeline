@@ -2,8 +2,9 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import ApprovalCards from "./ApprovalCards";
-import { deleteChat, describeHook, describeMemory, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory } from "./api";
+import { deleteChat, describeHook, describeMemory, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory, uploadDocument } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
+import { attachTitle, DOCUMENT_TYPES, DocumentChip } from "./documents";
 import Header from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
 import InspectPanel from "./InspectPanel";
@@ -69,6 +70,8 @@ export default function ChatPage() {
   const [incognito, setIncognito] = useState(false); // nothing is recalled from memory or saved to it
   const [attachments, setAttachments] = useState<string[]>([]); // images for the next message, as data URLs
   const [canSeeImages, setCanSeeImages] = useState(false); // some model here can read images
+  const [canAttachDocuments, setCanAttachDocuments] = useState(false); // document search is on in Settings
+  const [documentChips, setDocumentChips] = useState<DocumentChip[]>([]); // documents attached since the last message
   const fileInput = useRef<HTMLInputElement>(null);
   const answered = useRef(new Set<number>()); // so a poll in flight doesn't bring a card back
 
@@ -85,6 +88,7 @@ export default function ChatPage() {
     const images = attachments;
     setInput("");
     setAttachments([]);
+    setDocumentChips((prev) => prev.filter((chip) => chip.status === "saving…"));
     // "/plan <task>" plans the task first, then does it step by step.
     if (text.startsWith("/plan ")) sendMessage(text.slice(6).trim(), true, false, false, images);
     else if (text.startsWith("/research ")) sendMessage(text.slice(10).trim(), false, false, true, images);
@@ -245,6 +249,30 @@ export default function ChatPage() {
   }
 
   // Pasted, dropped or picked files: the images are shrunk and wait under the box until the message is sent.
+  // Images go with the next message; documents are saved into the workspace for search.
+  function addFiles(files: File[]) {
+    addImages(files);
+    const others = files.filter((file) => !file.type.startsWith("image/"));
+    if (others.length && !canAttachDocuments) {
+      addMessage("info", "Attaching documents needs Search documents on in Settings.");
+      return;
+    }
+    others.forEach(attachDocument);
+  }
+
+  async function attachDocument(file: File) {
+    const id = `${file.name}-${Date.now()}-${Math.random()}`;
+    setDocumentChips((prev) => [...prev, { id, name: file.name, status: "saving…" }]);
+    const update = (chip: Partial<DocumentChip>) =>
+      setDocumentChips((prev) => prev.map((c) => (c.id === id ? { ...c, ...chip } : c)));
+    try {
+      const saved = await uploadDocument(file);
+      update({ name: saved.name, status: "saved", path: saved.path });
+    } catch (error) {
+      update({ status: error instanceof Error ? error.message : String(error), failed: true });
+    }
+  }
+
   async function addImages(files: File[]) {
     const pictures = files.filter((file) => file.type.startsWith("image/"));
     if (pictures.length === 0) return;
@@ -537,6 +565,7 @@ export default function ChatPage() {
     const value = (key: string) => data.settings.find((row) => row.key === key)?.value;
     setCurrentModel(String(value("model") ?? ""));
     setApprovalMode(Boolean(value("approval")));
+    setCanAttachDocuments(Boolean(value("rag")));
     setCanSeeImages(Boolean(data.images));
   }
 
@@ -724,6 +753,22 @@ export default function ChatPage() {
             />
           )}
           {approvals.length > 0 && <ApprovalCards approvals={approvals} onAnswer={answerApproval} />}
+          {documentChips.length > 0 && (
+            <div className="document-chips">
+              {documentChips.map((chip) => (
+                <div key={chip.id} className={`document-chip ${chip.failed ? "failed" : ""}`} title={chip.path}>
+                  <span className="document-name">{chip.name}</span> · {chip.status}
+                  <button
+                    type="button"
+                    aria-label={`Hide ${chip.name}`}
+                    onClick={() => setDocumentChips((prev) => prev.filter((c) => c.id !== chip.id))}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {attachments.length > 0 && (
             <div className="attachments">
               {attachments.map((url, i) => (
@@ -746,7 +791,7 @@ export default function ChatPage() {
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               event.preventDefault();
-              addImages(Array.from(event.dataTransfer.files));
+              addFiles(Array.from(event.dataTransfer.files));
             }}
           >
             <textarea
@@ -772,11 +817,11 @@ export default function ChatPage() {
             <input
               ref={fileInput}
               type="file"
-              accept="image/*"
+              accept={canAttachDocuments ? `image/*,${DOCUMENT_TYPES}` : "image/*"}
               multiple
               hidden
               onChange={(event) => {
-                addImages(Array.from(event.target.files ?? []));
+                addFiles(Array.from(event.target.files ?? []));
                 event.target.value = ""; // so picking the same file again still works
               }}
             />
@@ -784,9 +829,9 @@ export default function ChatPage() {
               type="button"
               className="attach-button"
               onClick={() => fileInput.current?.click()}
-              disabled={!canSeeImages || attachments.length >= MAX_IMAGES}
-              aria-label="Attach images"
-              title={canSeeImages ? "Attach images (or paste or drop them)" : "No model here can read images: set a Vision model in Settings"}
+              disabled={!canSeeImages && !canAttachDocuments}
+              aria-label={canAttachDocuments ? "Attach images or documents" : "Attach images"}
+              title={attachTitle(canSeeImages, canAttachDocuments)}
             >
               <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
                 <path

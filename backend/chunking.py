@@ -40,13 +40,16 @@ def structured(piece: dict, kind: str) -> list[dict]:
     return chunks
 
 
-def with_header(chunk: dict, path: str) -> dict:
-    """The chunk with a one-line header naming where it is, so a search for its file or function finds it."""
+def with_header(chunk: dict, path: str, summary: str = "") -> dict:
+    """The chunk with a header naming where it is (and what the file is about), so searches for those find it."""
     parts = [path]
     if chunk.get("page"):
         parts.append(f"p.{chunk['page']}")
     parts += [label for label in (chunk.get("section"), chunk.get("symbol")) if label]
-    return {**chunk, "header": " · ".join(parts)}
+    header = " · ".join(parts)
+    if summary:
+        header += "\n" + summary
+    return {**chunk, "header": header}
 
 
 def labelled(chunk: dict, symbol: str, section: str) -> dict:

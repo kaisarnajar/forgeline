@@ -5,6 +5,11 @@ from collections.abc import Iterator
 from fnmatch import fnmatch
 from pathlib import Path
 
+import httpx
+
+from backend.chunking import CHARS_PER_TOKEN
+from backend.model import ask_model
+from backend.prompts import FILE_SUMMARY_PROMPT
 from backend.workspace import SKIPPED_FOLDERS
 
 MAX_TEXT_BYTES = 200_000  # bigger text files are mostly data or generated
@@ -13,6 +18,7 @@ DOCUMENT_SUFFIXES = {".pdf", ".docx"}
 LOCKFILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "Pipfile.lock", "Cargo.lock",
              "composer.lock", "Gemfile.lock", "uv.lock", "go.sum"}
 GENERATED = ["*.min.js", "*.min.css", "*.map", "*.pyc"]  # they repeat words and would win searches unfairly
+SUMMARY_INPUT_TOKENS = 2000  # the start of a file says what it is; reading all of it costs more for little gain
 SECRETS = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", ".netrc", ".npmrc"]
 
 
@@ -45,3 +51,13 @@ def is_indexable(path: Path) -> bool:
 def is_binary(path: Path) -> bool:
     with path.open("rb") as file:
         return b"\0" in file.read(8192)
+
+
+def file_summary(path: str, text: str) -> str:
+    """One sentence on what the file is for, or "" when the side model can't be reached."""
+    start = text[:SUMMARY_INPUT_TOKENS * CHARS_PER_TOKEN]
+    try:
+        reply = ask_model(FILE_SUMMARY_PROMPT, f"Path: {path}\n\n{start}", [], "file_summary", temperature=0)
+    except httpx.HTTPError:
+        return ""  # chunks are still useful without it
+    return " ".join(reply.split())

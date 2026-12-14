@@ -121,6 +121,16 @@ period at the end.
 
 Reply with only the title."""
 
+FILE_SUMMARY_PROMPT = """\
+You describe a file for a search index, from its path and the start of its text.
+
+Write one sentence of at most 25 words that says what the file is and what it is for, like \
+"Python module that saves attached documents into the workspace and lists or deletes them." or \
+"Company handbook covering leave, sick days and travel rules." Name the main topics so a search \
+for them finds this file.
+
+Reply with only the sentence."""
+
 SAFETY_PROMPT = """\
 You check messages sent to Forgeline, an AI coding agent that works on files in a \
 sandboxed workspace. Decide whether the user's message asks for something clearly harmful: \

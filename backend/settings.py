@@ -73,6 +73,9 @@ SETTINGS = [
             "Index attached documents and workspace files so answers can search them."),
     Setting("rag_top_k", "FORGELINE_RAG_TOP_K", 6, "int", "Documents", "Chunks per search",
             "The most document chunks one search gives the model; fewer when the context window is tight."),
+    Setting("rag_file_summary", "FORGELINE_RAG_FILE_SUMMARY", False, "bool", "Documents", "Summarize each file",
+            "Add a one-line summary of the file to each of its chunks, so searches match what the file is about. "
+            "One side-model call per file when it is indexed."),
     Setting("workspace", "FORGELINE_WORKSPACE", str(ROOT / "workspace"), "text", "Workspace", "Workspace folder",
             "The only folder the tools can reach.", restart=True),
     Setting("database_url", "FORGELINE_DATABASE_URL", "postgresql://forgeline:forgeline@localhost:5432/forgeline",

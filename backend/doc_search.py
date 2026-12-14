@@ -1,29 +1,62 @@
 """Search over the document index: the chunks nearest a question, and the chunks that share its words."""
 
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 
 from backend import db, settings
+from backend.chunking import tokens
 from backend.embeddings import embed
 from backend.memories import as_vector
+from backend.model import compress_at
 from backend.web import frame
 from backend.workspace import WORKSPACE
 
 COLUMNS = "id, path, source, start_line, end_line, page, symbol, section, kind, text, flagged, safe_score"
 RRF_K = 60  # damps the top ranks, so a chunk both searches like beats one only a single search loves
+SEARCH_RESULT_CAP = 3000  # tokens; about rag_top_k chunks with their source lines
+ANSWER_RESERVE = 500  # tokens kept free for the reply
 WORD = re.compile(r"\w+(?:-\w+)*")  # keeps codes like E-4012 whole; a leading "-" would mean NOT to Postgres
 
 
-def search_docs(query: str, path: str = "", file_pattern: str = "") -> str:
-    """The search_docs tool: the best chunks for the query, best first, framed as data."""
+def search_docs_call(arguments: str, messages: list[dict], tools: list[dict]) -> str:
+    """The search_docs tool as the agent loop runs it, with the room the conversation leaves."""
+    try:
+        args = json.loads(arguments or "{}")
+        query = str(args["query"]).strip()
+        path, file_pattern = str(args.get("path") or ""), str(args.get("file_pattern") or "")
+    except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
+        query = ""
+    if not query:
+        return 'Error: give a query, e.g. {"query": "leave carry-over rules"}.'
+    return search_docs(query, path, file_pattern, context_room(messages, tools))
+
+
+def context_room(messages: list[dict], tools: list[dict]) -> int:
+    """Tokens a search result may take: the window minus the prompt so far and the reply, at most the cap."""
+    used = tokens(json.dumps(messages, default=str)) + tokens(json.dumps(tools))
+    return min(SEARCH_RESULT_CAP, compress_at() - used - ANSWER_RESERVE)
+
+
+def search_docs(query: str, path: str = "", file_pattern: str = "", room: int = SEARCH_RESULT_CAP) -> str:
+    """The best chunks for the query, best first, as many as fit the room (at least one), framed as data."""
     if not settings.get("rag"):
         return "Document search is off in Settings."
-    chunks = hybrid(query, path, file_pattern)[:settings.get("rag_top_k")]
-    if not chunks:
+    found = hybrid(query, path, file_pattern)[:settings.get("rag_top_k")]
+    if not found:
         return f"No indexed chunks match {query!r}."
-    results = [f"[{n}] {source_line(chunk)}\n{chunk['text']}" for n, chunk in enumerate(chunks, start=1)]
-    return frame("document", "the workspace's indexed files", "\n\n".join(results))
+    results, used = [], 0
+    for n, chunk in enumerate(found, start=1):
+        result = f"[{n}] {source_line(chunk)}\n{chunk['text']}"
+        if results and used + tokens(result) > room:
+            break
+        results.append(result)
+        used += tokens(result)
+    note = ""
+    if len(results) < len(found):
+        note = f"({len(results)} of {len(found)} results; the rest didn't fit the context.)\n"
+    return note + frame("document", "the workspace's indexed files", "\n\n".join(results))
 
 
 def source_line(chunk: dict) -> str:

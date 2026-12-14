@@ -10,6 +10,7 @@ import httpx
 from backend import agent_types, hooks, jobs, mcp_client, recall, settings, team, tool_search
 from backend.tool_search import TOOL_SEARCH_SCHEMA
 from backend.approvals import NEEDS_APPROVAL, Ask
+from backend.doc_search import search_docs_call
 from backend.model import stream_model
 from backend.prompts import (
     BUDGET_TEXT,
@@ -120,6 +121,8 @@ def agent_loop(
             loaded.setdefault(name, deferred[name])  # called without searching: load it anyway
         if name == "search_memory":
             result = recall.search_memory(arguments)
+        elif name == "search_docs":  # here, as only the loop knows how full the conversation is
+            result = search_docs_call(arguments, messages, schemas + list(loaded.values()))
         else:
             result = tools.run(name, arguments)
         if stall_limit and name in WEB_TOOLS:

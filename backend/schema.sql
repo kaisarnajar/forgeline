@@ -84,3 +84,30 @@ CREATE TABLE IF NOT EXISTS memory_events (
     at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS memory_events_at ON memory_events (at);
+
+-- One row per chunk of an indexed file, for document search.
+CREATE TABLE IF NOT EXISTS chunks (
+    id bigserial PRIMARY KEY,
+    workspace text NOT NULL,
+    path text NOT NULL,  -- relative to the workspace
+    source text NOT NULL CHECK (source IN ('workspace', 'attached')),
+    start_line int,
+    end_line int,
+    page int,  -- PDFs only
+    symbol text,  -- function or class, for code
+    section text,  -- heading path, for documents
+    kind text NOT NULL,  -- the file type, e.g. python, markdown, pdf
+    text text NOT NULL,
+    text_hash text NOT NULL,  -- unchanged text reuses its vector and safety score
+    file_hash text NOT NULL,
+    file_mtime timestamptz NOT NULL,
+    embedding vector(768) NOT NULL,  -- fixed size, so it can have an HNSW index
+    embed_model text NOT NULL,
+    keywords tsvector NOT NULL,
+    flagged boolean NOT NULL DEFAULT false,
+    safe_score real,  -- null until the classifier has checked it
+    indexed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chunks_path ON chunks (workspace, path);
+CREATE INDEX IF NOT EXISTS chunks_keywords ON chunks USING gin (keywords);
+CREATE INDEX IF NOT EXISTS chunks_embedding ON chunks USING hnsw (embedding vector_cosine_ops);

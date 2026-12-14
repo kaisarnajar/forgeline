@@ -40,6 +40,15 @@ def structured(piece: dict, kind: str) -> list[dict]:
     return chunks
 
 
+def with_header(chunk: dict, path: str) -> dict:
+    """The chunk with a one-line header naming where it is, so a search for its file or function finds it."""
+    parts = [path]
+    if chunk.get("page"):
+        parts.append(f"p.{chunk['page']}")
+    parts += [label for label in (chunk.get("section"), chunk.get("symbol")) if label]
+    return {**chunk, "header": " · ".join(parts)}
+
+
 def labelled(chunk: dict, symbol: str, section: str) -> dict:
     return {**chunk, "symbol": symbol or None, "section": section or None}
 
@@ -127,12 +136,12 @@ def merge_small(sections: list[dict], lines: list[str]) -> list[dict]:
 
 
 def joined_names(first: str, second: str) -> str:
-    """Both labels once each; a class name is dropped when one of its methods is named."""
+    """Both labels once each; a class or heading is dropped when one of its methods or subheadings is named."""
     names = []
     for name in (first.split(", ") if first else []) + (second.split(", ") if second else []):
         if name not in names:
             names.append(name)
-    return ", ".join(n for n in names if not any(other.startswith(n + ".") for other in names))
+    return ", ".join(n for n in names if not any(other.startswith((n + ".", n + " › ")) for other in names))
 
 
 def fixed(piece: dict) -> list[dict]:

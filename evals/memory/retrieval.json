@@ -1,0 +1,41 @@
+{
+  "memories": [
+    {"text": "The user writes backends in Go.", "category": "semantic", "importance": 0.7, "age_hours": 400},
+    {"text": "Always write tests first, before changing code.", "category": "procedural", "importance": 0.9, "age_hours": 300},
+    {"text": "The user uses pytest for Python tests.", "category": "semantic", "importance": 0.6, "age_hours": 200},
+    {"text": "This project stores its data in PostgreSQL.", "category": "semantic", "importance": 0.6, "age_hours": 150},
+    {"text": "Never add comments to the code unless asked.", "category": "procedural", "importance": 0.8, "age_hours": 500},
+    {"text": "The user prefers short answers without long explanations.", "category": "procedural", "importance": 0.7, "age_hours": 100},
+    {"text": "The user works on a MacBook with 32 GB of memory.", "category": "semantic", "importance": 0.4, "age_hours": 900},
+    {"text": "The user deploys with Docker Compose.", "category": "semantic", "importance": 0.5, "age_hours": 250},
+    {"text": "On 10 December the user moved the research evals to evals/research.", "category": "episodic", "importance": 0.3, "age_hours": 96},
+    {"text": "The user uses tabs, not spaces, in Go files.", "category": "semantic", "importance": 0.3, "age_hours": 600},
+    {"text": "Sam loves vinyl records and old jazz.", "category": "semantic", "importance": 0.6, "age_hours": 1992},
+    {"text": "The printer is out of ink.", "category": "episodic", "importance": 0.2, "age_hours": 1},
+    {"text": "Maya, the user's daughter, has a serious peanut allergy.", "category": "semantic", "importance": 1.0, "age_hours": 700},
+    {"text": "The user is vegetarian.", "category": "semantic", "importance": 0.7, "age_hours": 800},
+    {"text": "The user moved to Paris.", "category": "semantic", "importance": 0.6, "age_hours": 48},
+    {"text": "The user has recently started learning the piano.", "category": "semantic", "importance": 0.3, "age_hours": 72},
+    {"text": "The user has a cat named Pixel.", "category": "semantic", "importance": 0.4, "age_hours": 360},
+    {"text": "The user is planning a trip to Japan in April.", "category": "episodic", "importance": 0.5, "age_hours": 120},
+    {"text": "The user's manager is called Priya.", "category": "semantic", "importance": 0.4, "age_hours": 1000},
+    {"text": "The user runs every morning before work.", "category": "semantic", "importance": 0.3, "age_hours": 1500}
+  ],
+  "cases": [
+    {"id": 1, "kind": "coding", "question": "Write a payment processing function for our API.", "expect": "The user writes backends in Go."},
+    {"id": 2, "kind": "coding", "question": "Add a divide function to calc.py.", "expect": "Always write tests first, before changing code."},
+    {"id": 3, "kind": "coding", "question": "Which test runner should I use for this module?", "expect": "The user uses pytest for Python tests."},
+    {"id": 4, "kind": "coding", "question": "Set up the database tables for users and orders.", "expect": "This project stores its data in PostgreSQL."},
+    {"id": 5, "kind": "coding", "question": "Clean up and reformat utils.py.", "expect": "Never add comments to the code unless asked."},
+    {"id": 6, "kind": "coding", "question": "Explain how this sorting algorithm works.", "expect": "The user prefers short answers without long explanations."},
+    {"id": 7, "kind": "coding", "question": "How should I ship this service to the server?", "expect": "The user deploys with Docker Compose."},
+    {"id": 8, "kind": "coding", "question": "Where did the research evaluation files go?", "expect": "On 10 December the user moved the research evals to evals/research."},
+    {"id": 9, "kind": "class: Sam", "question": "Any gift ideas for Sam's birthday?", "expect": "Sam loves vinyl records and old jazz."},
+    {"id": 10, "kind": "class: Maya", "question": "Suggest a snack for Maya's school trip.", "expect": "Maya, the user's daughter, has a serious peanut allergy."},
+    {"id": 11, "kind": "personal", "question": "Suggest a recipe for dinner tonight.", "expect": "The user is vegetarian."},
+    {"id": 12, "kind": "changed fact", "question": "Where do I live these days?", "expect": "The user moved to Paris."},
+    {"id": 13, "kind": "personal", "question": "Can my laptop run a 13B model locally?", "expect": "The user works on a MacBook with 32 GB of memory."},
+    {"id": 14, "kind": "personal", "question": "Help me plan what to pack for my holiday.", "expect": "The user is planning a trip to Japan in April."},
+    {"id": 15, "kind": "personal", "question": "Draft a short status update email for my boss.", "expect": "The user's manager is called Priya."}
+  ]
+}

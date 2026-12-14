@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 
 from backend import db, settings
-from backend.chunk_safety import safety_scores
+from backend.chunk_safety import safety_scores, score_unchecked
 from backend.chunking import CHARS_PER_TOKEN, structured, with_header
 from backend.embeddings import embed
 from backend.memories import as_vector
@@ -33,6 +33,7 @@ LOCKFILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", 
 GENERATED = ["*.min.js", "*.min.css", "*.map", "*.pyc"]  # they repeat words and would win searches unfairly
 EMBED_BATCH = 32
 RETRY_WAIT = 30  # seconds between tries while the embedding service is down
+SCAN_EVERY = 60  # seconds; keeps edits made outside Forgeline searchable well within 5 minutes
 NAME_PUNCTUATION = re.compile(r"[/._\-]")  # Postgres keeps "docs/leave-policy.md" as one word
 SUMMARY_INPUT_TOKENS = 2000  # the start of a file says what it is; reading all of it costs more for little gain
 # Narrower than the memory layer's list: files often say "password: str" or "salary", and those must stay searchable.
@@ -43,9 +44,11 @@ FILE_SECRETS = [
 ]
 CARD_NUMBER = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
 log = logging.getLogger(__name__)
-# What the Documents page shows; one indexing thread writes it.
+# What the Documents page shows; the indexing threads write it.
 refresh_queue: queue.Queue[Path] = queue.Queue()
-index_status = {"state": "not started", "done": 0, "total": 0, "problem": "", "skipped": {}}
+index_status = {"state": "not started", "done": 0, "total": 0, "problem": "", "skipped": {}, "last_lag": None}
+# Each file's modified time when it was last indexed, so the scan can spot outside edits without reading files.
+indexed_mtimes: dict[str, float] = {}
 SECRETS = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", ".netrc", ".npmrc"]
 
 
@@ -95,6 +98,7 @@ def start_indexing() -> None:
     if settings.get("rag"):
         threading.Thread(target=index_all, daemon=True).start()
     threading.Thread(target=refresh_worker, daemon=True).start()
+    threading.Thread(target=scan_worker, daemon=True).start()
 
 
 def refresh(path: Path) -> None:
@@ -116,6 +120,33 @@ def refresh_now(path: Path) -> None:
         index_with_retry(path)
     else:
         drop_tree(relative_path(path))  # deleted, moved away, or no longer worth indexing
+
+
+def scan_worker() -> None:
+    while True:
+        time.sleep(SCAN_EVERY)
+        if settings.get("rag") and index_status["state"] not in ("indexing", "waiting"):
+            try:
+                scan()
+            except Exception:
+                log.exception("The index scan failed; trying again in %s s.", SCAN_EVERY)
+
+
+def scan() -> None:
+    """Catch edits made outside Forgeline (an editor, git, a copied file) and check chunks the side model missed."""
+    present = set()
+    for path in indexable_files(WORKSPACE):
+        relative = relative_path(path)
+        present.add(relative)
+        modified = path.stat().st_mtime
+        if indexed_mtimes.get(relative) != modified:
+            index_with_retry(path)
+            index_status["last_lag"] = round(time.time() - modified)
+    for relative in list(indexed_mtimes):
+        if relative not in present:
+            indexed_mtimes.pop(relative)
+            drop_file(relative)
+    score_unchecked()
 
 
 def in_index_scope(path: Path) -> bool:
@@ -146,18 +177,27 @@ def index_all() -> None:
 
 def index_with_retry(path: Path) -> None:
     """Index one file, waiting while the embedding service is down; a file that can't be read is skipped."""
+    relative = relative_path(path)
+    try:
+        modified = path.stat().st_mtime  # read first, so an edit made while indexing is caught by the next scan
+    except OSError:
+        drop_file(relative)  # gone since it was listed
+        return
+    state_before = index_status["state"]
     while True:
         try:
             index_file(path)
-            return
+            index_status["skipped"].pop(relative, None)
+            break
         except (ValueError, OSError) as error:
-            index_status["skipped"][relative_path(path)] = str(error)
-            drop_file(relative_path(path))
-            return
+            index_status["skipped"][relative] = str(error)
+            drop_file(relative)
+            break
         except httpx.HTTPError:
             index_status.update(state="waiting", problem="Can't reach the embedding service; trying again every 30 s.")
             time.sleep(RETRY_WAIT)
-            index_status.update(state="indexing", problem="")
+            index_status.update(state=state_before, problem="")
+    indexed_mtimes[relative] = modified
 
 
 def relative_path(path: Path) -> str:

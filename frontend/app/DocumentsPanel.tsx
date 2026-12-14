@@ -16,6 +16,7 @@ type IndexStatus = {
   total: number;
   problem: string;
   skipped: Record<string, string>; // path: why it couldn't be read
+  last_lag: number | null; // seconds from an outside edit to its indexing
 };
 
 type Props = {
@@ -73,6 +74,9 @@ export default function DocumentsPanel({ open, onClose }: Props) {
         <div className="settings-body">
           <p className="settings-help">Attached documents are saved in the workspace&apos;s documents/ folder.</p>
           {status && <p className="settings-help">{statusText(status)}</p>}
+          {status?.last_lag != null && (
+            <p className="settings-help">Last outside change indexed {status.last_lag} s after it was saved.</p>
+          )}
           {status?.problem && <p className="settings-warning">{status.problem}</p>}
           {notice && <p className="settings-warning">{notice}</p>}
           {documents?.length === 0 && <p className="settings-help">No documents yet. Attach one with the paperclip.</p>}

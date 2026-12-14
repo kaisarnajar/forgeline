@@ -8,6 +8,7 @@ from backend.prompts import CHUNK_SAFETY_PROMPT
 from backend.workspace import WORKSPACE
 
 CHUNKS_PER_CALL = 10
+UNCHECKED_PER_SCAN = 50  # bounds the side-model calls one scan can make
 
 
 def safety_scores(chunks: list[dict]) -> list[float | None]:
@@ -24,6 +25,25 @@ def safety_scores(chunks: list[dict]) -> list[float | None]:
         batch = hashes[start:start + CHUNKS_PER_CALL]
         scores.update(score_batch(batch, [new[h] for h in batch]))
     return [scores.get(chunk["hash"]) for chunk in chunks]
+
+
+def score_unchecked() -> None:
+    """Score chunks indexed while the side model was down."""
+    if not settings.get("rag_classifier"):
+        return
+    with db.connect() as connection:
+        rows = connection.execute(
+            """SELECT DISTINCT text_hash, text FROM chunks WHERE workspace = %s AND safe_score IS NULL LIMIT %s""",
+            (str(WORKSPACE), UNCHECKED_PER_SCAN),
+        ).fetchall()
+    chunks = [{"hash": row["text_hash"], "text": row["text"]} for row in rows]
+    with db.connect() as connection:
+        for chunk, score in zip(chunks, safety_scores(chunks)):
+            if score is not None:
+                connection.execute(
+                    "UPDATE chunks SET safe_score = %s WHERE workspace = %s AND text_hash = %s AND safe_score IS NULL",
+                    (score, str(WORKSPACE), chunk["hash"]),
+                )
 
 
 def stored_scores(hashes: list[str]) -> dict[str, float]:

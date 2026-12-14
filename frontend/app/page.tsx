@@ -8,6 +8,7 @@ import { attachTitle, DOCUMENT_TYPES, DocumentChip } from "./documents";
 import Header from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
 import InspectPanel from "./InspectPanel";
+import DocumentsPanel from "./DocumentsPanel";
 import MemoryPanel from "./MemoryPanel";
 import SettingsPanel, { SettingsData } from "./SettingsPanel";
 import { Selection, Turn } from "./Inspector";
@@ -55,6 +56,7 @@ export default function ChatPage() {
   const [inspectOpen, setInspectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const [documentsOpen, setDocumentsOpen] = useState(false);
   const [memoryVersion, setMemoryVersion] = useState(0); // goes up when a reply changed memory
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
@@ -473,6 +475,7 @@ export default function ChatPage() {
     { name: "/mcp", description: "List the MCP servers and their tools", run: () => showListing("/mcp", "MCP servers") },
     { name: "/hooks", description: "List the hooks that run at each event", run: () => showListing("/hooks", "hooks") },
     { name: "/settings", description: "Open the settings: model, limits, approval, MCP servers, hooks", run: () => setSettingsOpen(true) },
+    { name: "/documents", description: "Open the documents page: see or delete attached documents", run: () => setDocumentsOpen(true) },
     { name: "/memory", description: "Open the memory page: see, add, edit or delete what Forgeline remembers", run: () => setMemoryOpen(true) },
     { name: "/incognito", description: "Turn incognito on or off: nothing is remembered or recalled", run: toggleIncognito },
     { name: "/approval", description: "Turn asking before changes on or off", run: toggleApproval },
@@ -640,6 +643,7 @@ export default function ChatPage() {
   useDismiss(inspectOpen, () => setInspectOpen(false)); // the backdrop handles outside clicks
   useDismiss(settingsOpen, () => setSettingsOpen(false));
   useDismiss(memoryOpen, () => setMemoryOpen(false));
+  useDismiss(documentsOpen, () => setDocumentsOpen(false));
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);
 
   return (
@@ -678,6 +682,7 @@ export default function ChatPage() {
           onNewChat={clearChat}
           onInspect={openInspect}
           onMemory={() => setMemoryOpen(true)}
+          onDocuments={() => setDocumentsOpen(true)}
           onSettings={() => setSettingsOpen(true)}
         />
 
@@ -702,6 +707,8 @@ export default function ChatPage() {
           }}
           onClose={() => setMemoryOpen(false)}
         />
+
+        <DocumentsPanel open={documentsOpen} onClose={() => setDocumentsOpen(false)} />
 
         <MessageList
           messages={messages}

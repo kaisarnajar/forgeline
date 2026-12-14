@@ -97,6 +97,7 @@ header {
 
 .header-buttons {
   display: flex;
+  flex-shrink: 0; /* the brand gives way first, so buttons never cover it */
   gap: 4px;
 }
 
@@ -105,6 +106,8 @@ header {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  margin-right: 12px;
+  overflow: hidden;
 }
 
 .brand-mark {
@@ -1772,6 +1775,26 @@ button.danger {
   color: var(--text);
   font: inherit;
   font-size: 0.9rem;
+}
+
+.document-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.document-row:last-child {
+  border-bottom: none;
 }
 
 .memory-row {

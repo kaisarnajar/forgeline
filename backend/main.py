@@ -330,6 +330,20 @@ def list_memories(scope: str | None = None, category: str | None = None) -> list
     return memories.listing(memory_scopes(scope), category)
 
 
+@app.get("/documents")
+def list_documents() -> list[dict]:
+    return documents.listing()
+
+
+@app.delete("/documents/{name}")
+def delete_document(name: str) -> dict:
+    try:
+        documents.delete(name)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    return {"deleted": name}
+
+
 @app.post("/documents")
 async def attach_document(name: str, request: Request) -> dict:
     data = await request.body()  # the raw file, so no form-parsing library is needed

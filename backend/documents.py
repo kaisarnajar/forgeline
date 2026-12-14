@@ -1,7 +1,9 @@
 """Attached documents: saved into the workspace's documents/ folder, where the index finds them."""
 
+from datetime import datetime, timezone
 from pathlib import Path
 
+from backend import db
 from backend.doc_index import DOCUMENT_SUFFIXES, MAX_DOCUMENT_BYTES, MAX_TEXT_BYTES
 from backend.parsing import KINDS
 from backend.workspace import WORKSPACE
@@ -31,6 +33,43 @@ def save(name: str, data: bytes) -> Path:
     target = free_path(FOLDER / name)
     target.write_bytes(data)
     return target
+
+
+def listing() -> list[dict]:
+    """Every attached document, newest first, with how many chunks the index holds for it."""
+    if not FOLDER.is_dir():
+        return []
+    with db.connect() as connection:
+        rows = connection.execute(
+            "SELECT path, count(*) AS chunks FROM chunks WHERE workspace = %s AND path LIKE 'documents/%%' GROUP BY path",
+            (str(WORKSPACE),),
+        ).fetchall()
+    counts = {row["path"]: row["chunks"] for row in rows}
+    documents = []
+    for path in FOLDER.iterdir():
+        if path.is_file() and not path.name.startswith("."):
+            relative = str(path.relative_to(WORKSPACE))
+            info = path.stat()
+            documents.append({
+                "name": path.name,
+                "path": relative,
+                "size": info.st_size,
+                "added": datetime.fromtimestamp(info.st_mtime, timezone.utc).isoformat(),
+                "chunks": counts.get(relative, 0),
+            })
+    return sorted(documents, key=lambda document: document["added"], reverse=True)
+
+
+def delete(name: str) -> None:
+    """Delete an attached document and its chunks; raises ValueError if there is none by that name."""
+    path = FOLDER / name
+    if Path(name).name != name or not path.is_file():
+        raise ValueError(f"No attached document is called {name}.")
+    with db.connect() as connection:
+        connection.execute(
+            "DELETE FROM chunks WHERE workspace = %s AND path = %s", (str(WORKSPACE), str(path.relative_to(WORKSPACE)))
+        )
+    path.unlink()
 
 
 def free_path(path: Path) -> Path:

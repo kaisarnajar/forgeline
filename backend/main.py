@@ -14,7 +14,7 @@ from backend import (
     settings, team, turns,
 )
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
-from backend.compaction import auto_compact, summarize, summary_message
+from backend.compaction import auto_compact, compact, kept_from, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model
 from backend.plan import plan_and_execute
 from backend.safety import refusal
@@ -112,9 +112,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
                     return
                 if context:
                     messages[-1]["content"] += f"\n\n[Added by a hook]\n{context}"
-            summary = auto_compact(messages, turn["steps"])
+            summary, kept = auto_compact(messages, turn["steps"])
             if summary:
-                yield event({"summary": summary})
+                yield event({"summary": summary, "kept": kept})
             if from_user:
                 refused = refusal(messages[-1]["content"], turn["steps"])
                 if refused:
@@ -167,7 +167,7 @@ def answer_approval(answer: ApprovalAnswer) -> dict:
 
 
 @app.post("/compact")
-def compact(request: ChatRequest) -> dict:
+def compact_chat(request: ChatRequest) -> dict:
     conversation = [m.model_dump() for m in request.messages]
     if not conversation:
         raise HTTPException(status_code=400, detail="Nothing to compact yet: send a message first.")
@@ -180,7 +180,7 @@ def compact(request: ChatRequest) -> dict:
 
 def compact_turn(conversation: list[dict], turn: dict) -> dict:
     try:
-        summary = summarize(conversation, turn["steps"])
+        summary, kept = compact(conversation, turn["steps"])
     except httpx.HTTPError as error:
         raise HTTPException(status_code=502, detail=f"Could not compact: {error}")
     if not summary:
@@ -188,14 +188,18 @@ def compact_turn(conversation: list[dict], turn: dict) -> dict:
 
     # What the next request will start with, so /tokens describes the compacted chat.
     turn["context"] = {
-        "messages": [{"role": "system", "content": build_system_prompt()}, summary_message(summary)],
+        "messages": [
+            {"role": "system", "content": build_system_prompt()},
+            summary_message(summary),
+            *(conversation[kept_from(conversation):] if kept else []),
+        ],
         "tools": MAIN_SCHEMAS,
     }
     try:
         tokens = count_tokens(turn["context"]["messages"], MAIN_SCHEMAS)
     except (httpx.HTTPError, KeyError):
         tokens = None  # only the token count is unknown; the compaction itself worked
-    return {"summary": summary, "tokens": tokens}
+    return {"summary": summary, "kept": kept, "tokens": tokens}
 
 
 @app.post("/suggest")

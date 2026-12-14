@@ -167,11 +167,11 @@ export default function ChatPage() {
       setStreamedTokens(0);
     }
     if (data.summary) {
-      // Auto-compact ran: the summary note goes before the message just sent.
+      // Auto-compact ran: the summary note goes before the turns it kept, so toHistory sends those after it.
       const note = "The chat got long, so the earlier messages were summarized to save space.";
       setMessages((prev) => {
-        const sent = lastSent(prev);
-        return [...prev.slice(0, sent), { role: "info", text: note, summary: data.summary }, ...prev.slice(sent)];
+        const at = keptStart(prev, lastSent(prev), data.kept ?? 0);
+        return [...prev.slice(0, at), { role: "info", text: note, summary: data.summary }, ...prev.slice(at)];
       });
     }
   }
@@ -345,13 +345,17 @@ export default function ChatPage() {
     setBreakdownOpen(false);
     // Shown while compacting, then replaced by the result (or an error).
     const progress: ChatMessage = { role: "info", text: "Compacting the chat..." };
-    const replaceProgress = (result: ChatMessage) =>
-      setMessages((prev) => [...prev.filter((m) => m !== progress), result]);
+    const replaceProgress = (result: ChatMessage, kept = 0) =>
+      setMessages((prev) => {
+        const rest = prev.filter((m) => m !== progress);
+        const at = keptStart(rest, rest.length, kept);
+        return [...rest.slice(0, at), result, ...rest.slice(at)];
+      });
     setMessages((prev) => [...prev, progress]);
     try {
       const data = await postJson("/compact", { messages: history, session_id: sessionId });
       const note = "Compacted: the earlier messages were summarized to save space.";
-      replaceProgress({ role: "info", text: note, summary: data.summary });
+      replaceProgress({ role: "info", text: note, summary: data.summary }, data.kept ?? 0);
       if (data.tokens) {
         setUsage({ prompt_tokens: data.tokens, completion_tokens: 0, total_tokens: data.tokens });
         setReplyTokens(0);
@@ -851,6 +855,19 @@ export default function ChatPage() {
 // Arrow keys move a highlight through a list, wrapping at both ends.
 function step(index: number, key: string, count: number) {
   return (index + (key === "ArrowDown" ? 1 : -1) + count) % count;
+}
+
+// Where the last `kept` turns before `end` start, counting messages toHistory sends as the user's.
+function keptStart(messages: ChatMessage[], end: number, kept: number) {
+  let at = end;
+  for (let i = end - 1; i >= 0 && kept > 0; i--) {
+    const m = messages[i];
+    if ((m.role === "user" || m.role === "notification") && (m.text || m.images?.length) && !m.blocked) {
+      at = i;
+      kept--;
+    }
+  }
+  return at;
 }
 
 function lastSent(messages: ChatMessage[]) {

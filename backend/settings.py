@@ -69,6 +69,10 @@ SETTINGS = [
     Setting("memory_limit", "FORGELINE_MEMORY_LIMIT", 200, "int", "Memory", "Memories kept per scope",
             "Past this, the least recent and least important memories are forgotten, standing instructions last. "
             "Counted separately for you and for each workspace. 0 means no limit."),
+    Setting("rag", "FORGELINE_RAG", True, "bool", "Documents", "Search documents",
+            "Index attached documents and workspace files so answers can search them."),
+    Setting("rag_top_k", "FORGELINE_RAG_TOP_K", 6, "int", "Documents", "Chunks per search",
+            "The most document chunks one search gives the model; fewer when the context window is tight."),
     Setting("workspace", "FORGELINE_WORKSPACE", str(ROOT / "workspace"), "text", "Workspace", "Workspace folder",
             "The only folder the tools can reach.", restart=True),
     Setting("database_url", "FORGELINE_DATABASE_URL", "postgresql://forgeline:forgeline@localhost:5432/forgeline",

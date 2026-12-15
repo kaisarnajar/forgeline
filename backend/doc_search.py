@@ -10,7 +10,8 @@ from backend import db, settings
 from backend.chunking import tokens
 from backend.embeddings import embed
 from backend.memories import as_vector
-from backend.model import compress_at
+from backend.model import ask_model, compress_at, parse_json
+from backend.prompts import RERANK_PROMPT
 from backend.web import frame
 from backend.workspace import WORKSPACE
 
@@ -19,6 +20,8 @@ RRF_K = 60  # damps the top ranks, so a chunk both searches like beats one only 
 SEARCH_RESULT_CAP = 3000  # tokens; about rag_top_k chunks with their source lines
 ANSWER_RESERVE = 500  # tokens kept free for the reply
 SHOWN_IN_INSPECT = 10  # of each ranked list
+RERANK_CANDIDATES = 20  # the fused top the side model scores
+RERANK_CHARS = 800  # per chunk: the side model's window is small
 WORD = re.compile(r"\w+(?:-\w+)*")  # keeps codes like E-4012 whole; a leading "-" would mean NOT to Postgres
 
 
@@ -49,7 +52,7 @@ def search_docs(
         return "Document search is off in Settings."
     started = time.monotonic()
     record = {"query": query, "path": path, "file_pattern": file_pattern, "room": room}
-    fused = hybrid(query, path, file_pattern, record)
+    fused = hybrid(query, path, file_pattern, record, steps)
     found = fused[:settings.get("rag_top_k")]
     results, used = [], 0
     for n, chunk in enumerate(found, start=1):
@@ -83,7 +86,10 @@ def source_line(chunk: dict) -> str:
     return f"{where} {name}" if name else where
 
 
-def hybrid(question: str, path: str | None = None, file_pattern: str = "", record: dict | None = None) -> list[dict]:
+def hybrid(
+    question: str, path: str | None = None, file_pattern: str = "",
+    record: dict | None = None, steps: list[dict] | None = None,
+) -> list[dict]:
     """Meaning search and word search run together, merged into one list, best first; record gets the details."""
     record = {} if record is None else record
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -97,7 +103,46 @@ def hybrid(question: str, path: str | None = None, file_pattern: str = "", recor
         keyword=[brief(row, "rank") for row in keyword_rows[:SHOWN_IN_INSPECT]],
         too_weak=len(dense_rows) - len(strong),
     )
-    return fuse({"dense": strong, "keyword": keyword_rows})
+    fused = fuse({"dense": strong, "keyword": keyword_rows})
+    if settings.get("rag_rerank"):
+        return rerank(question, fused, record, steps)
+    return fused
+
+
+def rerank(question: str, chunks: list[dict], record: dict, steps: list[dict] | None) -> list[dict]:
+    """The fused top 20 in the side model's 0–3 order; a bad reply keeps the RRF order."""
+    candidates = chunks[:RERANK_CANDIDATES]
+    if len(candidates) < 2:
+        return chunks
+    started = time.monotonic()
+    listed = "\n\n".join(
+        f"[{n}] {source_line(chunk)}\n{chunk['text'][:RERANK_CHARS]}" for n, chunk in enumerate(candidates, 1)
+    )
+    reply = ask_model(
+        RERANK_PROMPT, f"Question: {question}\n\n{listed}", steps if steps is not None else [], "rerank", temperature=0
+    )
+    scores = scores_from(reply, len(candidates))
+    record["rerank_ms"] = milliseconds(started)
+    if scores is None:
+        record["rerank_failed"] = True
+        return chunks
+    ranked = [
+        chunk | {"rerank": score}
+        for chunk, score in sorted(zip(candidates, scores), key=lambda pair: pair[1], reverse=True)
+    ]
+    record["rerank"] = [brief(chunk, "rerank") for chunk in ranked[:SHOWN_IN_INSPECT]]
+    return ranked + chunks[RERANK_CANDIDATES:]
+
+
+def scores_from(reply: str, count: int) -> list[int] | None:
+    """The count scores (0–3) in a reranker reply, or None if it isn't what was asked for."""
+    data = parse_json(reply)
+    scores = data.get("scores") if isinstance(data, dict) else None
+    if not isinstance(scores, list) or len(scores) != count:
+        return None
+    if any(isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 3 for score in scores):
+        return None
+    return [int(score) for score in scores]
 
 
 def dense_for(question: str, path: str | None, file_pattern: str = "", record: dict | None = None) -> list[dict]:

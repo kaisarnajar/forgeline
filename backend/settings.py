@@ -73,6 +73,8 @@ SETTINGS = [
             "Index attached documents and workspace files so answers can search them."),
     Setting("rag_top_k", "FORGELINE_RAG_TOP_K", 6, "int", "Documents", "Chunks per search",
             "The most document chunks one search gives the model; fewer when the context window is tight."),
+    Setting("rag_rerank", "FORGELINE_RAG_RERANK", True, "bool", "Documents", "Rerank results",
+            "The side model scores the best chunks 0–3, so the most useful ones are read first."),
     Setting("rag_min_similarity", "FORGELINE_RAG_MIN_SIMILARITY", 0, "int", "Documents", "Minimum similarity (%)",
             "Meaning matches weaker than this are dropped before the two searches are merged. 0 keeps them all.",
             minimum=0),

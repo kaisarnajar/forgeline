@@ -94,11 +94,12 @@ export default function ChatPage() {
     // "/plan <task>" plans the task first, then does it step by step.
     if (text.startsWith("/plan ")) sendMessage(text.slice(6).trim(), true, false, false, images);
     else if (text.startsWith("/research ")) sendMessage(text.slice(10).trim(), false, false, true, images);
+    else if (text.startsWith("/ask ")) sendMessage(text.slice(5).trim(), false, false, false, images, true);
     else sendMessage(text, false, false, researchMode, images);
   }
 
   // notification: text is a finished job's report, sent so the main agent can act on it.
-  async function sendMessage(text: string, plan = false, notification = false, research = false, images: string[] = []) {
+  async function sendMessage(text: string, plan = false, notification = false, research = false, images: string[] = [], ask = false) {
     const sent: ChatMessage = { role: notification ? "notification" : "user", text, ...(images.length ? { images } : {}) };
     unsaved.current = true;
     setLoading(true);
@@ -115,7 +116,7 @@ export default function ChatPage() {
     setReplying(true);
     try {
       const history = toHistory([...messages, sent]);
-      await streamChat({ messages: history, session_id: sessionId, plan, research, notification, approval: approvalMode, incognito }, handleEvent, abort.signal);
+      await streamChat({ messages: history, session_id: sessionId, plan, research, ask, notification, approval: approvalMode, incognito }, handleEvent, abort.signal);
       suggestFor.current = sessionId;
     } catch (error) {
       if (abort.signal.aborted) {
@@ -470,6 +471,7 @@ export default function ChatPage() {
     { name: "/tokens", description: "Show where the chat's tokens go", run: toggleBreakdown },
     { name: "/compact", description: "Summarize the chat now to free up space", run: compactChat, disabled: loading },
     { name: "/plan", description: "Plan a big task, then do it step by step", run: () => setInput("/plan ") },
+    { name: "/ask", description: "Ask your indexed files, with citations", run: () => setInput("/ask ") },
     { name: "/research", description: "Turn research mode on or off; /research <question> researches once", run: toggleResearch },
     { name: "/worktrees", description: "List the git worktrees in the workspace", run: () => showListing("/worktrees", "worktrees") },
     { name: "/mcp", description: "List the MCP servers and their tools", run: () => showListing("/mcp", "MCP servers") },
@@ -482,7 +484,9 @@ export default function ChatPage() {
   ];
   type Command = (typeof commands)[number];
 
-  const suggestions = input.startsWith("/") && !input.includes(" ") ? commands.filter((c) => c.name.startsWith(input)) : [];
+  const suggestions = input.startsWith("/") && !input.includes(" ")
+    ? commands.filter((c) => c.name.startsWith(input) && (c.name !== "/ask" || canAttachDocuments))
+    : [];
   const [highlighted, setHighlighted] = useState(0);
 
   function runCommand(command: Command) {

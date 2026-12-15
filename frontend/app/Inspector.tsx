@@ -20,7 +20,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image" | "extract" | "decide" | "rerank"; // summary = compaction; safety = the check on each new message
+  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image" | "extract" | "decide" | "rerank" | "ask"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
   retries?: { attempt: number; reason: string; wait: number }[]; // failed tries before this one worked
 };
@@ -104,6 +104,7 @@ const LABELS: Partial<Record<Step["purpose"], string>> = {
   extract: "Memory extract call",
   decide: "Memory decision call",
   rerank: "Rerank call",
+  ask: "Answer call",
 };
 
 const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {

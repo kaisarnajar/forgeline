@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from backend import ask as ask_docs
 from backend import (
     approvals, chats, db, doc_index, documents, forgetting, hooks, images, jobs, mcp_client, memories, model, recall,
     remember, research, settings, team, turns,
@@ -50,6 +51,7 @@ class ChatRequest(BaseModel):
     session_id: str = "default"
     plan: bool = False  # /plan: always plan, instead of letting the planner decide
     research: bool = False  # /research: a deep research run instead of a normal reply
+    ask: bool = False  # /ask: answer only from the indexed documents, with citations
     notification: bool = False  # the last message is a finished job's report: no planning
     approval: bool = False  # approval mode: tools that change things wait for the user
     incognito: bool = False  # nothing is recalled from memory or saved to it
@@ -121,7 +123,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
                 if refused:
                     yield event({"text": refused})
                     return
-                if request.research:
+                if request.ask:
+                    loop = ask_docs.run(messages[-1]["content"], turn["steps"])
+                elif request.research:
                     loop = research.run(messages, turn["steps"], stop, ask)
                 else:
                     if not request.incognito:  # only here: sub agents, teammates and researchers get no memory

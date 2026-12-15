@@ -16,6 +16,7 @@
   "memory_limit": 200,
   "rag": true,
   "rag_top_k": 6,
+  "rag_rerank": true,
   "rag_min_similarity": 0,
   "rag_classifier": true,
   "rag_unsafe_below": 60,

@@ -214,6 +214,56 @@ Layers 2 and 3 call the model, so run them with the same settings as the backend
 example, environment variables set as for `uvicorn`). Results go to `evals/memory/results/`.
 [two-chat-test.md](evals/memory/two-chat-test.md) is the same end-to-end check by hand.
 
+## Documents and search
+
+Attach a file and Forgeline can answer questions from it, with citations. It searches two
+worlds in one index: files you attach (saved in `workspace/documents/`) and the workspace's own
+text files, code, Markdown, HTML, PDF and Word. Research reports land in the same index.
+Worktree copies are skipped.
+
+- **Attach.** The paperclip or drag-and-drop, up to 20 MB per file. Text-like files are read
+  directly; PDF goes through pypdf, Word through python-docx. No OCR and no old `.doc`: save
+  it as `.docx`. `/documents` lists and deletes attachments.
+- **Search, two ways.** `search_docs` is a tool the model calls when it needs your files.
+  `/ask <question>` is a separate mode: it retrieves, then answers only from numbered
+  sources with `[n]` citations, and refuses exactly when the files don't say. Every citation
+  is checked against the sources that were actually sent.
+- **How it works.** Python is chunked by function and class, Markdown by headings, everything
+  else into ~400-token pieces with ~50 tokens of overlap. Each chunk keeps its path, lines or
+  PDF page, and a header with what it is. Search runs dense vectors (pgvector, HNSW) and
+  PostgreSQL full-text side by side, merges them with reciprocal rank fusion, and (by
+  default) has the side model rerank the top 20. The best chunks that fit the context window
+  are sent.
+- **Safety.** Chunks are screened before indexing (pattern check plus a side-model safety
+  score), screened again when retrieved, and shown to the model inside untrusted-data frames.
+  A flagged chunk is left out or quarantined. `/ask` never uses tools.
+- **Freshness.** Edits made through Forgeline reindex immediately; a background scan every
+  60 s catches edits made elsewhere and files that changed embedding model.
+- **The index card.** `/index` shows files, chunks, last-indexed lag, unsafe and stale
+  chunks, search times, refusal and citation rates, with a **Re-index now** button.
+- **Feedback.** 👍/👎 under every reply; a 👎 takes a reason and a failure kind. `/feedback`
+  lists them with the question, the chunks found and the answer.
+
+Settings: `rag` (on), `rag_top_k` (6), `rag_unsafe_below`
+(60), `rag_warn_below` (80), `rag_min_similarity` (0), `rag_file_summary` (off), `rag_hyde`
+(off), `rag_query_cache` (on), `rag_semantic_cache` (off), plus `embedding_model`; `rag_rerank` and
+`rag_classifier` are on. `rag_hyde` and `rag_file_summary` each cost an extra side-model call, so
+they are off until the numbers say they help. There is no automated retrieval eval yet; the index card and `/feedback` are
+the numbers for now.
+
+**Scale maths.** A chunk is ~400 tokens, about 1,600 characters, and its 768-number vector is
+3 KB before indexes. A typical 200-line source file is ~5 chunks, so 1,000 files is ~5,000
+chunks and roughly 20 MB in PostgreSQL. Text files over 200 KB and documents over 20 MB are
+skipped (mostly data or generated). A search embeds one query and reads a handful of chunks:
+milliseconds plus the embedding call.
+
+**Left out, and why.** Automatic chunks on every message (noise in the context; ask or let
+the model search instead). BM25 in Python (PostgreSQL's `ts_rank` is enough until a retrieval
+eval says otherwise). OCR and `.doc` (a binary format and a model call for every page).
+Cross-workspace or per-worktree indexes (one index for the main workspace keeps results
+predictable). The `/index` stats are the last 200 searches, answers and index runs, not a
+full history.
+
 ## The app
 
 - **Inspect** shows every model call with its exact request and response.
@@ -228,7 +278,8 @@ example, environment variables set as for `uvicorn`). Results go to `evals/memor
   next-prompt suggestions (Tab), saved chats in the sidebar (kept in PostgreSQL, and the
   open chat reopens after a reload), and a model picker.
 - **Slash commands:** `/inspect`, `/clear`, `/model`, `/tokens`, `/compact`,
-  `/plan`, `/research`, `/worktrees`, `/approval`, `/mcp`, `/hooks`, `/settings`, `/memory`, `/incognito`.
+  `/plan`, `/ask`, `/research`, `/index`, `/feedback`, `/worktrees`, `/approval`, `/mcp`, `/hooks`,
+  `/settings`, `/documents`, `/memory`, `/incognito`.
 - `python client.py "Hello!"` sends one message from the terminal.
 
 ![Inspect showing a teammate's write_file call](docs/screenshots/inspect.png)

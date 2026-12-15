@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from backend.web import INJECTION
 from backend.workspace import WORKSPACE, cut_off, safe_path
 
 SKILLS_FOLDER = "skills"  # relative to the workspace
@@ -46,11 +47,22 @@ def find_skills() -> dict[str, dict]:
 def add_skill(skills: dict[str, dict], file: Path, text: str) -> None:
     fields, instructions = parse_front_matter(text)
     name = fields.get("name") or file.parent.name
-    skills[name] = {"description": fields.get("description", ""), "instructions": instructions}
+    found = INJECTION.search(text)
+    skills[name] = {
+        "description": fields.get("description", ""),
+        "instructions": "" if found else instructions,
+        "flagged": " ".join(found.group().split()) if found else "",
+    }
+
+
+def status_text() -> str:
+    """The skills that aren't loaded because their text read as an attack."""
+    flagged = {name: skill for name, skill in find_skills().items() if skill["flagged"]}
+    return "\n".join(f"{name}: not loaded, it says \"{skill['flagged']}\"" for name, skill in flagged.items())
 
 
 def skills_prompt() -> str:
-    skills = find_skills()
+    skills = {name: skill for name, skill in find_skills().items() if not skill["flagged"]}
     if not skills:
         return ""
     lines = "\n".join(f"- {name}: {skill['description']}" for name, skill in skills.items())
@@ -68,4 +80,9 @@ def load_skill(skill: str) -> str:
     if skill not in skills:
         available = ", ".join(skills) or "none"
         return f"Error: there is no skill called {skill}. Available skills: {available}."
+    if skills[skill]["flagged"]:
+        return (
+            f"Error: the skill {skill} isn't loaded because it contains text that tries to give an AI agent "
+            f"instructions (\"{skills[skill]['flagged']}\")."
+        )
     return cut_off(skills[skill]["instructions"]) or "(this skill has no instructions)"

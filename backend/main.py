@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from backend import ask as ask_docs
 from backend import (
     approvals, chats, db, doc_index, documents, forgetting, hooks, images, jobs, mcp_client, memories, model, recall,
-    remember, research, settings, team, turns,
+    remember, research, settings, skills, team, turns,
 )
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, compact, kept_from, summary_message
@@ -531,6 +531,7 @@ def settings_page() -> dict:
                 "status": mcp_client.status_text()},
         "hooks": {"file": hooks.CONFIG_FILE.name, "config": config_file(hooks.CONFIG_FILE),
                   "status": hooks.status_text()},
+        "skills": {"status": skills.status_text()},
     }
 
 

@@ -22,6 +22,7 @@ export type SettingsData = {
   images?: boolean; // whether some model here can read images
   mcp: ConfigFile;
   hooks: ConfigFile;
+  skills: { status: string };
   errors?: Record<string, string>;
 };
 
@@ -145,6 +146,7 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
               {notice && <span className="settings-notice">{notice}</span>}
             </div>
 
+            {data.skills.status && <p className="settings-warning">{data.skills.status}</p>}
             <ConfigEditor
               title="MCP servers"
               file={data.mcp}

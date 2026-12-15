@@ -21,6 +21,9 @@ MAX_CACHED_PAGES = 500  # the oldest-used go first; each is at most 6,000 charac
 SEARCH_URL = "https://html.duckduckgo.com/html/"
 MAX_SEARCH_RESULTS = 8
 SKIPPED_HTML_TAGS = {"script", "style", "noscript", "svg", "template"}
+VOID_HTML_TAGS = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
+}
 BLOCK_HTML_TAGS = {
     "p", "div", "br", "li", "tr", "pre", "table", "ul", "ol", "blockquote", "title",
     "section", "article", "header", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
@@ -39,26 +42,58 @@ FRAME_TAGS = re.compile(r"</?untrusted_[a-z_]*>", re.IGNORECASE)  # so a page ca
 
 # URL -> {"url", "status", "text", "fetched"}; shared by every agent, so sub agents reuse each other's pages.
 
+def hidden_style(attrs: list) -> bool:
+    """Whether a tag hides its content: the hidden attribute, aria-hidden, or CSS."""
+    for name, value in attrs:
+        if name == "hidden":
+            return True
+        if name == "aria-hidden" and (value or "").lower() == "true":
+            return True
+        if name == "style":
+            style = (value or "").replace(" ", "").lower()
+            if "display:none" in style or "visibility:hidden" in style:
+                return True
+    return False
+
+
 class PageText(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.parts: list[str] = []
         self.skipping = 0
+        self.hidden: list[str] = []  # the open tags of a hidden subtree, so nested tags pop correctly
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
+        if self.skipping:
+            return
+        if self.hidden:
+            if tag not in VOID_HTML_TAGS:
+                self.hidden.append(tag)
+            return
         if tag in SKIPPED_HTML_TAGS:
             self.skipping += 1
+        elif hidden_style(attrs):
+            if tag not in VOID_HTML_TAGS:
+                self.hidden.append(tag)
         elif tag in BLOCK_HTML_TAGS:
             self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in SKIPPED_HTML_TAGS:
-            self.skipping = max(0, self.skipping - 1)
-        elif tag in BLOCK_HTML_TAGS:
+        if self.skipping:
+            if tag in SKIPPED_HTML_TAGS:
+                self.skipping = max(0, self.skipping - 1)
+            return
+        if self.hidden:
+            if tag in self.hidden:
+                while self.hidden:
+                    if self.hidden.pop() == tag:
+                        break
+            return
+        if tag in BLOCK_HTML_TAGS:
             self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
-        if not self.skipping:
+        if not self.skipping and not self.hidden:
             self.parts.append(data)
 
 

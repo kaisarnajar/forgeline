@@ -292,6 +292,11 @@ DENIED_TOOL_TEXT = (
     "Not run: the user denied this call. Don't try to do the same thing another way; "
     "carry on without it, or ask the user what they want instead."
 )
+REWRITE_PROMPT = (
+    "You rewrite a follow-up question as a standalone search query for a document index. Use the conversation "
+    "only to resolve what the follow-up refers to. Reply with only the query, no quotes or explanation."
+)
+
 ASK_PROMPT = (
     "You answer a question using only the numbered sources from the user's indexed files.\n"
     "Rules:\n"

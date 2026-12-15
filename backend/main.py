@@ -124,7 +124,8 @@ def chat(request: ChatRequest) -> StreamingResponse:
                     yield event({"text": refused})
                     return
                 if request.ask:
-                    loop = ask_docs.run(messages[-1]["content"], turn["steps"])
+                    history = [m.model_dump() for m in request.messages[-7:-1]]
+                    loop = ask_docs.run(messages[-1]["content"], turn["steps"], history)
                 elif request.research:
                     loop = research.run(messages, turn["steps"], stop, ask)
                 else:

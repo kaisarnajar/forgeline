@@ -20,7 +20,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image" | "extract" | "decide" | "rerank" | "ask"; // summary = compaction; safety = the check on each new message
+  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image" | "extract" | "decide" | "rerank" | "ask" | "rewrite"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
   retries?: { attempt: number; reason: string; wait: number }[]; // failed tries before this one worked
 };
@@ -51,6 +51,7 @@ type DocSearch = {
   embed_ms: number;
   dense_ms: number;
   keyword_ms: number;
+  rewrite?: string; // the follow-up as a standalone query
   rerank?: RankedChunk[]; // the fused order after the side model's scores
   rerank_failed?: boolean;
   rerank_ms?: number;
@@ -105,6 +106,7 @@ const LABELS: Partial<Record<Step["purpose"], string>> = {
   decide: "Memory decision call",
   rerank: "Rerank call",
   ask: "Answer call",
+  rewrite: "Query rewrite call",
 };
 
 const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
@@ -376,6 +378,7 @@ function SearchDetails({ turn }: { turn: Turn }) {
               </li>
             ))}
           </ol>
+          {search.rewrite && <p className="inspect-about">Rewritten to: &quot;{search.rewrite}&quot;</p>}
           <p className="inspect-about">
             Embed {search.embed_ms} ms · dense search {search.dense_ms} ms · keyword search {search.keyword_ms} ms (the two
             run together)

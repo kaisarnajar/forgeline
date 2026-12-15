@@ -55,6 +55,7 @@ type DocSearch = {
   hyde?: string; // a hypothetical answer embedded instead of the question
   embed_cache?: boolean; // the vector came from the query cache
   cached_question?: string; // the earlier question whose /ask answer was reused
+  quarantined?: string[]; // chunks whose text was an attack, withheld at search time
   rerank?: RankedChunk[]; // the fused order after the side model's scores
   rerank_failed?: boolean;
   rerank_ms?: number;
@@ -385,6 +386,11 @@ function SearchDetails({ turn }: { turn: Turn }) {
           {search.cached_question && (
             <p className="inspect-about">From cache: earlier question &quot;{search.cached_question}&quot;</p>
           )}
+          {search.quarantined?.map((source) => (
+            <p key={source} className="inspect-about">
+              Quarantined: {source}
+            </p>
+          ))}
           {search.hyde && <p className="inspect-about">Hypothetical answer embedded: {search.hyde}</p>}
           <p className="inspect-about">
             Embed {search.embed_ms} ms · dense search {search.dense_ms} ms · keyword search {search.keyword_ms} ms (the two

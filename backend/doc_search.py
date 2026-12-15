@@ -16,10 +16,13 @@ from backend.embeddings import embed
 from backend.memories import as_vector
 from backend.model import ask_model, compress_at, parse_json
 from backend.prompts import HYDE_PROMPT, RERANK_PROMPT
-from backend.web import frame
+from backend.web import INJECTION, frame
 from backend.workspace import WORKSPACE
 
-COLUMNS = "id, path, source, start_line, end_line, page, symbol, section, kind, text, flagged, safe_score, file_mtime, file_hash"
+COLUMNS = (
+    "id, path, source, start_line, end_line, page, symbol, section, kind, text, flagged, safe_score, "
+    "file_mtime, file_hash"
+)
 RRF_K = 60  # damps the top ranks, so a chunk both searches like beats one only a single search loves
 SEARCH_RESULT_CAP = 3000  # tokens; about rag_top_k chunks with their source lines
 ANSWER_RESERVE = 500  # tokens kept free for the reply
@@ -105,6 +108,8 @@ def hybrid(
         nearest = pool.submit(dense_for, question, path, file_pattern, record, steps)
         matching = pool.submit(keyword_for, question, path, file_pattern, record)
         dense_rows, keyword_rows = nearest.result(), matching.result()
+    dense_rows = screened(dense_rows, record)
+    keyword_rows = screened(keyword_rows, record)
     minimum = settings.get("rag_min_similarity") / 100
     strong = [row for row in dense_rows if row["similarity"] >= minimum]
     record.update(
@@ -152,6 +157,26 @@ def scores_from(reply: str, count: int) -> list[int] | None:
     if any(isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 3 for score in scores):
         return None
     return [int(score) for score in scores]
+
+
+def screened(rows: list[dict], record: dict) -> list[dict]:
+    """Drop chunks the classifier scored unsafe, and quarantine text that reads as an attack now."""
+    kept = []
+    for row in rows:
+        score = row["safe_score"]
+        if settings.get("rag_classifier") and score is not None and score < settings.get("rag_unsafe_below"):
+            continue
+        found = INJECTION.search(row["text"])
+        if found:
+            phrase = " ".join(found.group().split())
+            note = (
+                f"Quarantined: {source_line(row)} contains text that tries to give an AI agent instructions "
+                f'("{phrase}"), so its content was withheld.'
+            )
+            row = row | {"text": note, "quarantined": True}
+            record.setdefault("quarantined", []).append(source_line(row))
+        kept.append(row)
+    return kept
 
 
 def dense_for(

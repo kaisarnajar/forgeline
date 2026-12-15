@@ -7,7 +7,7 @@ from collections import OrderedDict
 from collections.abc import Generator
 from itertools import count
 
-from backend import db, doc_search, settings
+from backend import db, doc_search, rag_events, settings
 from backend.chunking import tokens
 from backend.compaction import describe_message
 from backend.doc_search import ANSWER_RESERVE, SEARCH_RESULT_CAP, SHOWN_IN_INSPECT, brief, source_line
@@ -19,6 +19,7 @@ from backend.workspace import WORKSPACE
 CACHE_SECONDS = 300  # an answer is reused only for 5 minutes
 CACHE_SIMILARITY = 0.90
 CACHE_SIZE = 50
+REFUSAL_TEXT = "I do not know based on the indexed files."
 
 # id -> a past /ask answer. Only this pipeline is cached; normal chat with tools is not.
 answers: OrderedDict[int, dict] = OrderedDict()
@@ -137,6 +138,12 @@ def run(question: str, steps: list[dict], history: list[dict] | None = None) -> 
                 cached_question=cached["question"],
             )
             steps.append({"search": record})
+            rag_events.record("ask", {
+                "refused": cached["answer"].strip() == REFUSAL_TEXT,
+                "citations": len(cached["citations"]["sources"]),
+                "broken": len(cached["citations"]["bad"]),
+                "cached": True,
+            })
             yield {"cache": {"question": cached["question"]}}
             yield {"text": cached["answer"]}
             yield {"citations": cached["citations"]}
@@ -169,11 +176,17 @@ def run(question: str, steps: list[dict], history: list[dict] | None = None) -> 
             answer += piece
         if kind in ("text", "reasoning", "usage"):
             yield {kind: piece}
+    citations = citation_info(answer, chosen)
     if chosen:
-        citations = citation_info(answer, chosen)
         yield {"citations": citations}
         if settings.get("rag_semantic_cache"):
             remember_answer(query, vector, answer, citations, chosen)
+    rag_events.record("ask", {
+        "refused": answer.strip() == REFUSAL_TEXT,
+        "citations": len(citations["sources"]),
+        "broken": len(citations["bad"]),
+        "cached": False,
+    })
 
 
 def citation_info(answer: str, chunks: list[dict]) -> dict:

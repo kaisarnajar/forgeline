@@ -111,3 +111,11 @@ CREATE TABLE IF NOT EXISTS chunks (
 CREATE INDEX IF NOT EXISTS chunks_path ON chunks (workspace, path);
 CREATE INDEX IF NOT EXISTS chunks_keywords ON chunks USING gin (keywords);
 CREATE INDEX IF NOT EXISTS chunks_embedding ON chunks USING hnsw (embedding vector_cosine_ops);
+
+CREATE TABLE IF NOT EXISTS rag_events (
+    id bigserial PRIMARY KEY,
+    kind text NOT NULL,  -- 'search', 'ask' or 'index'
+    at timestamptz NOT NULL DEFAULT now(),
+    data jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rag_events_at ON rag_events (at);

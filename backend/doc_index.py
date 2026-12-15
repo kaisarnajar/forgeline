@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from backend import db, settings
+from backend import db, rag_events, settings
 from backend.chunk_safety import safety_scores, score_unchecked
 from backend.chunking import CHARS_PER_TOKEN, structured, with_header
 from backend.embeddings import embed
@@ -136,7 +136,7 @@ def scan_worker() -> None:
 def scan() -> None:
     """Catch edits made outside Forgeline (an editor, git, a copied file) and check chunks the side model missed."""
     index_status["problem"] = ""
-    present = set()
+    present, changed = set(), False
     for path in indexable_files(WORKSPACE):
         relative = relative_path(path)
         present.add(relative)
@@ -144,28 +144,49 @@ def scan() -> None:
         if indexed_mtimes.get(relative) != modified:
             index_with_retry(path)
             index_status["last_lag"] = round(time.time() - modified)
+            changed = True
     for relative in list(indexed_mtimes):
         if relative not in present:
             indexed_mtimes.pop(relative)
             drop_file(relative)
+            changed = True
     index_status.update(done=len(present), total=len(present))
-    reembed_stale(len(present))
+    reembedded = reembed_stale(len(present))
     score_unchecked()
+    if changed or reembedded:
+        log_index(len(present))
 
 
-def reembed_stale(file_count: int) -> None:
+def log_index(files: int) -> None:
+    """One index event: its size, what the classifier left out, and how far behind the files are."""
+    with db.connect() as connection:
+        chunks = connection.execute(
+            "SELECT count(*) AS n FROM chunks WHERE workspace = %s", (str(WORKSPACE),)
+        ).fetchone()["n"]
+        left_out = 0
+        if settings.get("rag_classifier"):
+            left_out = connection.execute(
+                "SELECT count(*) AS n FROM chunks WHERE workspace = %s AND safe_score IS NOT NULL AND safe_score < %s",
+                (str(WORKSPACE), settings.get("rag_unsafe_below")),
+            ).fetchone()["n"]
+    rag_events.record("index", {
+        "files": files, "chunks": chunks, "left_out": left_out, "freshness_lag": index_status["last_lag"],
+    })
+
+
+def reembed_stale(file_count: int) -> bool:
     """Re-index files embedded with another model, so search, which only uses the current model's rows, finds them."""
     paths = stale_paths()
     if not paths:
-        return
+        return False
     try:
         size = len(embed(["dimension check"], "document")[0])
     except httpx.HTTPError:
-        return  # tried again at the next scan
+        return False  # tried again at the next scan
     if size != EMBED_DIMENSIONS:
         index_status["problem"] = (f"The embedding model gives {size} numbers per vector; the index needs "
                                    f"{EMBED_DIMENSIONS}. Pick a model with {EMBED_DIMENSIONS}.")
-        return
+        return False
     index_status.update(state="indexing", done=0, total=len(paths))
     try:
         for relative in paths:
@@ -177,6 +198,7 @@ def reembed_stale(file_count: int) -> None:
             index_status["done"] += 1
     finally:
         index_status.update(state="ready", done=file_count, total=file_count)
+    return True
 
 
 def stale_paths() -> list[str]:
@@ -212,6 +234,7 @@ def index_all() -> None:
         if relative not in present:
             drop_file(relative)
     index_status["state"] = "ready"
+    log_index(len(files))
 
 
 def index_with_retry(path: Path) -> None:

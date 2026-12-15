@@ -10,7 +10,7 @@ from itertools import product
 
 import httpx
 
-from backend import db, settings
+from backend import db, rag_events, settings
 from backend.chunking import tokens
 from backend.embeddings import embed
 from backend.memories import as_vector
@@ -78,6 +78,13 @@ def search_docs(
         chunks=[brief(chunk, "score") for chunk in found[:len(results)]],
         found=len(found), tokens=used, total_ms=milliseconds(started),
     )
+    top = record["rerank"][0]["rerank"] if record.get("rerank") else (
+        record["fused"][0]["score"] if record["fused"] else None
+    )
+    rag_events.record("search", {
+        "ms": record["total_ms"], "top": top, "results": len(results), "found": len(found),
+        "cache_hit": bool(record.get("embed_cache")),
+    })
     if steps is not None:
         steps.append({"search": record})
     if not found:

@@ -8,6 +8,7 @@
   "soft_nag": 8,
   "hard_nag": 16,
   "approval": true,
+  "fetch_domains": "",
   "memory": true,
   "embedding_model": "nomic-embed-text",
   "embedding_url": "http://localhost:11434/v1",

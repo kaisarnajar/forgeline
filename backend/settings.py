@@ -51,6 +51,8 @@ SETTINGS = [
             "At this many, the model gets no more tools and must sum up."),
     Setting("approval", "FORGELINE_APPROVAL", True, "bool", "Safety", "Ask before changes",
             "New chats start with approval mode on: a card asks before tools that change things."),
+    Setting("fetch_domains", "FORGELINE_FETCH_DOMAINS", "", "text", "Safety", "Allowed web domains",
+            "Comma-separated. fetch_url opens only these domains and their subdomains. Empty allows any public site."),
     Setting("memory", "FORGELINE_MEMORY", True, "bool", "Memory", "Remember across chats",
             "Remember facts from your messages, and use them in later replies."),
     Setting("embedding_model", "FORGELINE_EMBEDDING_MODEL", "nomic-embed-text", "text", "Memory",

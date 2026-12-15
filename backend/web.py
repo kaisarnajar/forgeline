@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-from backend import db
+from backend import db, settings
 from backend.workspace import cut_off
 
 FETCH_TIMEOUT = 15  # seconds
@@ -129,11 +129,26 @@ def quarantine_note(url: str, phrase: str) -> str:
     )
 
 
+def allowed_domain(host: str) -> bool:
+    """Whether the host is one of the allowed domains, or under one; an empty list allows all."""
+    allowed = [
+        domain.strip().lower().lstrip(".")
+        for domain in settings.get("fetch_domains").split(",")
+        if domain.strip()
+    ]
+    if not allowed:
+        return True
+    host = host.lower().rstrip(".")
+    return any(host == domain or host.endswith("." + domain) for domain in allowed)
+
+
 def check_url(url: str) -> None:
-    """Raises ValueError unless the URL is http(s) on a public address."""
+    """Raises ValueError unless the URL is http(s), allowed, and on a public address."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("only http and https URLs work.")
+    if not allowed_domain(parts.hostname):
+        raise ValueError(f"{parts.hostname} isn't one of the allowed domains.")
     try:
         addresses = {info[4][0] for info in socket.getaddrinfo(parts.hostname, None)}
     except socket.gaierror:

@@ -75,6 +75,9 @@ SETTINGS = [
             "The most document chunks one search gives the model; fewer when the context window is tight."),
     Setting("rag_rerank", "FORGELINE_RAG_RERANK", True, "bool", "Documents", "Rerank results",
             "The side model scores the best chunks 0–3, so the most useful ones are read first."),
+    Setting("rag_semantic_cache", "FORGELINE_RAG_SEMANTIC_CACHE", False, "bool", "Documents", "Reuse similar /ask answers",
+            "For /ask only, reuse an answer given to a near-identical question in the last 5 minutes, while its "
+            "sources are unchanged."),
     Setting("rag_query_cache", "FORGELINE_RAG_QUERY_CACHE", True, "bool", "Documents", "Reuse query embeddings",
             "Remember the vector of an identical search, so a repeated question skips the embedding call."),
     Setting("rag_hyde", "FORGELINE_RAG_HYDE", False, "bool", "Documents", "Hypothetical answers (HyDE)",

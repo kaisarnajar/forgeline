@@ -18,6 +18,7 @@
   "rag_top_k": 6,
   "rag_rerank": true,
   "rag_query_cache": true,
+  "rag_semantic_cache": false,
   "rag_hyde": false,
   "rag_min_similarity": 0,
   "rag_classifier": true,

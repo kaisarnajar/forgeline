@@ -169,6 +169,7 @@ export default function ChatPage() {
     if (data.memory_turn) setMemoryPending({ session: sessionId, turn: data.memory_turn, since: Date.now() });
     if (data.retry) addMessage("info", `Model call failed (${data.retry.reason}); trying again in ${data.retry.wait} s…`);
     if (data.citations) attachToReply(data.citations);
+    if (data.cache) addMessage("info", `Answer from cache (earlier question: "${data.cache.question}").`);
     // run_subagents shows as the Sub agents card instead.
     if (data.tool && data.tool.name !== "run_subagents") addMessage("tool", describeTool(data.tool));
     if (data.report) addMessage("info", data.report); // a teammate's report: [name] ✓ …

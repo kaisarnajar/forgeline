@@ -19,7 +19,7 @@ from backend.prompts import HYDE_PROMPT, RERANK_PROMPT
 from backend.web import frame
 from backend.workspace import WORKSPACE
 
-COLUMNS = "id, path, source, start_line, end_line, page, symbol, section, kind, text, flagged, safe_score, file_mtime"
+COLUMNS = "id, path, source, start_line, end_line, page, symbol, section, kind, text, flagged, safe_score, file_mtime, file_hash"
 RRF_K = 60  # damps the top ranks, so a chunk both searches like beats one only a single search loves
 SEARCH_RESULT_CAP = 3000  # tokens; about rag_top_k chunks with their source lines
 ANSWER_RESERVE = 500  # tokens kept free for the reply

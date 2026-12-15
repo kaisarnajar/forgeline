@@ -6,6 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from backend.web import guard
 from backend.workspace import WORKSPACE, cut_off
 
 # Outside the workspace, so the agent can't change or remove its own hooks.
@@ -119,7 +120,7 @@ def user_prompt_submit(prompt: str, session_id: str | None) -> tuple[str | None,
         if code != 0:
             notes.append(failed("UserPromptSubmit", code, stdout, stderr, "", ""))
         elif stdout:
-            context.append(stdout)
+            context.append(guard("hook_output", "a UserPromptSubmit hook", stdout))
             notes.append(note("UserPromptSubmit", "output", stdout))
     return None, "\n\n".join(context), notes
 
@@ -149,7 +150,7 @@ def post_tool_use(
         if code != 0:
             notes.append(failed("PostToolUse", code, stdout, stderr, tool, who))
         elif stdout:
-            added.append(stdout)
+            added.append(guard("hook_output", f"a PostToolUse hook for {tool}", stdout))
             notes.append(note("PostToolUse", "output", stdout, tool, who))
     if not added:
         return result, notes

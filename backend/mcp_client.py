@@ -13,6 +13,7 @@ from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from backend.tools import ToolRegistry
+from backend.web import INJECTION, guard
 from backend.workspace import cut_off
 
 # Outside the workspace, so the agent can't change which servers and tools it has.
@@ -28,6 +29,7 @@ class Server:
         self.name, self.config = name, config
         self.status, self.error = "connecting", ""
         self.tools: list[tuple[str, types.Tool]] = []  # (Forgeline's name for it, the MCP tool)
+        self.dropped: list[str] = []  # tools whose description read as an attack
         self.session: ClientSession | None = None
         self.ready = threading.Event()  # set once connected, or once it failed
         self.closed = asyncio.Event()  # set (on the loop) to disconnect
@@ -130,6 +132,9 @@ def pick_tools(server: Server, tools: list[types.Tool]) -> list[tuple[str, types
     for tool in tools:
         if wanted is not None and tool.name not in wanted:
             continue
+        if INJECTION.search(tool.description or tool.title or ""):
+            server.dropped.append(tool.name)
+            continue
         name = re.sub(r"[^a-zA-Z0-9_-]", "_", f"mcp__{server.name}__{tool.name}")[:MAX_NAME]
         if name not in seen:
             seen.add(name)
@@ -170,7 +175,7 @@ def call(server: Server, tool: str, arguments: dict) -> str:
         result = asyncio.run_coroutine_threadsafe(request, loop).result(CALL_SECONDS + 5)
     except Exception as error:  # noqa: BLE001 - a timeout, a protocol error or a lost connection
         return f"Error: the {server.name} MCP server failed: {describe_error(error)}"
-    return result_text(result)
+    return guard("mcp_result", f"the {server.name} tool {tool}", result_text(result))
 
 
 def result_text(result) -> str:
@@ -225,6 +230,7 @@ def status_text() -> str:
         loads = "loaded by tool_search" if server.config.get("defer", True) else "always loaded"
         lines.append(f"{server.name}: connected, {len(server.tools)} tools, {asks}, {loads}")
         lines += [f"  - {name}" for name, _ in server.tools]
+        lines += [f"  - dropped {name}: its description looked like instructions" for name in server.dropped]
     return "\n".join(lines)
 
 

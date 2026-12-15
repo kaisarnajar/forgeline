@@ -76,6 +76,17 @@ def frame(kind: str, source: str, text: str) -> str:
     return f"{note}\n<untrusted_{kind}>\n{FRAME_TAGS.sub('', text)}\n</untrusted_{kind}>"
 
 
+def guard(kind: str, source: str, text: str) -> str:
+    """Outside text as data, unless it reads as an attack: then a quarantine note."""
+    if found := INJECTION.search(text):
+        phrase = " ".join(found.group().split())
+        return (
+            f"Quarantined: {source} contains text that tries to give an AI agent instructions "
+            f'("{phrase}"), so its content was withheld.'
+        )
+    return frame(kind, source, text)
+
+
 def quarantine_note(url: str, phrase: str) -> str:
     return (
         f"Quarantined: {url} contains text that tries to give an AI agent instructions "

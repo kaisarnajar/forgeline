@@ -2,7 +2,9 @@
 
 import json
 import re
+import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 
@@ -24,6 +26,11 @@ ANSWER_RESERVE = 500  # tokens kept free for the reply
 SHOWN_IN_INSPECT = 10  # of each ranked list
 RERANK_CANDIDATES = 20  # the fused top the side model scores
 RERANK_CHARS = 800  # per chunk: the side model's window is small
+QUERY_CACHE_SIZE = 256  # vectors of repeated questions; the model is part of the key
+
+# (embedding model, text) -> its query vector. Searches run in parallel, hence the lock.
+query_vectors: OrderedDict[tuple[str, str], list[float]] = OrderedDict()
+query_lock = threading.Lock()
 WORD = re.compile(r"\w+(?:-\w+)*")  # keeps codes like E-4012 whole; a leading "-" would mean NOT to Postgres
 
 
@@ -155,12 +162,33 @@ def dense_for(
     record = {} if record is None else record
     started = time.monotonic()
     draft = hyde(question, record, steps) if settings.get("rag_hyde") else ""
-    vector = embed([draft or question], "query")[0]
+    text = draft or question
+    if settings.get("rag_query_cache"):
+        vector = query_vector(text, record)
+    else:
+        vector = embed([text], "query")[0]
     record["embed_ms"] = milliseconds(started)
     started = time.monotonic()
     rows = dense(vector, path, file_pattern)
     record["dense_ms"] = milliseconds(started)
     return rows
+
+
+def query_vector(text: str, record: dict) -> list[float]:
+    """The text's query vector, from the cache when the same model embedded that exact text before."""
+    key = (settings.get("embedding_model"), text)
+    with query_lock:
+        if key in query_vectors:
+            query_vectors.move_to_end(key)  # recently used, so it's kept longest
+            record["embed_cache"] = True
+            return query_vectors[key]
+    vector = embed([text], "query")[0]
+    with query_lock:
+        query_vectors[key] = vector
+        query_vectors.move_to_end(key)
+        while len(query_vectors) > QUERY_CACHE_SIZE:
+            query_vectors.popitem(last=False)
+    return vector
 
 
 def hyde(question: str, record: dict, steps: list[dict] | None) -> str:

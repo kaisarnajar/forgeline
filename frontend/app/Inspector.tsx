@@ -53,6 +53,7 @@ type DocSearch = {
   keyword_ms: number;
   rewrite?: string; // the follow-up as a standalone query
   hyde?: string; // a hypothetical answer embedded instead of the question
+  embed_cache?: boolean; // the vector came from the query cache
   rerank?: RankedChunk[]; // the fused order after the side model's scores
   rerank_failed?: boolean;
   rerank_ms?: number;
@@ -384,6 +385,7 @@ function SearchDetails({ turn }: { turn: Turn }) {
           <p className="inspect-about">
             Embed {search.embed_ms} ms · dense search {search.dense_ms} ms · keyword search {search.keyword_ms} ms (the two
             run together)
+            {search.embed_cache && " · cache hit"}
             {search.rerank_ms !== undefined && ` · rerank ${search.rerank_ms} ms`}
             {search.rerank_failed && " · rerank failed, RRF order kept"} · room {search.room.toLocaleString()} tokens
             {search.too_weak > 0 && ` · ${search.too_weak} dense hits under the minimum similarity`}

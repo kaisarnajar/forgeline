@@ -1,4 +1,4 @@
-import { Ref } from "react";
+import { Ref, useState } from "react";
 import Markdown from "./Markdown";
 import PlanCard, { withInlineCode } from "./PlanCard";
 import { ChatMessage } from "./types";
@@ -57,6 +57,8 @@ export default function MessageList({ messages, loading, onExample, listRef, onS
 }
 
 function Message({ message }: { message: ChatMessage }) {
+  const [openCite, setOpenCite] = useState<number | null>(null);
+  const cited = message.citations?.sources.find((source) => source.n === openCite);
   return (
     <div className={`message ${message.role}`}>
       {message.images && message.images.length > 0 && (
@@ -74,7 +76,20 @@ function Message({ message }: { message: ChatMessage }) {
         </details>
       )}
       {message.role === "assistant" ? (
-        <Markdown text={message.text} />
+        <>
+          <Markdown text={message.text} citations={message.citations} onCite={setOpenCite} />
+          {cited && (
+            <div className="citation-popup">
+              <button type="button" className="citation-close" onClick={() => setOpenCite(null)}>
+                Close
+              </button>
+              <strong>
+                [{cited.n}] {cited.source}
+              </strong>
+              <p>{cited.text}</p>
+            </div>
+          )}
+        </>
       ) : message.tasks ? (
         <PlanCard title={message.role === "agents" ? "Sub agents" : "Plan"} tasks={message.tasks} />
       ) : message.role === "notification" ? (

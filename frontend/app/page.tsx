@@ -17,7 +17,7 @@ import PickList from "./PickList";
 import Sidebar from "./Sidebar";
 import StatusLine from "./StatusLine";
 import { MAX_IMAGES, shrinkImage } from "./images";
-import { Approval, ChatMessage, ChatSummary, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
+import { Approval, ChatMessage, ChatSummary, Citations, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
 const OPEN_CHAT_KEY = "forgeline.openChat"; // localStorage: the open chat's id, so a reload reopens it
 
@@ -79,6 +79,17 @@ export default function ChatPage() {
 
   function addMessage(role: ChatMessage["role"], text: string) {
     setMessages((prev) => [...prev, { role, text }]);
+  }
+
+  // The answer's sources, so [n] in it can be clicked. Saved with the chat.
+  function attachToReply(citations: Citations) {
+    setMessages((prev) => {
+      const index = prev.findLastIndex((message) => message.role === "assistant");
+      if (index < 0) return prev;
+      const updated = [...prev];
+      updated[index] = { ...updated[index], citations };
+      return updated;
+    });
   }
 
   async function send(event: FormEvent) {
@@ -157,6 +168,7 @@ export default function ChatPage() {
     if (data.note) addMessage("info", data.note);
     if (data.memory_turn) setMemoryPending({ session: sessionId, turn: data.memory_turn, since: Date.now() });
     if (data.retry) addMessage("info", `Model call failed (${data.retry.reason}); trying again in ${data.retry.wait} s…`);
+    if (data.citations) attachToReply(data.citations);
     // run_subagents shows as the Sub agents card instead.
     if (data.tool && data.tool.name !== "run_subagents") addMessage("tool", describeTool(data.tool));
     if (data.report) addMessage("info", data.report); // a teammate's report: [name] ✓ …

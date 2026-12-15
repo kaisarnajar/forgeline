@@ -1,5 +1,8 @@
 export type Task = { text: string; status: "pending" | "running" | "done" | "failed" };
 
+export type CitationSource = { n: number; source: string; text: string };
+export type Citations = { sources: CitationSource[]; bad: string[] };
+
 export type ChatMessage = {
   // plan: task list; agents: sub agents card; listing: command output, never sent to the model
   role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section" | "notification" | "listing";
@@ -11,6 +14,7 @@ export type ChatMessage = {
   delivered?: boolean; // on that card, once the job's report went to the main agent
   blocked?: boolean; // a user message a hook blocked: never sent to the model again
   images?: string[]; // on a user message: data URLs
+  citations?: Citations; // on a /ask answer: its sources, and the citations that don't match one
 };
 
 export type ChatSummary = { id: string; title: string; pinned: boolean };

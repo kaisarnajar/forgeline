@@ -3,6 +3,20 @@
 import { ReactElement, ReactNode, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Citations } from "./types";
+
+// [n] becomes a link the app turns into a button; a citation with no source is marked bad.
+function linkedCitations(text: string, citations: Citations) {
+  const known = new Set(citations.sources.map((source) => source.n));
+  const linked = text.replace(/\[(\d+)\]/g, (whole, n) =>
+    known.has(Number(n)) ? `[${n}](#cite-${n})` : `[${n}](#bad)`,
+  );
+  return citations.bad.reduce((result, bad) => {
+    if (bad.startsWith("[")) return result;
+    const escaped = bad.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return result.replace(new RegExp(escaped, "g"), `[${bad}](#bad-place)`);
+  }, linked);
+}
 
 function CodeBlock({ language, code }: { language: string; code: string }) {
   const [label, setLabel] = useState("Copy");
@@ -32,7 +46,15 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   );
 }
 
-export default function Markdown({ text }: { text: string }) {
+export default function Markdown({
+  text,
+  citations,
+  onCite,
+}: {
+  text: string;
+  citations?: Citations;
+  onCite?: (n: number) => void;
+}) {
   return (
     <div className="markdown">
       <ReactMarkdown
@@ -45,6 +67,15 @@ export default function Markdown({ text }: { text: string }) {
             return <CodeBlock language={language} code={String(code.props.children ?? "").replace(/\n$/, "")} />;
           },
           a({ children, href }) {
+            if (href?.startsWith("#cite-")) {
+              return (
+                <button type="button" className="citation" onClick={() => onCite?.(Number(href.slice(6)))}>
+                  [{children}]
+                </button>
+              );
+            }
+            if (href === "#bad") return <span className="citation bad">[{children}]</span>;
+            if (href === "#bad-place") return <span className="citation bad">{children}</span>;
             return (
               <a href={href} target="_blank" rel="noreferrer">
                 {children}
@@ -53,7 +84,7 @@ export default function Markdown({ text }: { text: string }) {
           },
         }}
       >
-        {text}
+        {citations ? linkedCitations(text, citations) : text}
       </ReactMarkdown>
     </div>
   );

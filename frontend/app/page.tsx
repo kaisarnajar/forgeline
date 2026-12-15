@@ -32,6 +32,7 @@ export default function ChatPage() {
   const suggestFor = useRef(""); // the chat a suggestion is wanted for; "" = none
   const moves = useRef(0); // counts sends and chat switches, to drop a late suggestion
   const replyAbort = useRef<AbortController | null>(null);
+  const replyTurn = useRef<number | null>(null); // the running reply's Inspect turn, for its rating
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scroll = useAutoScroll<HTMLElement>([messages, loading]);
 
@@ -122,6 +123,7 @@ export default function ChatPage() {
     setNextPrompt("");
     suggestFor.current = "";
     moves.current++;
+    replyTurn.current = null;
     const abort = new AbortController();
     replyAbort.current = abort;
     setReplying(true);
@@ -152,6 +154,7 @@ export default function ChatPage() {
   }
 
   function handleEvent(data: any) {
+    if (data.turn) replyTurn.current = data.turn; // sent first, so the reply's card can point at it
     if (data.error) throw new Error(data.error);
     if (data.plan) addTaskCard("plan", data.plan);
     if (data.task) setTaskStatus("plan", data.task.index, data.task.status);
@@ -199,7 +202,7 @@ export default function ChatPage() {
   function appendToReply(kind: "text" | "reasoning", piece: string) {
     setMessages((prev) => {
       const last = prev[prev.length - 1];
-      const reply = last?.role === "assistant" ? last : { role: "assistant" as const, text: "" };
+      const reply = last?.role === "assistant" ? last : { role: "assistant" as const, text: "", turn: replyTurn.current ?? undefined };
       const updated = { ...reply, [kind]: (reply[kind] ?? "") + piece };
       return last === reply ? [...prev.slice(0, -1), updated] : [...prev, updated];
     });
@@ -477,6 +480,17 @@ export default function ChatPage() {
     addMessage("listing", data.text);
   }
 
+  async function showFeedback() {
+    try {
+      const response = await fetch("/feedback");
+      const data = await response.json();
+      if (!response.ok) return addMessage("error", data.detail ?? "Could not read the feedback.");
+      addMessage("feedback", JSON.stringify(data));
+    } catch (error) {
+      addMessage("error", errorText(error));
+    }
+  }
+
   async function showIndex() {
     try {
       const response = await fetch("/index");
@@ -501,6 +515,7 @@ export default function ChatPage() {
     { name: "/mcp", description: "List the MCP servers and their tools", run: () => showListing("/mcp", "MCP servers") },
     { name: "/hooks", description: "List the hooks that run at each event", run: () => showListing("/hooks", "hooks") },
     { name: "/settings", description: "Open the settings: model, limits, approval, MCP servers, hooks", run: () => setSettingsOpen(true) },
+    { name: "/feedback", description: "List the 👎 ratings and add one to the eval", run: showFeedback },
     { name: "/index", description: "Show the document index: size, health and search quality", run: showIndex },
     { name: "/documents", description: "Open the documents page: see or delete attached documents", run: () => setDocumentsOpen(true) },
     { name: "/memory", description: "Open the memory page: see, add, edit or delete what Forgeline remembers", run: () => setMemoryOpen(true) },
@@ -741,6 +756,7 @@ export default function ChatPage() {
 
         <MessageList
           messages={messages}
+          chatId={sessionId}
           loading={loading}
           onExample={(prompt) => sendMessage(prompt)}
           listRef={scroll.ref}

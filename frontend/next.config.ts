@@ -8,7 +8,7 @@ const BACKEND_PATHS = [
   "/chats", "/chats/:id", "/chats/:id/pin",
   "/mcp", "/mcp/reconnect", "/hooks", "/settings", "/settings/mcp", "/settings/hooks",
   "/memory/changes", "/memory/events", "/memory/stats", "/memories", "/memories/:id", "/memories/:id/to-agent-md",
-  "/documents", "/documents/:name", "/index", "/index/status",
+  "/documents", "/documents/:name", "/index", "/index/status", "/feedback", "/feedback/:id/eval",
 ];
 
 const nextConfig: NextConfig = {

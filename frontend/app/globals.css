@@ -2000,3 +2000,122 @@ button.danger {
   margin-top: 6px;
   color: var(--text-subtle);
 }
+
+.rate-reply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--text-subtle);
+  flex-wrap: wrap;
+}
+
+.rate-button {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.rate-reason {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+}
+
+.rate-reason select,
+.rate-reason input {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.rate-reason input {
+  min-width: 240px;
+}
+
+.message.feedback {
+  align-self: flex-start;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.feedback-list {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 0.85rem;
+  min-width: 280px;
+}
+
+.feedback-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.feedback-row summary {
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.feedback-question {
+  font-weight: 500;
+}
+
+.feedback-kind {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--border);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.feedback-reason,
+.feedback-label {
+  margin: 6px 0 2px;
+  color: var(--text-subtle);
+}
+
+.feedback-empty {
+  color: var(--text-subtle);
+}
+
+.feedback-chunk {
+  padding: 6px 8px;
+  margin: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.feedback-chunk p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.feedback-answer {
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 0.8rem;
+}

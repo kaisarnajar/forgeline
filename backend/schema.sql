@@ -119,3 +119,18 @@ CREATE TABLE IF NOT EXISTS rag_events (
     data jsonb NOT NULL
 );
 CREATE INDEX IF NOT EXISTS rag_events_at ON rag_events (at);
+
+CREATE TABLE IF NOT EXISTS feedback (
+    id bigserial PRIMARY KEY,
+    chat_id text NOT NULL,
+    turn integer,
+    rating smallint NOT NULL,  -- 1 or -1
+    kind text,                 -- why a 👎: 'retrieval', 'grounding' or 'synthesis'
+    question text NOT NULL,
+    answer text NOT NULL,
+    chunks jsonb NOT NULL DEFAULT '[]',
+    reason text NOT NULL DEFAULT '',
+    eval_added boolean NOT NULL DEFAULT false,
+    at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS feedback_at ON feedback (at);

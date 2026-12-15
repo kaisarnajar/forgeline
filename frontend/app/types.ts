@@ -5,7 +5,7 @@ export type Citations = { sources: CitationSource[]; bad: string[] };
 
 export type ChatMessage = {
   // plan: task list; agents: sub agents card; listing: command output, never sent to the model
-  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section" | "notification" | "listing" | "index";
+  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section" | "notification" | "listing" | "index" | "feedback";
   text: string;
   reasoning?: string;
   summary?: string; // on a compaction note: replaces every message before it
@@ -15,6 +15,7 @@ export type ChatMessage = {
   blocked?: boolean; // a user message a hook blocked: never sent to the model again
   images?: string[]; // on a user message: data URLs
   citations?: Citations; // on a /ask answer: its sources, and the citations that don't match one
+  turn?: number; // on a reply: its Inspect turn, so a rating points at it
 };
 
 export type ChatSummary = { id: string; title: string; pinned: boolean };

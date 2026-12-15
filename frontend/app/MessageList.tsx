@@ -1,4 +1,5 @@
 import { Ref, useState } from "react";
+import FeedbackList from "./FeedbackList";
 import IndexCard from "./IndexCard";
 import Markdown from "./Markdown";
 import PlanCard, { withInlineCode } from "./PlanCard";
@@ -16,13 +17,14 @@ const WAITING_AFTER = ["user", "tool", "plan", "agents", "section", "info", "not
 
 type Props = {
   messages: ChatMessage[];
+  chatId: string;
   loading: boolean;
   onExample: (prompt: string) => void;
   listRef: Ref<HTMLElement>;
   onScroll: () => void;
 };
 
-export default function MessageList({ messages, loading, onExample, listRef, onScroll }: Props) {
+export default function MessageList({ messages, chatId, loading, onExample, listRef, onScroll }: Props) {
   return (
     <main id="messages" ref={listRef} onScroll={onScroll}>
       {messages.length === 0 && !loading && (
@@ -44,7 +46,12 @@ export default function MessageList({ messages, loading, onExample, listRef, onS
         </div>
       )}
       {messages.map((message, i) => (
-        <Message key={i} message={message} />
+        <Message
+          key={i}
+          message={message}
+          chatId={chatId}
+          question={[...messages.slice(0, i)].reverse().find((m) => m.role === "user")?.text ?? ""}
+        />
       ))}
       {loading && WAITING_AFTER.includes(messages[messages.length - 1]?.role) && (
         <div className="message assistant thinking" aria-label="Thinking">
@@ -57,7 +64,7 @@ export default function MessageList({ messages, loading, onExample, listRef, onS
   );
 }
 
-function Message({ message }: { message: ChatMessage }) {
+function Message({ message, chatId, question }: { message: ChatMessage; chatId: string; question: string }) {
   const [openCite, setOpenCite] = useState<number | null>(null);
   const cited = message.citations?.sources.find((source) => source.n === openCite);
   return (
@@ -79,6 +86,9 @@ function Message({ message }: { message: ChatMessage }) {
       {message.role === "assistant" ? (
         <>
           <Markdown text={message.text} citations={message.citations} onCite={setOpenCite} />
+          {message.text && (
+            <RateReply chatId={chatId} turn={message.turn} question={question} answer={message.text} />
+          )}
           {cited && (
             <div className="citation-popup">
               <button type="button" className="citation-close" onClick={() => setOpenCite(null)}>
@@ -100,11 +110,72 @@ function Message({ message }: { message: ChatMessage }) {
         </details>
       ) : message.role === "index" ? (
         <IndexCard text={message.text} />
+      ) : message.role === "feedback" ? (
+        <FeedbackList text={message.text} />
       ) : message.role === "section" ? (
         <span>{withInlineCode(message.text)}</span>
       ) : (
         message.text
       )}
+    </div>
+  );
+}
+
+const KINDS = [
+  { value: "retrieval", label: "Retrieval miss: the right chunk wasn't found" },
+  { value: "grounding", label: "Weak grounding: the answer isn't in the chunks" },
+  { value: "synthesis", label: "Synthesis error: the chunks say something else" },
+];
+
+function RateReply({ chatId, turn, question, answer }: { chatId: string; turn?: number; question: string; answer: string }) {
+  const [rated, setRated] = useState(0);
+  const [asking, setAsking] = useState(false); // a 👎 is waiting for its reason and kind
+  const [reason, setReason] = useState("");
+  const [kind, setKind] = useState("retrieval");
+  const [note, setNote] = useState("");
+
+  async function send(rating: number) {
+    const body = { chat_id: chatId, turn, rating, question, answer, reason, kind };
+    const response = await fetch("/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) return setNote("Could not save the rating.");
+    setRated(rating);
+    setAsking(false);
+    setNote("");
+  }
+
+  if (rated !== 0) return <div className="rate-reply">Thanks for the {rated === 1 ? "👍" : "👎"}.</div>;
+  return (
+    <div className="rate-reply">
+      <button type="button" className="rate-button" onClick={() => send(1)} aria-label="Good answer">
+        👍
+      </button>
+      <button type="button" className="rate-button" onClick={() => setAsking(!asking)} aria-label="Bad answer">
+        👎
+      </button>
+      {asking && (
+        <div className="rate-reason">
+          <select value={kind} onChange={(event) => setKind(event.target.value)}>
+            {KINDS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <input
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="What went wrong? (optional)"
+          />
+          <button type="button" onClick={() => send(-1)}>
+            Send
+          </button>
+        </div>
+      )}
+      {note && <p className="index-note">{note}</p>}
     </div>
   );
 }

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from backend import ask as ask_docs
 from backend import (
-    approvals, chats, db, doc_index, documents, forgetting, hooks, images, index_stats, jobs, mcp_client, memories,
+    approvals, chats, db, doc_index, documents, feedback, forgetting, hooks, images, index_stats, jobs, mcp_client, memories,
     model, recall, remember, research, settings, skills, team, turns,
 )
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
@@ -69,6 +69,16 @@ class StopRequest(BaseModel):
     session_id: str
 
 
+class FeedbackRequest(BaseModel):
+    chat_id: str
+    turn: int | None = None
+    rating: int  # 1 for 👍, -1 for 👎
+    question: str
+    answer: str
+    reason: str = ""
+    kind: str = ""  # a 👎: "retrieval", "grounding" or "synthesis"
+
+
 class Pin(BaseModel):
     pinned: bool
 
@@ -107,6 +117,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
 
     def events():
         try:
+            yield event({"turn": turn["number"]})  # feedback and the Inspect panel point at it
             images.prepare(messages, turn["steps"])
             if from_user:
                 blocked, context, notes = hooks.user_prompt_submit(messages[-1]["content"], request.session_id)
@@ -340,6 +351,27 @@ def list_memories(scope: str | None = None, category: str | None = None) -> list
 @app.get("/documents")
 def list_documents() -> list[dict]:
     return documents.listing()
+
+
+@app.post("/feedback")
+def save_feedback(request: FeedbackRequest) -> dict:
+    try:
+        return feedback.save(request.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@app.get("/feedback")
+def feedback_list() -> list[dict]:
+    return feedback.listing()
+
+
+@app.post("/feedback/{feedback_id}/eval")
+def feedback_to_eval(feedback_id: int) -> dict:
+    try:
+        return feedback.add_to_eval(feedback_id)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
 
 
 @app.get("/index")

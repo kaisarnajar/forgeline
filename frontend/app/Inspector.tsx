@@ -52,6 +52,7 @@ type DocSearch = {
   dense_ms: number;
   keyword_ms: number;
   rewrite?: string; // the follow-up as a standalone query
+  hyde?: string; // a hypothetical answer embedded instead of the question
   rerank?: RankedChunk[]; // the fused order after the side model's scores
   rerank_failed?: boolean;
   rerank_ms?: number;
@@ -379,6 +380,7 @@ function SearchDetails({ turn }: { turn: Turn }) {
             ))}
           </ol>
           {search.rewrite && <p className="inspect-about">Rewritten to: &quot;{search.rewrite}&quot;</p>}
+          {search.hyde && <p className="inspect-about">Hypothetical answer embedded: {search.hyde}</p>}
           <p className="inspect-about">
             Embed {search.embed_ms} ms · dense search {search.dense_ms} ms · keyword search {search.keyword_ms} ms (the two
             run together)

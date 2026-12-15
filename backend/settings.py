@@ -75,6 +75,9 @@ SETTINGS = [
             "The most document chunks one search gives the model; fewer when the context window is tight."),
     Setting("rag_rerank", "FORGELINE_RAG_RERANK", True, "bool", "Documents", "Rerank results",
             "The side model scores the best chunks 0–3, so the most useful ones are read first."),
+    Setting("rag_hyde", "FORGELINE_RAG_HYDE", False, "bool", "Documents", "Hypothetical answers (HyDE)",
+            "The side model drafts a short answer first, and that draft is searched by meaning. Helps some questions; "
+            "leave off unless the eval says it helps."),
     Setting("rag_min_similarity", "FORGELINE_RAG_MIN_SIMILARITY", 0, "int", "Documents", "Minimum similarity (%)",
             "Meaning matches weaker than this are dropped before the two searches are merged. 0 keeps them all.",
             minimum=0),

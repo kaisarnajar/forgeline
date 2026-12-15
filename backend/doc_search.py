@@ -6,12 +6,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 
+import httpx
+
 from backend import db, settings
 from backend.chunking import tokens
 from backend.embeddings import embed
 from backend.memories import as_vector
 from backend.model import ask_model, compress_at, parse_json
-from backend.prompts import RERANK_PROMPT
+from backend.prompts import HYDE_PROMPT, RERANK_PROMPT
 from backend.web import frame
 from backend.workspace import WORKSPACE
 
@@ -93,7 +95,7 @@ def hybrid(
     """Meaning search and word search run together, merged into one list, best first; record gets the details."""
     record = {} if record is None else record
     with ThreadPoolExecutor(max_workers=2) as pool:
-        nearest = pool.submit(dense_for, question, path, file_pattern, record)
+        nearest = pool.submit(dense_for, question, path, file_pattern, record, steps)
         matching = pool.submit(keyword_for, question, path, file_pattern, record)
         dense_rows, keyword_rows = nearest.result(), matching.result()
     minimum = settings.get("rag_min_similarity") / 100
@@ -145,16 +147,33 @@ def scores_from(reply: str, count: int) -> list[int] | None:
     return [int(score) for score in scores]
 
 
-def dense_for(question: str, path: str | None, file_pattern: str = "", record: dict | None = None) -> list[dict]:
+def dense_for(
+    question: str, path: str | None, file_pattern: str = "", record: dict | None = None,
+    steps: list[dict] | None = None,
+) -> list[dict]:
     """Embed the question and search by meaning; one function, so both steps run in the same thread."""
     record = {} if record is None else record
     started = time.monotonic()
-    vector = embed([question], "query")[0]
+    draft = hyde(question, record, steps) if settings.get("rag_hyde") else ""
+    vector = embed([draft or question], "query")[0]
     record["embed_ms"] = milliseconds(started)
     started = time.monotonic()
     rows = dense(vector, path, file_pattern)
     record["dense_ms"] = milliseconds(started)
     return rows
+
+
+def hyde(question: str, record: dict, steps: list[dict] | None) -> str:
+    """A short hypothetical answer to embed instead of the question; empty if it can't be written."""
+    started = time.monotonic()
+    try:
+        draft = ask_model(HYDE_PROMPT, question, steps if steps is not None else [], "hyde", temperature=0).strip()
+    except httpx.HTTPError:
+        record["hyde_failed"] = True
+        return ""
+    record["hyde_ms"] = milliseconds(started)
+    record["hyde"] = draft
+    return draft
 
 
 def keyword_for(question: str, path: str | None, file_pattern: str, record: dict) -> list[dict]:

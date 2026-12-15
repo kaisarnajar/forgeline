@@ -15,6 +15,15 @@ const nextConfig: NextConfig = {
   // The proxy's default 30s cut off replies while the model silently wrote a long tool call.
   // Attached documents go through the proxy; just over the backend's 20 MB, so its own message shows.
   experimental: { proxyTimeout: 10 * 60 * 1000, proxyClientMaxBodySize: "21mb" },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        // No remote image is rendered until a click; https lets those clicked ones load (http is blocked).
+        headers: [{ key: "Content-Security-Policy", value: "img-src 'self' data: blob: https:" }],
+      },
+    ];
+  },
   async rewrites() {
     return BACKEND_PATHS.map((path) => ({
       source: path,

@@ -477,6 +477,17 @@ export default function ChatPage() {
     addMessage("listing", data.text);
   }
 
+  async function showIndex() {
+    try {
+      const response = await fetch("/index");
+      const data = await response.json();
+      if (!response.ok) return addMessage("error", data.detail ?? "Could not read the index.");
+      addMessage("index", JSON.stringify(data));
+    } catch (error) {
+      addMessage("error", errorText(error));
+    }
+  }
+
   const commands = [
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
@@ -490,6 +501,7 @@ export default function ChatPage() {
     { name: "/mcp", description: "List the MCP servers and their tools", run: () => showListing("/mcp", "MCP servers") },
     { name: "/hooks", description: "List the hooks that run at each event", run: () => showListing("/hooks", "hooks") },
     { name: "/settings", description: "Open the settings: model, limits, approval, MCP servers, hooks", run: () => setSettingsOpen(true) },
+    { name: "/index", description: "Show the document index: size, health and search quality", run: showIndex },
     { name: "/documents", description: "Open the documents page: see or delete attached documents", run: () => setDocumentsOpen(true) },
     { name: "/memory", description: "Open the memory page: see, add, edit or delete what Forgeline remembers", run: () => setMemoryOpen(true) },
     { name: "/incognito", description: "Turn incognito on or off: nothing is remembered or recalled", run: toggleIncognito },

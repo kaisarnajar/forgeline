@@ -1942,3 +1942,61 @@ button.danger {
   color: var(--text-subtle);
   font-size: 0.85rem;
 }
+
+.message.index {
+  align-self: flex-start;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.index-card {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  font-size: 0.85rem;
+  min-width: 280px;
+}
+
+.index-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.index-state {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--border);
+  font-size: 0.75rem;
+}
+
+.index-state.indexing,
+.index-state.waiting {
+  background: var(--accent);
+  color: #fff;
+}
+
+.index-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.index-problem {
+  margin: 6px 0;
+  color: var(--error);
+}
+
+.index-reindex {
+  margin-top: 10px;
+}
+
+.index-note {
+  margin-top: 6px;
+  color: var(--text-subtle);
+}

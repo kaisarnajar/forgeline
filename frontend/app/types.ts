@@ -5,7 +5,7 @@ export type Citations = { sources: CitationSource[]; bad: string[] };
 
 export type ChatMessage = {
   // plan: task list; agents: sub agents card; listing: command output, never sent to the model
-  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section" | "notification" | "listing";
+  role: "user" | "assistant" | "error" | "info" | "tool" | "plan" | "agents" | "section" | "notification" | "listing" | "index";
   text: string;
   reasoning?: string;
   summary?: string; // on a compaction note: replaces every message before it

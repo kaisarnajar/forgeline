@@ -11,8 +11,8 @@ from pydantic import BaseModel
 
 from backend import ask as ask_docs
 from backend import (
-    approvals, chats, db, doc_index, documents, forgetting, hooks, images, jobs, mcp_client, memories, model, recall,
-    remember, research, settings, skills, team, turns,
+    approvals, chats, db, doc_index, documents, forgetting, hooks, images, index_stats, jobs, mcp_client, memories,
+    model, recall, remember, research, settings, skills, team, turns,
 )
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, compact, kept_from, summary_message
@@ -340,6 +340,16 @@ def list_memories(scope: str | None = None, category: str | None = None) -> list
 @app.get("/documents")
 def list_documents() -> list[dict]:
     return documents.listing()
+
+
+@app.get("/index")
+def index_card() -> dict:
+    return index_stats.stats()
+
+
+@app.post("/index")
+def index_reindex() -> dict:
+    return index_stats.reindex()
 
 
 @app.get("/index/status")

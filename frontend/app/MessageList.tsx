@@ -1,4 +1,5 @@
 import { Ref, useState } from "react";
+import IndexCard from "./IndexCard";
 import Markdown from "./Markdown";
 import PlanCard, { withInlineCode } from "./PlanCard";
 import { ChatMessage } from "./types";
@@ -97,6 +98,8 @@ function Message({ message }: { message: ChatMessage }) {
           <summary>Sub agents finished: results sent to the main agent</summary>
           <pre>{message.text}</pre>
         </details>
+      ) : message.role === "index" ? (
+        <IndexCard text={message.text} />
       ) : message.role === "section" ? (
         <span>{withInlineCode(message.text)}</span>
       ) : (

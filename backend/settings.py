@@ -97,6 +97,9 @@ SETTINGS = [
     Setting("rag_file_summary", "FORGELINE_RAG_FILE_SUMMARY", False, "bool", "Documents", "Summarize each file",
             "Add a one-line summary of the file to each of its chunks, so searches match what the file is about. "
             "One side-model call per file when it is indexed."),
+    Setting("rag_ocr", "FORGELINE_RAG_OCR", True, "bool", "Documents", "Read scanned PDFs",
+            "A page with no text is rendered and read by a model that can see: one call per page. "
+            "Needs a main or vision model that can see; slower and costs more."),
     Setting("workspace", "FORGELINE_WORKSPACE", str(ROOT / "workspace"), "text", "Workspace", "Workspace folder",
             "The only folder the tools can reach.", restart=True),
     Setting("database_url", "FORGELINE_DATABASE_URL", "postgresql://forgeline:forgeline@localhost:5432/forgeline",

@@ -6,3 +6,5 @@ psycopg[binary]  # PostgreSQL, where chats and history are saved
 mcp>=2  # the code uses the 2.x client API
 pypdf  # reads the text of attached PDFs
 python-docx  # reads the text of attached Word files
+pypdfium2  # renders scanned PDF pages so the vision model can read them
+pillow  # turns those rendered pages into PNG

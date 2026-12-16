@@ -252,6 +252,12 @@ You describe an image for a coding assistant that can't see it. Describe what ma
 
 Be precise and complete, under 250 words, in plain text. Don't guess what isn't visible."""
 
+OCR_PROMPT = """\
+You read one scanned page of a document. Transcribe its text exactly, preserving line breaks,
+numbers and table cells. Do not describe pictures or add commentary. If the page has no text,
+reply NOTHING.
+"""
+
 REPORT_PROMPT = (
     "All steps have run. Briefly tell me what was done, as a short list. Base it only on what "
     "the steps actually did with their tools, and say plainly if anything failed or is missing."

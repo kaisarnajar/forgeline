@@ -26,6 +26,7 @@
   "rag_unsafe_below": 60,
   "rag_warn_below": 80,
   "rag_file_summary": false,
+  "rag_ocr": true,
   "workspace": "workspace",
   "database_url": "postgresql://forgeline:forgeline@localhost:5432/forgeline"
 }

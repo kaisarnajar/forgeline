@@ -8,6 +8,8 @@ from docx.opc.exceptions import PackageNotFoundError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from backend import settings
+from backend.rag import ocr
 from backend.web import html_to_text
 
 KINDS = {
@@ -49,9 +51,17 @@ def pdf_pieces(path: Path) -> list[dict]:
         pages = [page.extract_text() or "" for page in reader.pages]
     except (PdfReadError, OSError) as error:
         raise ValueError(f"{path.name} couldn't be read as a PDF: {error}") from error
-    pieces = [piece(text, number) for number, text in enumerate(pages, start=1) if text.strip()]
+    pieces = []
+    for number, text in enumerate(pages, start=1):
+        if not text.strip() and settings.get("rag_ocr"):
+            text = ocr.page_text(path, number)  # a scanned page: read it with the vision model
+        if text.strip():
+            pieces.append(piece(text, number))
     if not pieces:
-        raise ValueError(f"{path.name} has no text to read; it may be a scan.")
+        raise ValueError(
+            f"{path.name} has no text to read; it may be a scan. "
+            "Turn on Scanned PDFs in Settings and set a vision model."
+        )
     return pieces
 
 

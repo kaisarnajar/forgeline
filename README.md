@@ -222,8 +222,9 @@ text files, code, Markdown, HTML, PDF and Word. Research reports land in the sam
 Worktree copies are skipped.
 
 - **Attach.** The paperclip or drag-and-drop, up to 20 MB per file. Text-like files are read
-  directly; PDF goes through pypdf, Word through python-docx. No OCR and no old `.doc`: save
-  it as `.docx`. `/documents` lists and deletes attachments.
+  directly; PDF goes through pypdf, Word through python-docx. Pages with no text are read by a
+  model that can see (one vision call per page, when `rag_ocr` is on); no old `.doc`: save it
+  as `.docx`. `/documents` lists and deletes attachments.
 - **Search, two ways.** `search_docs` is a tool the model calls when it needs your files.
   `/ask <question>` is a separate mode: it retrieves, then answers only from numbered
   sources with `[n]` citations, and refuses exactly when the files don't say. Every citation
@@ -246,9 +247,10 @@ Worktree copies are skipped.
 
 Settings: `rag` (on), `rag_top_k` (6), `rag_unsafe_below`
 (60), `rag_warn_below` (80), `rag_min_similarity` (0), `rag_file_summary` (off), `rag_hyde`
-(off), `rag_query_cache` (on), `rag_semantic_cache` (off), plus `embedding_model`; `rag_rerank` and
-`rag_classifier` are on. `rag_hyde` and `rag_file_summary` each cost an extra side-model call, so
-they are off until the numbers say they help. There is no automated retrieval eval yet; the index card and `/feedback` are
+(off), `rag_query_cache` (on), `rag_semantic_cache` (off), `rag_ocr` (on), plus `embedding_model`;
+`rag_rerank` and `rag_classifier` are on. `rag_hyde` and `rag_file_summary` each cost an extra
+side-model call, so they are off until the numbers say they help. `rag_ocr` costs one vision
+call per scanned page and needs a model that can see. There is no automated retrieval eval yet; the index card and `/feedback` are
 the numbers for now.
 
 **Scale maths.** A chunk is ~400 tokens, about 1,600 characters, and its 768-number vector is
@@ -259,9 +261,9 @@ milliseconds plus the embedding call.
 
 **Left out, and why.** Automatic chunks on every message (noise in the context; ask or let
 the model search instead). BM25 in Python (PostgreSQL's `ts_rank` is enough until a retrieval
-eval says otherwise). OCR and `.doc` (a binary format and a model call for every page).
-Cross-workspace or per-worktree indexes (one index for the main workspace keeps results
-predictable). The `/index` stats are the last 200 searches, answers and index runs, not a
+eval says otherwise). Old `.doc` (a binary format; save it as `.docx`). Scanned pages without
+a vision model (they are skipped, and the file says it may be a scan). Cross-workspace or
+per-worktree indexes (one index for the main workspace keeps results predictable). The `/index` stats are the last 200 searches, answers and index runs, not a
 full history.
 
 ## The app

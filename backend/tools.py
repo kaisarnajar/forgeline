@@ -10,8 +10,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from backend.doc_index import refresh
-from backend.doc_search import search_docs
+from backend.rag.index import refresh
+from backend.rag.search import search_docs
 from backend.skills import load_skill
 from backend.web import MAX_SEARCH_RESULTS, fetch_url, web_search
 from backend.workspace import (

@@ -10,7 +10,7 @@ import httpx
 from backend import agent_types, hooks, jobs, mcp_client, recall, settings, team, tool_search
 from backend.tool_search import TOOL_SEARCH_SCHEMA
 from backend.approvals import NEEDS_APPROVAL, Ask
-from backend.doc_search import search_docs_call
+from backend.rag.search import search_docs_call
 from backend.model import stream_model
 from backend.prompts import (
     BUDGET_TEXT,

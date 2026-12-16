@@ -10,8 +10,9 @@ from itertools import product
 
 import httpx
 
-from backend import db, rag_events, settings
-from backend.chunking import tokens
+from backend import db, settings
+from backend.rag import events as rag_events
+from backend.rag.chunking import tokens
 from backend.embeddings import embed
 from backend.memories import as_vector
 from backend.model import ask_model, compress_at, parse_json

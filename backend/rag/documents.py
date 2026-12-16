@@ -4,8 +4,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from backend import db
-from backend.doc_index import DOCUMENT_SUFFIXES, MAX_DOCUMENT_BYTES, MAX_TEXT_BYTES, drop_file
-from backend.parsing import KINDS
+from backend.rag.index import DOCUMENT_SUFFIXES, MAX_DOCUMENT_BYTES, MAX_TEXT_BYTES, drop_file
+from backend.rag.parsing import KINDS
 from backend.workspace import WORKSPACE
 
 FOLDER = WORKSPACE / "documents"

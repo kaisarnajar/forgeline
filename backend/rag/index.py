@@ -14,13 +14,14 @@ from pathlib import Path
 
 import httpx
 
-from backend import db, rag_events, settings
-from backend.chunk_safety import safety_scores, score_unchecked
-from backend.chunking import CHARS_PER_TOKEN, structured, with_header
+from backend import db, settings
+from backend.rag import events as rag_events
+from backend.rag.safety import safety_scores, score_unchecked
+from backend.rag.chunking import CHARS_PER_TOKEN, structured, with_header
 from backend.embeddings import embed
 from backend.memories import as_vector
 from backend.model import ask_model
-from backend.parsing import parse
+from backend.rag.parsing import parse
 from backend.prompts import FILE_SUMMARY_PROMPT
 from backend.web import INJECTION
 from backend.workspace import SKIPPED_FOLDERS, WORKSPACE

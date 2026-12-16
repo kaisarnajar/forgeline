@@ -9,11 +9,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from backend import ask as ask_docs
 from backend import (
-    approvals, chats, db, doc_index, documents, feedback, forgetting, hooks, images, index_stats, jobs, mcp_client, memories,
-    model, recall, remember, research, settings, skills, team, turns,
+    approvals, chats, db, feedback, forgetting, hooks, images, jobs, mcp_client, memories, model, recall, remember,
+    research, settings, skills, team, turns,
 )
+from backend.rag import ask as ask_docs
+from backend.rag import documents
+from backend.rag import index as doc_index
+from backend.rag import stats as index_stats
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
 from backend.compaction import auto_compact, compact, kept_from, summary_message
 from backend.model import combine_chunks, count_tokens, list_models, switch_model

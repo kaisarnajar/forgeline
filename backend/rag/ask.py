@@ -7,10 +7,12 @@ from collections import OrderedDict
 from collections.abc import Generator
 from itertools import count
 
-from backend import db, doc_search, rag_events, settings
-from backend.chunking import tokens
+from backend import db, settings
+from backend.rag import events as rag_events
+from backend.rag import search as doc_search
+from backend.rag.chunking import tokens
 from backend.compaction import describe_message
-from backend.doc_search import ANSWER_RESERVE, SEARCH_RESULT_CAP, SHOWN_IN_INSPECT, brief, source_line
+from backend.rag.search import ANSWER_RESERVE, SEARCH_RESULT_CAP, SHOWN_IN_INSPECT, brief, source_line
 from backend.embeddings import embed
 from backend.model import ask_model, compress_at, stream_model
 from backend.prompts import ASK_PROMPT, REWRITE_PROMPT

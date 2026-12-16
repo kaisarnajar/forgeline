@@ -3,8 +3,9 @@
 import logging
 import threading
 
-from backend import db, doc_index, settings
-from backend.doc_index import index_status
+from backend import db, settings
+from backend.rag import index as doc_index
+from backend.rag.index import index_status
 from backend.workspace import WORKSPACE
 
 log = logging.getLogger(__name__)

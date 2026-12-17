@@ -823,6 +823,10 @@ button.code-copy:hover {
   flex-shrink: 0;
 }
 
+.message.tool .tool-text {
+  min-width: 0; /* a flex item's auto minimum would keep a long URL from wrapping */
+}
+
 .message.plan,
 .message.agents {
   align-self: stretch;

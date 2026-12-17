@@ -111,6 +111,8 @@ function Message({ message, chatId, question }: { message: ChatMessage; chatId: 
         <FeedbackList text={message.text} />
       ) : message.role === "section" ? (
         <span>{withInlineCode(message.text)}</span>
+      ) : message.role === "tool" ? (
+        <span className="tool-text">{message.text}</span>
       ) : (
         message.text
       )}

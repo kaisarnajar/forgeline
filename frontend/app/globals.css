@@ -802,7 +802,7 @@ button.code-copy:hover {
 .message.tool {
   align-self: flex-start;
   display: flex;
-  align-items: center;
+  align-items: flex-start; /* the dot belongs to the first line, not the middle of a tall message */
   gap: 8px;
   padding: 4px 12px 4px 10px;
   border: 1px solid var(--border);
@@ -821,6 +821,7 @@ button.code-copy:hover {
   background: var(--tool-call);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--tool-call) 18%, transparent);
   flex-shrink: 0;
+  margin-top: 6px; /* centers the dot on the first line of text */
 }
 
 .message.tool .tool-text {

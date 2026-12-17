@@ -835,26 +835,31 @@ export default function ChatPage() {
               addFiles(Array.from(event.dataTransfer.files));
             }}
           >
-            <textarea
-              id="chat-input"
-              ref={inputRef}
-              rows={1}
-              value={input}
-              onChange={(event) => {
-                setInput(event.target.value);
-                setHighlighted(0);
-              }}
-              onKeyDown={onInputKeyDown}
-              onPaste={(event) => {
-                const files = Array.from(event.clipboardData.files);
-                if (!files.some((file) => file.type.startsWith("image/"))) return; // plain text pastes as usual
-                event.preventDefault();
-                addImages(files);
-              }}
-              placeholder={nextPrompt || "Ask Forgeline anything..."}
-              autoComplete="off"
-              autoFocus
-            />
+            <div className={`composer-input ${nextPrompt && !input ? "has-suggestion" : ""}`}>
+              <textarea
+                id="chat-input"
+                ref={inputRef}
+                rows={1}
+                value={input}
+                onChange={(event) => {
+                  setInput(event.target.value);
+                  setHighlighted(0);
+                }}
+                onKeyDown={onInputKeyDown}
+                onPaste={(event) => {
+                  const files = Array.from(event.clipboardData.files);
+                  if (!files.some((file) => file.type.startsWith("image/"))) return; // plain text pastes as usual
+                  event.preventDefault();
+                  addImages(files);
+                }}
+                placeholder={nextPrompt || "Ask Forgeline anything..."}
+                autoComplete="off"
+                autoFocus
+              />
+              {nextPrompt && !input && (
+                <span className="composer-suggestion" aria-hidden="true">{nextPrompt}</span>
+              )}
+            </div>
             <input
               ref={fileInput}
               type="file"

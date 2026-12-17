@@ -1084,6 +1084,31 @@ button.status-text:hover {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+.composer-input {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* The suggestion overlay draws the placeholder on one line with an ellipsis. */
+.composer-input.has-suggestion #chat-input::placeholder {
+  color: transparent;
+}
+
+.composer-suggestion {
+  position: absolute;
+  inset: 0;
+  padding: 7px 0; /* matches #chat-input */
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 .composer-hint {
   margin: 6px 0 0;
   color: var(--text-subtle);
@@ -1277,7 +1302,7 @@ button.stop-button {
 }
 
 #chat-input {
-  flex: 1;
+  width: 100%;
   box-sizing: border-box; /* so the height set in page.tsx includes the padding */
   max-height: 200px; /* grows with its text up to here, then scrolls */
   padding: 7px 0;
@@ -1559,7 +1584,7 @@ button:disabled {
     flex-wrap: wrap;
   }
 
-  #chat-input {
+  .composer-input {
     flex-basis: 100%;
   }
 

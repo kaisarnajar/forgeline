@@ -43,19 +43,28 @@ function line(label: string, value: string | number | null) {
   );
 }
 
-export default function IndexCard({ text }: { text: string }) {
-  const [stats, setStats] = useState<Stats>(() => JSON.parse(text));
+export default function IndexCard({ open }: { open: boolean }) {
+  const [stats, setStats] = useState<Stats | null>(null);
   const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (open) load();
+  }, [open]);
+
+  async function load() {
+    setNote("");
+    const response = await fetch("/index");
+    const data = await response.json();
+    if (!response.ok) return setNote(data.detail ?? "Could not read the index.");
+    setStats(data);
+  }
 
   // While the indexer runs, the numbers change, so ask again every few seconds.
   useEffect(() => {
-    if (stats.state !== "indexing") return;
-    const timer = setInterval(async () => {
-      const response = await fetch("/index");
-      if (response.ok) setStats(await response.json());
-    }, 3000);
+    if (!open || stats?.state !== "indexing") return;
+    const timer = setInterval(load, 3000);
     return () => clearInterval(timer);
-  }, [stats.state]);
+  }, [open, stats?.state]);
 
   async function reindex() {
     setNote("");
@@ -63,8 +72,10 @@ export default function IndexCard({ text }: { text: string }) {
     const data = await response.json();
     if (!response.ok) return setNote(data.detail ?? "Could not start indexing.");
     if (!data.started) return setNote("Already indexing.");
-    setStats({ ...stats, state: "indexing" });
+    if (stats) setStats({ ...stats, state: "indexing" });
   }
+
+  if (!stats) return note ? <p className="settings-warning">{note}</p> : null;
 
   return (
     <div className="index-card">

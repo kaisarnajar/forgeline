@@ -1943,12 +1943,6 @@ button.danger {
   font-size: 0.85rem;
 }
 
-.message.index {
-  align-self: flex-start;
-  flex-shrink: 0;
-  max-width: 100%;
-}
-
 .index-card {
   padding: 12px 14px;
   border: 1px solid var(--border);

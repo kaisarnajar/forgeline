@@ -118,21 +118,12 @@ function Message({ message, chatId, question }: { message: ChatMessage; chatId: 
   );
 }
 
-const KINDS = [
-  { value: "retrieval", label: "Retrieval miss: the right chunk wasn't found" },
-  { value: "grounding", label: "Weak grounding: the answer isn't in the chunks" },
-  { value: "synthesis", label: "Synthesis error: the chunks say something else" },
-];
-
 function RateReply({ chatId, turn, question, answer }: { chatId: string; turn?: number; question: string; answer: string }) {
   const [rated, setRated] = useState(0);
-  const [asking, setAsking] = useState(false); // a 👎 is waiting for its reason and kind
-  const [reason, setReason] = useState("");
-  const [kind, setKind] = useState("retrieval");
   const [note, setNote] = useState("");
 
   async function send(rating: number) {
-    const body = { chat_id: chatId, turn, rating, question, answer, reason, kind };
+    const body = { chat_id: chatId, turn, rating, question, answer };
     const response = await fetch("/feedback", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -140,7 +131,6 @@ function RateReply({ chatId, turn, question, answer }: { chatId: string; turn?: 
     });
     if (!response.ok) return setNote("Could not save the rating.");
     setRated(rating);
-    setAsking(false);
     setNote("");
   }
 
@@ -150,28 +140,9 @@ function RateReply({ chatId, turn, question, answer }: { chatId: string; turn?: 
       <button type="button" className="rate-button" onClick={() => send(1)} aria-label="Good answer">
         👍
       </button>
-      <button type="button" className="rate-button" onClick={() => setAsking(!asking)} aria-label="Bad answer">
+      <button type="button" className="rate-button" onClick={() => send(-1)} aria-label="Bad answer">
         👎
       </button>
-      {asking && (
-        <div className="rate-reason">
-          <select value={kind} onChange={(event) => setKind(event.target.value)}>
-            {KINDS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <input
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="What went wrong? (optional)"
-          />
-          <button type="button" onClick={() => send(-1)}>
-            Send
-          </button>
-        </div>
-      )}
       {note && <p className="index-note">{note}</p>}
     </div>
   );

@@ -78,8 +78,6 @@ class FeedbackRequest(BaseModel):
     rating: int  # 1 for 👍, -1 for 👎
     question: str
     answer: str
-    reason: str = ""
-    kind: str = ""  # a 👎: "retrieval", "grounding" or "synthesis"
 
 
 class Pin(BaseModel):
@@ -367,14 +365,6 @@ def save_feedback(request: FeedbackRequest) -> dict:
 @app.get("/feedback")
 def feedback_list() -> list[dict]:
     return feedback.listing()
-
-
-@app.post("/feedback/{feedback_id}/eval")
-def feedback_to_eval(feedback_id: int) -> dict:
-    try:
-        return feedback.add_to_eval(feedback_id)
-    except LookupError as error:
-        raise HTTPException(status_code=404, detail=str(error))
 
 
 @app.get("/index")

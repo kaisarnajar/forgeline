@@ -2014,30 +2014,6 @@ button.danger {
   font-size: 0.85rem;
 }
 
-.rate-reason {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--code-bg);
-}
-
-.rate-reason select,
-.rate-reason input {
-  font: inherit;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-}
-
-.rate-reason input {
-  min-width: 240px;
-}
-
 .message.feedback {
   align-self: flex-start;
   flex-shrink: 0;
@@ -2070,15 +2046,6 @@ button.danger {
   font-weight: 500;
 }
 
-.feedback-kind {
-  padding: 1px 8px;
-  border-radius: 10px;
-  background: var(--border);
-  font-size: 0.72rem;
-  white-space: nowrap;
-}
-
-.feedback-reason,
 .feedback-label {
   margin: 6px 0 2px;
   color: var(--text-subtle);

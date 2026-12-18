@@ -26,7 +26,10 @@ export default function ApprovalCards({ approvals, onAnswer }: Props) {
         return (
           <div key={approval.id} className="approval-card">
             <div className="approval-title">
-              <strong>{approval.who || "Forgeline"}</strong> wants to use <code>{approval.name}</code>
+              <span className="approval-badge">Approval needed</span>
+              <span>
+                <strong>{approval.who || "Forgeline"}</strong> wants to use <code className="approval-tool">{approval.name}</code>
+              </span>
             </div>
             <pre>{text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}…` : text}</pre>
             <div className="approval-buttons">

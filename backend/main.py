@@ -412,6 +412,14 @@ async def attach_document(name: str, request: Request) -> dict:
         raise HTTPException(status_code=400, detail=str(error))
 
 
+@app.get("/documents/{name}/chunks")
+def document_chunks(name: str) -> list[dict]:
+    try:
+        return documents.chunks(name)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+
+
 @app.delete("/documents/pending/{pending_id}")
 def discard_document(pending_id: str) -> dict:
     documents.discard(pending_id)

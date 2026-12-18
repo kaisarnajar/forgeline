@@ -1973,6 +1973,61 @@ button.danger {
   background: var(--muted);
 }
 
+.chunk-list {
+  margin: 4px 0 12px 56px;
+  padding: 0;
+  list-style: none;
+}
+
+.chunk {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.chunk.left-out {
+  border-color: var(--error);
+}
+
+.chunk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-size: 0.78rem;
+}
+
+.chunk-head strong {
+  color: var(--text);
+}
+
+.chunk-badge.warn {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
+}
+
+.chunk-score {
+  margin-left: auto;
+}
+
+.chunk-text {
+  max-height: 220px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .document-info {
   flex: 1;
   min-width: 0;

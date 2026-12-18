@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from backend import db
+from backend import db, settings
 from backend.rag.index import DOCUMENT_SUFFIXES, MAX_DOCUMENT_BYTES, MAX_TEXT_BYTES, drop_file
 from backend.rag.parsing import KINDS
 from backend.workspace import WORKSPACE
@@ -121,6 +121,24 @@ def delete(name: str) -> None:
         raise ValueError(f"No attached document is called {name}.")
     drop_file(path.relative_to(WORKSPACE).as_posix())
     path.unlink()
+
+
+def chunks(name: str) -> list[dict]:
+    """An attached document's chunks as the index stores them; raises ValueError if there is no such document."""
+    path = FOLDER / name
+    if Path(name).name != name or not path.is_file():
+        raise ValueError(f"No attached document is called {name}.")
+    with db.connect() as connection:
+        rows = connection.execute(
+            """SELECT page, start_line, end_line, section, symbol, text, flagged, safe_score FROM chunks
+               WHERE workspace = %s AND path = %s ORDER BY page NULLS FIRST, start_line""",
+            (str(WORKSPACE), path.relative_to(WORKSPACE).as_posix()),
+        ).fetchall()
+    checked = settings.get("rag_classifier")
+    for row in rows:
+        score = row["safe_score"]
+        row["left_out"] = bool(checked and score is not None and score < settings.get("rag_unsafe_below"))
+    return rows
 
 
 def same_file(data: bytes) -> Path | None:

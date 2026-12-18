@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { deleteJson, errorText } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
+import DocumentChunks from "./DocumentChunks";
 import IndexCard from "./IndexCard";
 
 type AttachedDocument = {
@@ -28,6 +29,7 @@ export default function DocumentsPanel({ open, onClose }: Props) {
   const [notice, setNotice] = useState("");
   const [toDelete, setToDelete] = useState<AttachedDocument | null>(null);
   const [status, setStatus] = useState<IndexStatus | null>(null);
+  const [shown, setShown] = useState(""); // the document whose chunks are open
 
   useEffect(() => {
     if (open) load();
@@ -83,18 +85,31 @@ export default function DocumentsPanel({ open, onClose }: Props) {
             {documents && documents.length > 0 && (
               <ul className="document-list">
                 {documents.map((document) => (
-                  <li key={document.name} className="document-row">
-                    <span className={`document-type ${fileType(document.name).toLowerCase()}`}>{fileType(document.name)}</span>
-                    <div className="document-info">
-                      <div className="document-name">{document.name}</div>
-                      <div className="settings-help">
-                        {sizeText(document.size)} · {chunksText(document.chunks)} · added{" "}
-                        {new Date(document.added).toLocaleString()}
+                  <li key={document.name}>
+                    <div className="document-row">
+                      <span className={`document-type ${fileType(document.name).toLowerCase()}`}>{fileType(document.name)}</span>
+                      <div className="document-info">
+                        <div className="document-name">{document.name}</div>
+                        <div className="settings-help">
+                          {sizeText(document.size)} · {chunksText(document.chunks)} · added{" "}
+                          {new Date(document.added).toLocaleString()}
+                        </div>
                       </div>
+                      {document.chunks > 0 && (
+                        <button
+                          type="button"
+                          className="ghost"
+                          onClick={() => setShown(shown === document.name ? "" : document.name)}
+                          aria-expanded={shown === document.name}
+                        >
+                          {shown === document.name ? "Hide chunks" : "Chunks"}
+                        </button>
+                      )}
+                      <button type="button" className="ghost" onClick={() => setToDelete(document)} aria-label={`Delete ${document.name}`}>
+                        Delete
+                      </button>
                     </div>
-                    <button type="button" className="ghost" onClick={() => setToDelete(document)} aria-label={`Delete ${document.name}`}>
-                      Delete
-                    </button>
+                    {shown === document.name && <DocumentChunks name={document.name} />}
                   </li>
                 ))}
               </ul>

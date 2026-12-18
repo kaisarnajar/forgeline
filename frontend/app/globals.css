@@ -332,6 +332,7 @@ button.ghost:hover {
 .inspector-call.image { --dot: var(--part-answers); }
 .inspector-call.sub { --dot: var(--tool-result); }
 .inspector-call.memory, .inspector-call.extract, .inspector-call.decide { --dot: var(--accent); }
+.inspector-call.blocked { --dot: var(--error); }
 
 .memory-list {
   margin: 0;

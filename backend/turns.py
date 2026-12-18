@@ -46,6 +46,7 @@ def new_turn(session_id: str, user: str) -> dict:
     now = datetime.now()
     turn = {"number": last + 1, "time": now.strftime("%H:%M:%S"), "started_at": now.astimezone(timezone.utc).isoformat(), "user": user}
     turn["searches"] = []
+    turn["hooks"] = []  # what each hook said or blocked, as the chat showed it
     turn["steps"] = Steps(lambda: save(session_id, turn), turn["searches"])
     live.setdefault(session_id, []).append(turn)
     return turn

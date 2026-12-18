@@ -116,13 +116,19 @@ def chat(request: ChatRequest) -> StreamingResponse:
     # A finished background job's report is ours, not the user's: no user hooks, safety check or planning.
     from_user = not request.notification
 
+    def send(data: dict) -> str:
+        """One stream event; a hook's result is also kept in the turn, so Inspect shows it."""
+        if "hook" in data:
+            turn["hooks"].append(data["hook"])
+        return event(data)
+
     def events():
         try:
             yield event({"turn": turn["number"]})  # feedback and the Inspect panel point at it
             images.prepare(messages, turn["steps"])
             if from_user:
                 blocked, context, notes = hooks.user_prompt_submit(messages[-1]["content"], request.session_id)
-                yield from (event({"hook": n}) for n in notes)
+                yield from (send({"hook": n}) for n in notes)
                 if blocked:
                     return
                 if context:
@@ -153,9 +159,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
                     messages, turn["steps"], session_id=request.session_id, stop=stop, ask=ask, memory=not request.incognito
                 )
             for data in loop:
-                yield event(data)
+                yield send(data)
             if not stop.is_set():  # the reply finished, rather than being stopped
-                yield from (event({"hook": n}) for n in hooks.stop(request.session_id))
+                yield from (send({"hook": n}) for n in hooks.stop(request.session_id))
                 if from_user and not request.incognito:  # only the user's own words become memories
                     history = [m.model_dump() for m in request.messages]
                     if remember.remember_later(history, request.session_id, turn):
@@ -259,6 +265,7 @@ def inspect(session_id: str = "default") -> list[dict]:
             "memory_changes": turn.get("memory_changes", []),
             "memories_left_out": turn.get("memories_left_out", []),
             "searches": turn.get("searches", []),
+            "hooks": turn.get("hooks", []),
         }
         for turn in turns.all_turns(session_id)
     ]

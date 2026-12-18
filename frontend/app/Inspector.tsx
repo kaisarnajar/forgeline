@@ -71,12 +71,16 @@ export type Turn = {
   memory_changes?: MemoryChange[]; // saved by extraction after the reply
   memories_left_out?: string[]; // they gave orders, so they weren't used
   searches?: DocSearch[]; // search_docs calls, by any agent
+  hooks?: HookNote[]; // what each hook said or blocked
 };
 
-export type Selection = { turn: number; step: number }; // step MEMORY_ROW or SEARCH_ROW = those rows
+type HookNote = { event: string; status: "output" | "blocked" | "failed"; text: string; tool: string; who: string };
+
+export type Selection = { turn: number; step: number }; // step MEMORY_ROW, SEARCH_ROW or HOOK_ROW = those rows
 
 const MEMORY_ROW = -2; // not -1, which an empty turn already gives as "the newest call"
 const SEARCH_ROW = -3;
+const HOOK_ROW = -4;
 
 function Entry({ kind, title, children }: { kind: string; title: string; children?: ReactNode }) {
   return (
@@ -333,6 +337,32 @@ function MemoryDetails({ turn }: { turn: Turn }) {
   );
 }
 
+function blockedByHook(turn: Turn) {
+  return (turn.hooks ?? []).some((note) => note.status === "blocked");
+}
+
+function hookSummary(turn: Turn) {
+  const notes = turn.hooks ?? [];
+  if (!notes.length) return "";
+  return `${notes.length} ${notes.length === 1 ? "result" : "results"}${blockedByHook(turn) ? " · blocked" : ""}`;
+}
+
+function HookDetails({ turn }: { turn: Turn }) {
+  return (
+    <>
+      {(turn.hooks ?? []).map((note, i) => (
+        <Entry
+          key={i}
+          kind={note.status === "output" ? "tool-result" : "error"}
+          title={`${note.event}${note.tool ? ` · ${note.tool}` : ""}${note.who ? ` · ${note.who}` : ""} · ${note.status}`}
+        >
+          <p>{note.text}</p>
+        </Entry>
+      ))}
+    </>
+  );
+}
+
 function searchSummary(turn: Turn) {
   const searches = turn.searches ?? [];
   if (!searches.length) return "";
@@ -457,6 +487,22 @@ export default function Inspector({
                 </span>
               </button>
             )}
+            {hookSummary(t) && (
+              <button
+                type="button"
+                ref={ti === current.turn && current.step === HOOK_ROW ? activeRef : undefined}
+                className={`inspector-call ${blockedByHook(t) ? "blocked" : "memory"} ${
+                  ti === current.turn && current.step === HOOK_ROW ? "active" : ""
+                }`}
+                onClick={() => onSelect({ turn: ti, step: HOOK_ROW })}
+              >
+                <span className="inspector-dot" />
+                <span className="inspector-call-text">
+                  <span>Hooks</span>
+                  <span className="inspector-outcome">{hookSummary(t)}</span>
+                </span>
+              </button>
+            )}
             {searchSummary(t) && (
               <button
                 type="button"
@@ -505,6 +551,14 @@ export default function Inspector({
           <>
             <h3>Document search</h3>
             <SearchDetails turn={turn} />
+          </>
+        ) : current.step === HOOK_ROW || (!step && blockedByHook(turn)) ? (
+          <>
+            <h3>Hooks</h3>
+            {!turn.steps.length && blockedByHook(turn) && (
+              <p className="inspect-about">Blocked by a hook before any model call.</p>
+            )}
+            <HookDetails turn={turn} />
           </>
         ) : !step ? (
           <p className="inspect-about">Waiting for the first model call...</p>

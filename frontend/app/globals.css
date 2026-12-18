@@ -179,7 +179,17 @@ button.ghost:hover {
 
 .inspect-header h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.15rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.inspect-header button[aria-label="Close"] {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-color: transparent;
+  font-size: 0.85rem;
 }
 
 .inspect-panel {
@@ -211,7 +221,8 @@ button.ghost:hover {
 .inspect-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(15, 15, 20, 0.28);
+  backdrop-filter: blur(3px);
   z-index: 1; /* above the page, including the chat input */
   opacity: 0;
   pointer-events: none; /* lets clicks through while closed */
@@ -1743,25 +1754,54 @@ button.danger {
   font-size: 0.875rem;
 }
 
-/* Settings: the Inspect panel's frame, narrower, with a form that scrolls. */
+/* Settings, Memory, Documents, Feedback: the Inspect panel's frame, narrower and only as tall as its content. */
 .inspect-panel.settings-panel {
+  top: 6vh;
+  bottom: auto;
   max-width: 760px;
+  max-height: 88vh;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.settings-panel .inspect-header {
+  margin: 0;
+  padding: 14px 16px 14px 22px;
+  border-bottom: 1px solid var(--border);
 }
 
 .settings-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 18px 22px 22px;
+  background: var(--sidebar-bg);
 }
 
-.settings-section {
-  padding: 4px 0 16px;
-  border-bottom: 1px solid var(--border);
+.settings-body > .settings-help,
+.settings-body > .settings-warning {
   margin-bottom: 12px;
 }
 
+.settings-body > .settings-actions {
+  margin: 0 0 14px;
+}
+
+.settings-section,
+.document-list,
+.feedback-list {
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+}
+
 .settings-section h3 {
-  margin: 8px 0 12px;
+  margin: 0 0 12px;
   font-size: 0.95rem;
 }
 
@@ -1883,8 +1923,8 @@ button.danger {
 }
 
 .document-list {
-  margin: 0;
-  padding: 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
   list-style: none;
 }
 
@@ -1998,10 +2038,12 @@ button.danger {
 }
 
 .index-card {
-  padding: 12px 14px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--code-bg);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
   font-size: 0.85rem;
   min-width: 280px;
 }
@@ -2073,7 +2115,10 @@ button.danger {
 }
 
 .feedback-row {
-  padding: 6px 0;
+  padding: 8px 0;
+}
+
+.feedback-row + .feedback-row {
   border-top: 1px solid var(--border);
 }
 

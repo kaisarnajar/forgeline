@@ -14,9 +14,12 @@ export type ChatMessage = {
   delivered?: boolean; // on that card, once the job's report went to the main agent
   blocked?: boolean; // a user message a hook blocked: never sent to the model again
   images?: string[]; // on a user message: data URLs
+  documents?: AttachedDocument[]; // on a user message: documents attached with it
   citations?: Citations; // on a /ask answer: its sources, and the citations that don't match one
   turn?: number; // on a reply: its Inspect turn, so a rating points at it
 };
+
+export type AttachedDocument = { name: string; path: string }; // path is relative to the workspace
 
 export type ChatSummary = { id: string; title: string; pinned: boolean };
 

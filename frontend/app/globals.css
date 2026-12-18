@@ -1178,6 +1178,14 @@ button.attach-button:disabled {
   color: var(--text-subtle);
 }
 
+.message-documents {
+  justify-content: flex-end;
+}
+
+.message-documents .document-chip {
+  padding-right: 10px;
+}
+
 .document-chip.failed {
   color: var(--error);
 }

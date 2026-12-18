@@ -75,6 +75,15 @@ function Message({ message, chatId, question }: { message: ChatMessage; chatId: 
           ))}
         </div>
       )}
+      {message.documents && message.documents.length > 0 && (
+        <div className="document-chips message-documents">
+          {message.documents.map((document) => (
+            <div key={document.path} className="document-chip" title={document.path}>
+              <span className="document-name">{document.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {message.reasoning && (
         <details className="reasoning" open={!message.text}>
           <summary>{message.text ? "Thought process" : "Thinking..."}</summary>

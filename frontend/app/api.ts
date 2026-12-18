@@ -58,9 +58,16 @@ export function toHistory(messages: ChatMessage[]) {
       : [{ role: "system", content: `Summary of the conversation so far: ${messages[last].summary}` }];
   const recent = messages
     .slice(last + 1)
-    .filter((m) => (m.role === "user" || m.role === "assistant" || m.role === "notification") && (m.text || m.images?.length) && !m.blocked)
-    .map((m) => ({ role: m.role === "notification" ? "user" : m.role, content: m.text, ...(m.images?.length ? { images: m.images } : {}) }));
+    .filter((m) => (m.role === "user" || m.role === "assistant" || m.role === "notification") && (m.text || m.images?.length || m.documents?.length) && !m.blocked)
+    .map((m) => ({ role: m.role === "notification" ? "user" : m.role, content: withDocuments(m), ...(m.images?.length ? { images: m.images } : {}) }));
   return [...summary, ...recent];
+}
+
+// The model only sees text, so it is told which attached files "this file" means.
+function withDocuments(message: ChatMessage) {
+  if (!message.documents?.length) return message.text;
+  const attached = `Attached: ${message.documents.map((document) => document.path).join(", ")}`;
+  return message.text ? `${message.text}\n\n${attached}` : attached;
 }
 
 // A hook's chat line, like "Hook blocked edit_file: config/ is protected".

@@ -18,9 +18,11 @@ import PickList from "./PickList";
 import Sidebar from "./Sidebar";
 import StatusLine from "./StatusLine";
 import { MAX_IMAGES, shrinkImage } from "./images";
-import { Approval, ChatMessage, ChatSummary, Citations, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
+import { Approval, AttachedDocument, ChatMessage, ChatSummary, Citations, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
 const OPEN_CHAT_KEY = "forgeline.openChat"; // localStorage: the open chat's id, so a reload reopens it
+
+const NOTHING_ATTACHED: { images: string[]; documents: AttachedDocument[] } = { images: [], documents: [] };
 
 export default function ChatPage() {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
@@ -99,23 +101,30 @@ export default function ChatPage() {
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
-    const command = attachments.length ? undefined : commands.find((c) => c.name === text);
+    const documents = documentChips.flatMap((chip) => (chip.status === "saved" && chip.path ? [{ name: chip.name, path: chip.path }] : []));
+    const attached = { images: attachments, documents };
+    const command = attachments.length || documents.length ? undefined : commands.find((c) => c.name === text);
     if (command) return runCommand(command);
-    if ((!text && !attachments.length) || loading) return;
-    const images = attachments;
+    if ((!text && !attachments.length && !documents.length) || loading) return;
     setInput("");
     setAttachments([]);
     setDocumentChips((prev) => prev.filter((chip) => chip.status === "saving…"));
     // "/plan <task>" plans the task first, then does it step by step.
-    if (text.startsWith("/plan ")) sendMessage(text.slice(6).trim(), true, false, false, images);
-    else if (text.startsWith("/research ")) sendMessage(text.slice(10).trim(), false, false, true, images);
-    else if (text.startsWith("/ask ")) sendMessage(text.slice(5).trim(), false, false, false, images, true);
-    else sendMessage(text, false, false, researchMode, images);
+    if (text.startsWith("/plan ")) sendMessage(text.slice(6).trim(), true, false, false, attached);
+    else if (text.startsWith("/research ")) sendMessage(text.slice(10).trim(), false, false, true, attached);
+    else if (text.startsWith("/ask ")) sendMessage(text.slice(5).trim(), false, false, false, attached, true);
+    else sendMessage(text, false, false, researchMode, attached);
   }
 
   // notification: text is a finished job's report, sent so the main agent can act on it.
-  async function sendMessage(text: string, plan = false, notification = false, research = false, images: string[] = [], ask = false) {
-    const sent: ChatMessage = { role: notification ? "notification" : "user", text, ...(images.length ? { images } : {}) };
+  async function sendMessage(text: string, plan = false, notification = false, research = false, attached = NOTHING_ATTACHED, ask = false) {
+    const { images, documents } = attached;
+    const sent: ChatMessage = {
+      role: notification ? "notification" : "user",
+      text,
+      ...(images.length ? { images } : {}),
+      ...(documents.length ? { documents } : {}),
+    };
     unsaved.current = true;
     setLoading(true);
     setStreamedTokens(0);

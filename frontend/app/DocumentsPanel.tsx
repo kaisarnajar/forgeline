@@ -71,29 +71,35 @@ export default function DocumentsPanel({ open, onClose }: Props) {
           </button>
         </div>
         <div className="settings-body">
-          <p className="settings-help">Attached documents are saved in the workspace&apos;s documents/ folder.</p>
           <IndexCard open={open} />
           {status && <p className="settings-help">{statusText(status)}</p>}
           {notice && <p className="settings-warning">{notice}</p>}
-          {documents?.length === 0 && <p className="settings-help">No documents yet. Attach one with the paperclip.</p>}
-          {documents && documents.length > 0 && (
-            <ul className="document-list">
-              {documents.map((document) => (
-                <li key={document.name} className="document-row">
-                  <div>
-                    <div className="document-name">{document.name}</div>
-                    <div className="settings-help">
-                      {sizeText(document.size)} · {chunksText(document.chunks)} · added{" "}
-                      {new Date(document.added).toLocaleString()}
+          <section className="settings-section">
+            <h3>
+              Attached documents {documents && documents.length > 0 && <span className="settings-source">{documents.length}</span>}
+            </h3>
+            <p className="settings-help">Saved in the workspace&apos;s documents/ folder, and searched with everything else.</p>
+            {documents?.length === 0 && <p className="settings-help">No documents yet. Attach one with the paperclip.</p>}
+            {documents && documents.length > 0 && (
+              <ul className="document-list">
+                {documents.map((document) => (
+                  <li key={document.name} className="document-row">
+                    <span className={`document-type ${fileType(document.name).toLowerCase()}`}>{fileType(document.name)}</span>
+                    <div className="document-info">
+                      <div className="document-name">{document.name}</div>
+                      <div className="settings-help">
+                        {sizeText(document.size)} · {chunksText(document.chunks)} · added{" "}
+                        {new Date(document.added).toLocaleString()}
+                      </div>
                     </div>
-                  </div>
-                  <button type="button" className="ghost" onClick={() => setToDelete(document)} aria-label={`Delete ${document.name}`}>
-                    Delete
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                    <button type="button" className="ghost" onClick={() => setToDelete(document)} aria-label={`Delete ${document.name}`}>
+                      Delete
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       </aside>
 
@@ -108,6 +114,11 @@ export default function DocumentsPanel({ open, onClose }: Props) {
       />
     </>
   );
+}
+
+function fileType(name: string) {
+  const dot = name.lastIndexOf(".");
+  return dot === -1 ? "FILE" : name.slice(dot + 1).toUpperCase();
 }
 
 function sizeText(bytes: number) {

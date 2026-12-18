@@ -1821,7 +1821,6 @@ button.danger {
 }
 
 .settings-section,
-.document-list,
 .feedback-list {
   padding: 14px 16px;
   margin-bottom: 14px;
@@ -1954,23 +1953,57 @@ button.danger {
 }
 
 .document-list {
-  padding-top: 4px;
-  padding-bottom: 4px;
+  margin: 10px 0 0;
+  padding: 0;
   list-style: none;
 }
 
 .document-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  margin: 0 -8px;
+  padding: 8px;
+  border-radius: 8px;
   overflow-wrap: anywhere;
 }
 
-.document-row:last-child {
-  border-bottom: none;
+.document-row:hover {
+  background: var(--muted);
+}
+
+.document-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.document-type {
+  flex-shrink: 0;
+  min-width: 44px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.document-type.pdf {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
+}
+
+.document-type.docx {
+  background: var(--request-bg);
+  color: var(--request);
+}
+
+.document-type.md,
+.document-type.txt {
+  background: var(--response-bg);
+  color: var(--response);
 }
 
 .memory-row {
@@ -2168,10 +2201,9 @@ button.ghost.danger-ghost:hover {
 
 .index-head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
 .index-state {
@@ -2200,8 +2232,20 @@ button.ghost.danger-ghost:hover {
   color: var(--error);
 }
 
-.index-reindex {
-  margin-top: 10px;
+button.ghost.index-reindex {
+  margin-left: auto;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+}
+
+.index-details summary {
+  cursor: pointer;
+  color: var(--text-subtle);
+  font-size: 0.8rem;
+}
+
+.index-details[open] summary {
+  margin-bottom: 6px;
 }
 
 .index-note {

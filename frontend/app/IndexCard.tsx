@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import StatTile from "./StatTile";
 
 type Stats = {
   state: string;
@@ -81,28 +82,33 @@ export default function IndexCard({ open }: { open: boolean }) {
   return (
     <div className="index-card">
       <div className="index-head">
-        <strong>Document index</strong>
+        <strong>Search index</strong>
         <span className={`index-state ${stats.state}`}>{stats.state}</span>
+        <button type="button" className="ghost index-reindex" onClick={reindex} disabled={stats.state === "indexing"}>
+          {stats.state === "indexing" ? "Indexing…" : "Re-index now"}
+        </button>
       </div>
       {stats.problem && <p className="index-problem">{stats.problem}</p>}
-      {line("Files", stats.files)}
-      {line("Attached", stats.attached)}
-      {line("Chunks", `${stats.chunks} · ${stats.size_kb} KB`)}
-      {line("Embedding model", stats.embedding_model)}
-      {line("Last indexed", ago(stats.last_run))}
-      {line("Index lag (p95)", stats.p95_lag === null ? null : `${stats.p95_lag.toFixed(1)} s`)}
-      {line("Flagged chunks", stats.flagged)}
-      {line("Left out (unsafe)", stats.not_safe)}
-      {line("Stale embeddings", stats.stale)}
-      {line("Search p50 top score", stats.p50_top === null ? null : stats.p50_top.toFixed(2))}
-      {line("Search p99 time", stats.p99_ms === null ? null : `${Math.round(stats.p99_ms)} ms`)}
-      {line("Refusals", percent(stats.refusals))}
-      {line("Answers with citations", percent(stats.citations))}
       {stats.shrank && <p className="index-problem">The index shrank since the last run: files may have been removed.</p>}
-      <button type="button" className="index-reindex" onClick={reindex} disabled={stats.state === "indexing"}>
-        {stats.state === "indexing" ? "Indexing…" : "Re-index now"}
-      </button>
       {note && <p className="index-note">{note}</p>}
+      <div className="stat-tiles">
+        <StatTile value={stats.files} label="Files" />
+        <StatTile value={stats.attached} label="Attached" />
+        <StatTile value={stats.chunks} label={`Chunks · ${stats.size_kb} KB`} />
+        <StatTile value={ago(stats.last_run)} label="Last indexed" />
+      </div>
+      <details className="index-details">
+        <summary>Details</summary>
+        {line("Embedding model", stats.embedding_model)}
+        {line("Index lag (p95)", stats.p95_lag === null ? null : `${stats.p95_lag.toFixed(1)} s`)}
+        {line("Flagged chunks", stats.flagged)}
+        {line("Left out (unsafe)", stats.not_safe)}
+        {line("Stale embeddings", stats.stale)}
+        {line("Search p50 top score", stats.p50_top === null ? null : stats.p50_top.toFixed(2))}
+        {line("Search p99 time", stats.p99_ms === null ? null : `${Math.round(stats.p99_ms)} ms`)}
+        {line("Refusals", percent(stats.refusals))}
+        {line("Answers with citations", percent(stats.citations))}
+      </details>
     </div>
   );
 }

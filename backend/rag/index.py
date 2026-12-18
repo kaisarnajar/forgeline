@@ -153,6 +153,9 @@ def scan() -> None:
             indexed_mtimes.pop(relative)
             drop_file(relative)
             changed = True
+    for relative in list(index_status["skipped"]):
+        if relative not in present:  # a file that couldn't be read is gone, so it no longer counts
+            index_status["skipped"].pop(relative)
     index_status.update(done=len(present), total=len(present))
     reembedded = reembed_stale(len(present))
     score_unchecked()

@@ -1,5 +1,10 @@
-"""Attached documents: saved into the workspace's documents/ folder, where the index finds them."""
+"""Attached documents: held until their message is sent, then moved into documents/, where the index finds them."""
 
+import re
+import shutil
+import tempfile
+import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -9,11 +14,15 @@ from backend.rag.parsing import KINDS
 from backend.workspace import WORKSPACE
 
 FOLDER = WORKSPACE / "documents"
+# Outside the workspace, so neither the index nor the agent sees a file whose message wasn't sent.
+PENDING = Path(tempfile.gettempdir()) / "forgeline-pending"
+PENDING_ID = re.compile(r"[0-9a-f]{32}")
+PENDING_DAYS = 1
 ALLOWED_SUFFIXES = sorted(suffix for suffix, kind in KINDS.items() if kind != "old word")
 
 
-def save(name: str, data: bytes) -> Path:
-    """Save an attached file under a free name, or reuse an identical one; raises ValueError for a bad name, type or size."""
+def save(name: str, data: bytes) -> dict:
+    """Hold an attached file until its message is sent, or reuse an identical sent one; ValueError for a bad file."""
     name = Path(name).name.strip()  # only the file name, never a folder from the upload
     path = Path(name)
     if not name or name.startswith("."):
@@ -32,10 +41,52 @@ def save(name: str, data: bytes) -> Path:
     FOLDER.mkdir(exist_ok=True)
     same = same_file(data)
     if same:
-        return same
-    target = free_path(FOLDER / name)
-    target.write_bytes(data)
-    return target
+        return {"name": same.name, "path": str(same.relative_to(WORKSPACE))}
+    pending_id = uuid.uuid4().hex
+    (PENDING / pending_id).mkdir(parents=True)
+    (PENDING / pending_id / name).write_bytes(data)
+    return {"name": name, "pending_id": pending_id}
+
+
+def send(pending_ids: list[str]) -> list[Path]:
+    """Move held files into documents/ now their message is sent; one already there is reused, a missing one skipped."""
+    FOLDER.mkdir(exist_ok=True)
+    sent = []
+    for pending_id in pending_ids:
+        held = pending_file(pending_id)
+        if not held:
+            continue
+        same = same_file(held.read_bytes())  # the same file attached twice before sending
+        if same:
+            sent.append(same)
+        else:
+            target = free_path(FOLDER / held.name)
+            shutil.move(held, target)
+            sent.append(target)
+        discard(pending_id)
+    return sent
+
+
+def discard(pending_id: str) -> None:
+    """Delete a held file whose message won't be sent."""
+    if PENDING_ID.fullmatch(pending_id):
+        shutil.rmtree(PENDING / pending_id, ignore_errors=True)
+
+
+def sweep_pending() -> None:
+    """Delete held files left behind by a closed tab or a blocked message."""
+    if not PENDING.is_dir():
+        return
+    cutoff = time.time() - PENDING_DAYS * 86400
+    for folder in PENDING.iterdir():
+        if folder.stat().st_mtime < cutoff:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def pending_file(pending_id: str) -> Path | None:
+    if not PENDING_ID.fullmatch(pending_id) or not (PENDING / pending_id).is_dir():
+        return None
+    return next((PENDING / pending_id).iterdir(), None)
 
 
 def listing() -> list[dict]:

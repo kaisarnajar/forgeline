@@ -19,7 +19,7 @@ export type ChatMessage = {
   turn?: number; // on a reply: its Inspect turn, so a rating points at it
 };
 
-export type AttachedDocument = { name: string; path: string }; // path is relative to the workspace
+export type AttachedDocument = { name: string; path: string; pendingId?: string }; // path is relative to the workspace; "" while held
 
 export type ChatSummary = { id: string; title: string; pinned: boolean };
 

@@ -2,7 +2,7 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import ApprovalCards from "./ApprovalCards";
-import { deleteChat, describeHook, describeMemory, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory, uploadDocument } from "./api";
+import { deleteChat, describeHook, discardDocument, describeMemory, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory, uploadDocument } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import { attachTitle, DOCUMENT_TYPES, DocumentChip } from "./documents";
 import Header from "./Header";
@@ -101,7 +101,7 @@ export default function ChatPage() {
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
-    const documents = documentChips.flatMap((chip) => (chip.status === "saved" && chip.path ? [{ name: chip.name, path: chip.path }] : []));
+    const documents = documentChips.flatMap((chip) => (chip.status === "ready" ? [{ name: chip.name, path: chip.path ?? "", pendingId: chip.pendingId }] : []));
     const attached = { images: attachments, documents };
     const command = attachments.length || documents.length ? undefined : commands.find((c) => c.name === text);
     if (command) return runCommand(command);
@@ -141,7 +141,12 @@ export default function ChatPage() {
     setReplying(true);
     try {
       const history = toHistory([...messages, sent]);
-      await streamChat({ messages: history, session_id: sessionId, plan, research, ask, notification, approval: approvalMode, incognito }, handleEvent, abort.signal);
+      const pending_documents = documents.flatMap((document) => (document.pendingId ? [document.pendingId] : []));
+      await streamChat(
+        { messages: history, session_id: sessionId, plan, research, ask, notification, approval: approvalMode, incognito, pending_documents },
+        handleEvent,
+        abort.signal,
+      );
       suggestFor.current = sessionId;
     } catch (error) {
       if (abort.signal.aborted) {
@@ -159,6 +164,15 @@ export default function ChatPage() {
     }
   }
 
+  // The held files got past the hooks and now have their documents/ paths.
+  function setSentDocuments(sent: AttachedDocument[]) {
+    setMessages((prev) =>
+      prev.map((m, i) =>
+        i === lastSent(prev) ? { ...m, documents: [...(m.documents ?? []).filter((d) => !d.pendingId), ...sent] } : m,
+      ),
+    );
+  }
+
   // The backend ends the reply; the browser stops listening right away rather than wait.
   function stopReply() {
     postJson("/stop", { session_id: sessionId }).catch(() => {});
@@ -167,6 +181,7 @@ export default function ChatPage() {
 
   function handleEvent(data: any) {
     if (data.turn) replyTurn.current = data.turn; // sent first, so the reply's card can point at it
+    if (data.documents) setSentDocuments(data.documents);
     if (data.error) throw new Error(data.error);
     if (data.plan) addTaskCard("plan", data.plan);
     if (data.task) setTaskStatus("plan", data.task.index, data.task.status);
@@ -298,10 +313,16 @@ export default function ChatPage() {
       setDocumentChips((prev) => prev.map((c) => (c.id === id ? { ...c, ...chip } : c)));
     try {
       const saved = await uploadDocument(file);
-      update({ name: saved.name, status: "saved", path: saved.path });
+      update({ name: saved.name, status: "ready", path: saved.path, pendingId: saved.pending_id });
     } catch (error) {
       update({ status: error instanceof Error ? error.message : String(error), failed: true });
     }
+  }
+
+  // A file that was never sent is deleted; one attached before (it has a path) only leaves the composer.
+  function removeChip(chip: DocumentChip) {
+    if (chip.pendingId) discardDocument(chip.pendingId).catch(() => {});
+    setDocumentChips((prev) => prev.filter((c) => c.id !== chip.id));
   }
 
   async function addImages(files: File[]) {
@@ -835,7 +856,7 @@ export default function ChatPage() {
                   <button
                     type="button"
                     aria-label={`Hide ${chip.name}`}
-                    onClick={() => setDocumentChips((prev) => prev.filter((c) => c.id !== chip.id))}
+                    onClick={() => removeChip(chip)}
                   >
                     ✕
                   </button>

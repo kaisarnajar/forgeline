@@ -35,6 +35,7 @@ async def lifespan(app: FastAPI):
     db.create_tables()  # fails here, not in the middle of a chat, if the database isn't running
     jobs.fail_unfinished()  # jobs left running have no worker any more
     forgetting.forget_daily()
+    documents.sweep_pending()
     doc_index.start_indexing()
     yield
     mcp_client.close()  # stops the stdio MCP servers along with the backend
@@ -58,6 +59,7 @@ class ChatRequest(BaseModel):
     notification: bool = False  # the last message is a finished job's report: no planning
     approval: bool = False  # approval mode: tools that change things wait for the user
     incognito: bool = False  # nothing is recalled from memory or saved to it
+    pending_documents: list[str] = []  # attached files held until this message gets past the hooks
 
 
 class ModelChoice(BaseModel):
@@ -133,6 +135,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
                     return
                 if context:
                     messages[-1]["content"] += f"\n\n[Added by a hook]\n{context}"
+                attached = attach_documents(request.pending_documents, messages[-1])
+                if attached:
+                    yield event({"documents": attached})
             summary, kept = auto_compact(messages, turn["steps"])
             if summary:
                 yield event({"summary": summary, "kept": kept})
@@ -402,11 +407,15 @@ def delete_document(name: str) -> dict:
 async def attach_document(name: str, request: Request) -> dict:
     data = await request.body()  # the raw file, so no form-parsing library is needed
     try:
-        path = documents.save(name, data)
+        return documents.save(name, data)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
-    doc_index.refresh(path)
-    return {"path": str(path.relative_to(WORKSPACE)), "name": path.name, "size": len(data)}
+
+
+@app.delete("/documents/pending/{pending_id}")
+def discard_document(pending_id: str) -> dict:
+    documents.discard(pending_id)
+    return {"discarded": pending_id}
 
 
 @app.post("/memories")
@@ -520,6 +529,17 @@ def tokens(session_id: str = "default") -> dict:
         "parts": [{"label": label, "tokens": count} for label, count in parts.items()],
         "total": sum(parts.values()),
     }
+
+
+def attach_documents(pending_ids: list[str], message: dict) -> list[dict]:
+    """Move the message's held files into documents/, start indexing them, and tell the model their paths."""
+    attached = []
+    for path in documents.send(pending_ids):
+        doc_index.refresh(path)
+        attached.append({"name": path.name, "path": str(path.relative_to(WORKSPACE))})
+    if attached:
+        message["content"] += "\n\nAttached: " + ", ".join(document["path"] for document in attached)
+    return attached
 
 
 @app.get("/models")

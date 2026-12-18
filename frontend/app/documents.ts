@@ -4,7 +4,7 @@ export const DOCUMENT_TYPES = [
   ".py", ".js", ".jsx", ".ts", ".tsx", ".go", ".rs", ".java", ".c", ".h", ".cpp", ".cs", ".rb", ".php", ".sh", ".sql", ".css",
 ].join(",");
 
-export type DocumentChip = { id: string; name: string; status: string; path?: string; failed?: boolean };
+export type DocumentChip = { id: string; name: string; status: string; path?: string; pendingId?: string; failed?: boolean };
 
 export function attachTitle(canSeeImages: boolean, canAttachDocuments: boolean) {
   if (canSeeImages && canAttachDocuments) return "Attach images or documents (or paste or drop them)";

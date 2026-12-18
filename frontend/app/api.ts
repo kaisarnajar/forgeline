@@ -19,11 +19,16 @@ export async function deleteJson(url: string) {
 }
 
 // Attached documents go up as the raw file, so the backend needs no form parser.
-export async function uploadDocument(file: File): Promise<{ name: string; path: string }> {
+// A new file is held as pending_id until its message is sent; a file already attached before comes back with its path.
+export async function uploadDocument(file: File): Promise<{ name: string; path?: string; pending_id?: string }> {
   const response = await fetch(`/documents?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
   const data = await response.json().catch(() => ({ detail: `Upload failed (${response.status}).` }));
   if (!response.ok) throw new Error(data.detail);
   return data;
+}
+
+export async function discardDocument(pendingId: string) {
+  await fetch(`/documents/pending/${pendingId}`, { method: "DELETE" });
 }
 
 // SSE: "data: {json}" blocks separated by a blank line.
@@ -65,8 +70,9 @@ export function toHistory(messages: ChatMessage[]) {
 
 // The model only sees text, so it is told which attached files "this file" means.
 function withDocuments(message: ChatMessage) {
-  if (!message.documents?.length) return message.text;
-  const attached = `Attached: ${message.documents.map((document) => document.path).join(", ")}`;
+  const paths = (message.documents ?? []).flatMap((document) => (document.path ? [document.path] : [])); // a held file has no path yet
+  if (!paths.length) return message.text;
+  const attached = `Attached: ${paths.join(", ")}`;
   return message.text ? `${message.text}\n\n${attached}` : attached;
 }
 

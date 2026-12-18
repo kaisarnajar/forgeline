@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { deleteJson, errorText, postJson } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
+import StatTile from "./StatTile";
 
 type Memory = {
   id: number;
@@ -255,22 +256,24 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
                         <div className="memory-line">
                           <span className="memory-text">{memory.text}</span>
                           <span className="memory-scope">{memory.scope === "user" ? "you" : "workspace"}</span>
-                          <button
-                            type="button"
-                            className="ghost"
-                            onClick={() => startEdit({ id: memory.id, text: memory.text })}
-                            aria-label={`Edit "${memory.text}"`}
-                          >
-                            Edit
-                          </button>
-                          {memory.category === "procedural" && !memory.flagged && (
-                            <button type="button" className="ghost" onClick={() => setMoving(memory)} aria-label={`Move "${memory.text}" to agent.md`}>
-                              Move to agent.md
+                          <span className="memory-actions">
+                            <button
+                              type="button"
+                              className="ghost"
+                              onClick={() => startEdit({ id: memory.id, text: memory.text })}
+                              aria-label={`Edit "${memory.text}"`}
+                            >
+                              Edit
                             </button>
-                          )}
-                          <button type="button" className="ghost" onClick={() => remove(memory.id)} aria-label={`Delete "${memory.text}"`}>
-                            Delete
-                          </button>
+                            {memory.category === "procedural" && !memory.flagged && (
+                              <button type="button" className="ghost" onClick={() => setMoving(memory)} aria-label={`Move "${memory.text}" to agent.md`}>
+                                Move to agent.md
+                              </button>
+                            )}
+                            <button type="button" className="ghost" onClick={() => remove(memory.id)} aria-label={`Delete "${memory.text}"`}>
+                              Delete
+                            </button>
+                          </span>
                         </div>
                       )}
                       <p className="settings-help">
@@ -317,8 +320,9 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
           )}
 
           {memories && memories.length > 0 && (
-            <div className="settings-actions">
-              <button type="button" className="danger" onClick={() => setConfirmAll(true)}>
+            <div className="danger-zone">
+              <p className="settings-help">Forget everything Forgeline remembers about you and this workspace.</p>
+              <button type="button" className="ghost danger-ghost" onClick={() => setConfirmAll(true)}>
                 Delete all memories
               </button>
             </div>
@@ -357,21 +361,16 @@ function StatsBlock({ stats }: { stats: MemoryStats }) {
   const ms = (value: number | null) => (value === null ? "—" : value < 1000 ? `${Math.round(value)} ms` : `${(value / 1000).toFixed(1)} s`);
   return (
     <section className="settings-section memory-stats">
-      <dl>
-        <dt>Memories</dt>
-        <dd>
-          {plural(semantic, "fact")} · {plural(episodic, "event")} · {plural(procedural, "instruction")}
-          <span className="settings-help">
-            {" "}
-            (you {stats.by_scope.user} · workspace {stats.by_scope.workspace})
-          </span>
-        </dd>
-        <dt>Today</dt>
-        <dd>
-          {plural(stats.writes_today, "write")}
-          {stats.writes_today > TOO_MANY_WRITES && <span className="settings-error"> · unusually many: check Recent changes</span>}
-        </dd>
-      </dl>
+      <div className="stat-tiles">
+        <StatTile value={semantic} label="Facts" />
+        <StatTile value={episodic} label="Events" />
+        <StatTile value={procedural} label="Instructions" />
+        <StatTile value={stats.writes_today} label="Writes today" warn={stats.writes_today > TOO_MANY_WRITES} />
+      </div>
+      <p className="settings-help">
+        Yours {stats.by_scope.user} · this workspace&apos;s {stats.by_scope.workspace}
+        {stats.writes_today > TOO_MANY_WRITES && <span className="settings-error"> · unusually many writes today: check Recent changes</span>}
+      </p>
       <h3>Last 7 days</h3>
       <dl title="Timings cover chats in every workspace">
         <dt>Recall</dt>

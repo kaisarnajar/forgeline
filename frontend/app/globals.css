@@ -1974,12 +1974,99 @@ button.danger {
 }
 
 .memory-row {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
+  margin: 0 -8px;
+  padding: 8px;
+  border-radius: 8px;
 }
 
-.memory-row:last-child {
-  border-bottom: none;
+.memory-row:hover {
+  background: var(--muted);
+}
+
+.memory-row + .memory-row {
+  margin-top: 2px;
+}
+
+/* Edit and Delete show on hover, over the scope pill, so the list reads as text. */
+.memory-line {
+  position: relative;
+}
+
+.memory-actions {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  display: flex;
+  gap: 4px;
+  padding-left: 8px;
+  background: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.memory-row:hover .memory-actions,
+.memory-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.memory-actions button.ghost {
+  background: var(--bg);
+}
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--muted);
+}
+
+.stat-tile strong {
+  font-size: 1.35rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.stat-tile span {
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+}
+
+.stat-tile.warn strong {
+  color: var(--error);
+}
+
+.memory-stats h3 {
+  margin-top: 16px;
+}
+
+.danger-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+  border-radius: 12px;
+}
+
+button.ghost.danger-ghost {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 40%, var(--border));
+}
+
+button.ghost.danger-ghost:hover {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
 }
 
 .memory-line {

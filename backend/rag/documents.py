@@ -13,7 +13,7 @@ ALLOWED_SUFFIXES = sorted(suffix for suffix, kind in KINDS.items() if kind != "o
 
 
 def save(name: str, data: bytes) -> Path:
-    """Save an attached file under a free name; raises ValueError for a bad name, type or size."""
+    """Save an attached file under a free name, or reuse an identical one; raises ValueError for a bad name, type or size."""
     name = Path(name).name.strip()  # only the file name, never a folder from the upload
     path = Path(name)
     if not name or name.startswith("."):
@@ -30,6 +30,9 @@ def save(name: str, data: bytes) -> Path:
         size = f"{limit // 1_000_000} MB" if limit >= 1_000_000 else f"{limit // 1000} KB"
         raise ValueError(f"too big: the limit for this type is {size}.")
     FOLDER.mkdir(exist_ok=True)
+    same = same_file(data)
+    if same:
+        return same
     target = free_path(FOLDER / name)
     target.write_bytes(data)
     return target
@@ -67,6 +70,14 @@ def delete(name: str) -> None:
         raise ValueError(f"No attached document is called {name}.")
     drop_file(path.relative_to(WORKSPACE).as_posix())
     path.unlink()
+
+
+def same_file(data: bytes) -> Path | None:
+    """An attached file with exactly these bytes, so attaching it again doesn't index a second copy."""
+    for path in FOLDER.iterdir():
+        if path.is_file() and path.stat().st_size == len(data) and path.read_bytes() == data:
+            return path
+    return None
 
 
 def free_path(path: Path) -> Path:

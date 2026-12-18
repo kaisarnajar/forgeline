@@ -73,6 +73,32 @@ def stats() -> dict:
     }
 
 
+def indexed_files() -> list[dict]:
+    """Every file the index holds, with its chunk count and when it was last indexed."""
+    with db.connect() as connection:
+        rows = connection.execute(
+            "SELECT path, kind, count(*) AS chunks, count(*) FILTER (WHERE flagged) AS flagged, "
+            "max(indexed_at) AS indexed_at FROM chunks WHERE workspace = %s GROUP BY path, kind ORDER BY path",
+            (str(WORKSPACE),),
+        ).fetchall()
+    return [{**row, "indexed_at": row["indexed_at"].isoformat()} for row in rows]
+
+
+def chunks_of(path: str) -> list[dict]:
+    """A file's chunks as the index stores them: exactly what a search can return."""
+    with db.connect() as connection:
+        rows = connection.execute(
+            """SELECT page, start_line, end_line, section, symbol, text, flagged, safe_score FROM chunks
+               WHERE workspace = %s AND path = %s ORDER BY page NULLS FIRST, start_line""",
+            (str(WORKSPACE), path),
+        ).fetchall()
+    checked = settings.get("rag_classifier")
+    for row in rows:
+        score = row["safe_score"]
+        row["left_out"] = bool(checked and score is not None and score < settings.get("rag_unsafe_below"))
+    return rows
+
+
 def reindex() -> dict:
     """Start a full index run in the background; the card polls /index for its progress."""
     if index_status["state"] in ("indexing", "waiting"):

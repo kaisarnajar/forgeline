@@ -2060,6 +2060,11 @@ button.ghost.index-log-refresh {
   background: var(--accent);
 }
 
+.index-file-path {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
 .chunk-list {
   margin: 4px 0 12px 56px;
   padding: 0;

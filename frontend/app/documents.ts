@@ -4,6 +4,13 @@ export const DOCUMENT_TYPES = [
   ".py", ".js", ".jsx", ".ts", ".tsx", ".go", ".rs", ".java", ".c", ".h", ".cpp", ".cs", ".rb", ".php", ".sh", ".sql", ".css",
 ].join(",");
 
+// "PDF", "MD"...: the badge on a file's row.
+export function fileType(path: string) {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? "FILE" : name.slice(dot + 1).toUpperCase(); // ".gitignore" has no extension
+}
+
 export type DocumentChip = { id: string; name: string; status: string; path?: string; pendingId?: string; failed?: boolean };
 
 export function attachTitle(canSeeImages: boolean, canAttachDocuments: boolean) {

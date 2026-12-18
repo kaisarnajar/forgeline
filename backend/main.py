@@ -392,6 +392,16 @@ def index_reindex() -> dict:
     return index_stats.reindex()
 
 
+@app.get("/index/files")
+def index_files() -> list[dict]:
+    return index_stats.indexed_files()
+
+
+@app.get("/index/chunks")
+def index_chunks(path: str) -> list[dict]:
+    return index_stats.chunks_of(path)
+
+
 @app.get("/index/log")
 def index_log() -> list[dict]:
     return rag_events.recent("file", INDEX_LOG_SIZE)
@@ -418,14 +428,6 @@ async def attach_document(name: str, request: Request) -> dict:
         return documents.save(name, data)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
-
-
-@app.get("/documents/{name}/chunks")
-def document_chunks(name: str) -> list[dict]:
-    try:
-        return documents.chunks(name)
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error))
 
 
 @app.delete("/documents/pending/{pending_id}")

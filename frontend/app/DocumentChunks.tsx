@@ -13,19 +13,19 @@ type Chunk = {
   left_out: boolean; // under the safety threshold, so search never returns it
 };
 
-// The chunks the index stores for one attached document: exactly what a search can return.
-export default function DocumentChunks({ name }: { name: string }) {
+// The chunks the index stores for one file (path is relative to the workspace): exactly what a search can return.
+export default function DocumentChunks({ path }: { path: string }) {
   const [chunks, setChunks] = useState<Chunk[] | null>(null);
   const [problem, setProblem] = useState("");
 
   useEffect(() => {
-    fetch(`/documents/${encodeURIComponent(name)}/chunks`)
+    fetch(`/index/chunks?path=${encodeURIComponent(path)}`)
       .then(async (response) => {
         if (!response.ok) throw new Error((await response.json()).detail);
         setChunks(await response.json());
       })
       .catch((error) => setProblem(errorText(error)));
-  }, [name]);
+  }, [path]);
 
   if (problem) return <p className="settings-warning">{problem}</p>;
   if (!chunks) return <p className="settings-help">Loading chunks…</p>;

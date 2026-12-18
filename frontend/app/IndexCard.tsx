@@ -28,7 +28,8 @@ export function ago(time: string | null) {
   const seconds = (Date.now() - Date.parse(time)) / 1000;
   if (seconds < 90) return `${Math.round(seconds)} s ago`;
   if (seconds < 5400) return `${Math.round(seconds / 60)} min ago`;
-  return `${Math.round(seconds / 3600)} h ago`;
+  if (seconds < 172800) return `${Math.round(seconds / 3600)} h ago`;
+  return `${Math.round(seconds / 86400)} days ago`;
 }
 
 function percent(value: number | null) {

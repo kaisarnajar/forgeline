@@ -10,7 +10,7 @@ type Stats = {
   chunks: number;
   size_kb: number;
   embedding_model: string;
-  last_lag: number | null;
+  last_run: string | null;
   flagged: number;
   not_safe: number;
   stale: number;
@@ -22,8 +22,9 @@ type Stats = {
   shrank: boolean;
 };
 
-function ago(seconds: number | null) {
-  if (seconds === null) return "never";
+function ago(time: string | null) {
+  if (time === null) return "never";
+  const seconds = (Date.now() - Date.parse(time)) / 1000;
   if (seconds < 90) return `${Math.round(seconds)} s ago`;
   if (seconds < 5400) return `${Math.round(seconds / 60)} min ago`;
   return `${Math.round(seconds / 3600)} h ago`;
@@ -88,8 +89,8 @@ export default function IndexCard({ open }: { open: boolean }) {
       {line("Attached", stats.attached)}
       {line("Chunks", `${stats.chunks} · ${stats.size_kb} KB`)}
       {line("Embedding model", stats.embedding_model)}
-      {line("Last indexed", ago(stats.last_lag))}
-      {line("Newest run lag", stats.p95_lag === null ? null : `${stats.p95_lag.toFixed(1)} s`)}
+      {line("Last indexed", ago(stats.last_run))}
+      {line("Index lag (p95)", stats.p95_lag === null ? null : `${stats.p95_lag.toFixed(1)} s`)}
       {line("Flagged chunks", stats.flagged)}
       {line("Left out (unsafe)", stats.not_safe)}
       {line("Stale embeddings", stats.stale)}

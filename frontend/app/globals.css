@@ -692,26 +692,15 @@ button.example:hover {
   cursor: default;
 }
 
-.citation-popup {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--muted);
-  font-size: 0.88rem;
+.citation-source {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+.citation-text {
+  margin: 0;
   white-space: pre-wrap;
-}
-
-.citation-popup .citation-close {
-  float: right;
-  border: 0;
-  background: none;
-  color: var(--text-subtle);
-  cursor: pointer;
-}
-
-.citation-popup p {
-  margin: 6px 0 0;
+  line-height: 1.55;
 }
 
 .markdown :not(pre) > code {

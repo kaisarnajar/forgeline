@@ -1,7 +1,8 @@
 import { Ref, useState } from "react";
+import CitationPanel from "./CitationPanel";
 import Markdown from "./Markdown";
 import PlanCard, { withInlineCode } from "./PlanCard";
-import { ChatMessage } from "./types";
+import { ChatMessage, CitationSource } from "./types";
 
 const EXAMPLE_PROMPTS = [
   "What files are in the workspace?",
@@ -23,8 +24,10 @@ type Props = {
 };
 
 export default function MessageList({ messages, chatId, loading, onExample, listRef, onScroll }: Props) {
+  const [cited, setCited] = useState<CitationSource | null>(null);
   return (
-    <main id="messages" ref={listRef} onScroll={onScroll}>
+    <>
+      <main id="messages" ref={listRef} onScroll={onScroll}>
       {messages.length === 0 && !loading && (
         <div className="welcome">
           <span className="brand-mark large" aria-hidden="true">
@@ -43,28 +46,39 @@ export default function MessageList({ messages, chatId, loading, onExample, list
           </div>
         </div>
       )}
-      {messages.map((message, i) => (
-        <Message
-          key={i}
-          message={message}
-          chatId={chatId}
-          question={[...messages.slice(0, i)].reverse().find((m) => m.role === "user")?.text ?? ""}
-        />
-      ))}
-      {loading && WAITING_AFTER.includes(messages[messages.length - 1]?.role) && (
-        <div className="message assistant thinking" aria-label="Thinking">
-          <span />
-          <span />
-          <span />
-        </div>
-      )}
-    </main>
+        {messages.map((message, i) => (
+          <Message
+            key={i}
+            message={message}
+            chatId={chatId}
+            question={[...messages.slice(0, i)].reverse().find((m) => m.role === "user")?.text ?? ""}
+            onCite={setCited}
+          />
+        ))}
+        {loading && WAITING_AFTER.includes(messages[messages.length - 1]?.role) && (
+          <div className="message assistant thinking" aria-label="Thinking">
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
+      </main>
+      {cited && <CitationPanel source={cited} onClose={() => setCited(null)} />}
+    </>
   );
 }
 
-function Message({ message, chatId, question }: { message: ChatMessage; chatId: string; question: string }) {
-  const [openCite, setOpenCite] = useState<number | null>(null);
-  const cited = message.citations?.sources.find((source) => source.n === openCite);
+function Message({
+  message,
+  chatId,
+  question,
+  onCite,
+}: {
+  message: ChatMessage;
+  chatId: string;
+  question: string;
+  onCite: (source: CitationSource) => void;
+}) {
   return (
     <div className={`message ${message.role}`}>
       {message.images && message.images.length > 0 && (
@@ -92,20 +106,16 @@ function Message({ message, chatId, question }: { message: ChatMessage; chatId: 
       )}
       {message.role === "assistant" ? (
         <>
-          <Markdown text={message.text} citations={message.citations} onCite={setOpenCite} />
+          <Markdown
+            text={message.text}
+            citations={message.citations}
+            onCite={(n) => {
+              const source = message.citations?.sources.find((item) => item.n === n);
+              if (source) onCite(source);
+            }}
+          />
           {message.text && (
             <RateReply chatId={chatId} turn={message.turn} question={question} answer={message.text} />
-          )}
-          {cited && (
-            <div className="citation-popup">
-              <button type="button" className="citation-close" onClick={() => setOpenCite(null)}>
-                Close
-              </button>
-              <strong>
-                [{cited.n}] {cited.source}
-              </strong>
-              <p>{cited.text}</p>
-            </div>
           )}
         </>
       ) : message.tasks ? (

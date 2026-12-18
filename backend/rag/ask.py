@@ -126,6 +126,7 @@ def run(question: str, steps: list[dict], history: list[dict] | None = None) -> 
     record = {
         "query": question, "path": "", "file_pattern": "",
         "room": min(SEARCH_RESULT_CAP, compress_at() - ANSWER_RESERVE),
+        "at": time.time(),
     }
     if query != question:
         record["rewrite"] = query

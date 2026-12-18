@@ -265,6 +265,7 @@ def inspect(session_id: str = "default") -> list[dict]:
                     "retries": step.get("retries", []),  # failed tries before this one worked
                     "purpose": step.get("purpose", "agent"),
                     "subagent": step.get("subagent"),  # its number; None for the main agent
+                    "at": step.get("at"),  # when it happened, so Inspect can order searches among calls
                 }
                 for step in turn["steps"]
             ],

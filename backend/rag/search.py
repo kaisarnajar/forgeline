@@ -64,7 +64,7 @@ def search_docs(
     if not settings.get("rag"):
         return "Document search is off in Settings."
     started = time.monotonic()
-    record = {"query": query, "path": path, "file_pattern": file_pattern, "room": room}
+    record = {"query": query, "path": path, "file_pattern": file_pattern, "room": room, "at": time.time()}
     fused = hybrid(query, path, file_pattern, record, steps)
     found = fused[:settings.get("rag_top_k")]
     results, used = [], 0

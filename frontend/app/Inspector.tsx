@@ -23,6 +23,7 @@ type Step = {
   purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image" | "extract" | "decide" | "rerank" | "ask" | "rewrite"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
   retries?: { attempt: number; reason: string; wait: number }[]; // failed tries before this one worked
+  at?: number; // when the call happened, so searches can sit among the calls
 };
 
 type RecalledMemory = {
@@ -60,6 +61,7 @@ type DocSearch = {
   rerank_failed?: boolean;
   rerank_ms?: number;
   total_ms: number;
+  at?: number; // when the search ran
 };
 
 export type Turn = {
@@ -76,11 +78,20 @@ export type Turn = {
 
 type HookNote = { event: string; status: "output" | "blocked" | "failed"; text: string; tool: string; who: string };
 
-export type Selection = { turn: number; step: number }; // step MEMORY_ROW, SEARCH_ROW or HOOK_ROW = those rows
+export type Selection = { turn: number; step: number }; // step is an index into entriesFor(turn), or MEMORY_ROW/HOOK_ROW
 
 const MEMORY_ROW = -2; // not -1, which an empty turn already gives as "the newest call"
-const SEARCH_ROW = -3;
 const HOOK_ROW = -4;
+
+type Entry = { kind: "step"; index: number; at: number } | { kind: "search"; index: number; at: number };
+
+// Model calls and searches in the order they happened; old turns without timestamps keep searches first.
+function entriesFor(turn: Turn): Entry[] {
+  const steps: Entry[] = turn.steps.map((step, index) => ({ kind: "step", index, at: step.at ?? 0 }));
+  const searches: Entry[] = (turn.searches ?? []).map((search, index) => ({ kind: "search", index, at: search.at ?? 0 }));
+  if ([...steps, ...searches].some((entry) => !entry.at)) return [...searches, ...steps];
+  return [...steps, ...searches].sort((a, b) => a.at - b.at);
+}
 
 function Entry({ kind, title, children }: { kind: string; title: string; children?: ReactNode }) {
   return (
@@ -363,13 +374,6 @@ function HookDetails({ turn }: { turn: Turn }) {
   );
 }
 
-function searchSummary(turn: Turn) {
-  const searches = turn.searches ?? [];
-  if (!searches.length) return "";
-  const chunks = searches.reduce((sum, search) => sum + search.chunks.length, 0);
-  return `${searches.length} ${searches.length === 1 ? "search" : "searches"} · ${chunks} chunks`;
-}
-
 function searchTitle(search: DocSearch) {
   const filters = [search.path && `in ${search.path}`, search.file_pattern && `matching ${search.file_pattern}`];
   const where = filters.filter(Boolean).join(" ");
@@ -399,45 +403,41 @@ function fusedScore(chunk: RankedChunk) {
   return `RRF ${chunk.score?.toFixed(4)} · ${ranks.join(" · ")}`;
 }
 
-function SearchDetails({ turn }: { turn: Turn }) {
+function SearchDetails({ search }: { search: DocSearch }) {
   return (
-    <>
-      {(turn.searches ?? []).map((search, i) => (
-        <Entry key={i} kind="request" title={searchTitle(search)}>
-          <ol className="memory-list">
-            {search.chunks.map((chunk, n) => (
-              <li key={n}>
-                {chunk.source}
-                <span className="memory-scores">{fusedScore(chunk)}</span>
-              </li>
-            ))}
-          </ol>
-          {search.rewrite && <p className="inspect-about">Rewritten to: &quot;{search.rewrite}&quot;</p>}
-          {search.cached_question && (
-            <p className="inspect-about">From cache: earlier question &quot;{search.cached_question}&quot;</p>
-          )}
-          {search.quarantined?.map((source) => (
-            <p key={source} className="inspect-about">
-              Quarantined: {source}
-            </p>
-          ))}
-          {search.hyde && <p className="inspect-about">Hypothetical answer embedded: {search.hyde}</p>}
-          <p className="inspect-about">
-            Embed {search.embed_ms} ms · dense search {search.dense_ms} ms · keyword search {search.keyword_ms} ms (the two
-            run together)
-            {search.embed_cache && " · cache hit"}
-            {search.rerank_ms !== undefined && ` · rerank ${search.rerank_ms} ms`}
-            {search.rerank_failed && " · rerank failed, RRF order kept"} · room {search.room.toLocaleString()} tokens
-            {search.too_weak > 0 && ` · ${search.too_weak} dense hits under the minimum similarity`}
-            {search.chunks.length < search.found && ` · ${search.found - search.chunks.length} didn't fit the room`}
-          </p>
-          <RankedList title="Dense (meaning)" chunks={search.dense} show={(c) => `similarity ${c.similarity?.toFixed(3)}`} />
-          <RankedList title="Keyword" chunks={search.keyword} show={(c) => `rank ${c.rank?.toFixed(3)}`} />
-          <RankedList title="Merged (RRF)" chunks={search.fused} show={fusedScore} />
-          {search.rerank && <RankedList title="Reranked (side model)" chunks={search.rerank} show={(c) => `score ${c.rerank}`} />}
-        </Entry>
+    <Entry kind="request" title={searchTitle(search)}>
+      <ol className="memory-list">
+        {search.chunks.map((chunk, n) => (
+          <li key={n}>
+            {chunk.source}
+            <span className="memory-scores">{fusedScore(chunk)}</span>
+          </li>
+        ))}
+      </ol>
+      {search.rewrite && <p className="inspect-about">Rewritten to: &quot;{search.rewrite}&quot;</p>}
+      {search.cached_question && (
+        <p className="inspect-about">From cache: earlier question &quot;{search.cached_question}&quot;</p>
+      )}
+      {search.quarantined?.map((source) => (
+        <p key={source} className="inspect-about">
+          Quarantined: {source}
+        </p>
       ))}
-    </>
+      {search.hyde && <p className="inspect-about">Hypothetical answer embedded: {search.hyde}</p>}
+      <p className="inspect-about">
+        Embed {search.embed_ms} ms · dense search {search.dense_ms} ms · keyword search {search.keyword_ms} ms (the two
+        run together)
+        {search.embed_cache && " · cache hit"}
+        {search.rerank_ms !== undefined && ` · rerank ${search.rerank_ms} ms`}
+        {search.rerank_failed && " · rerank failed, RRF order kept"} · room {search.room.toLocaleString()} tokens
+        {search.too_weak > 0 && ` · ${search.too_weak} dense hits under the minimum similarity`}
+        {search.chunks.length < search.found && ` · ${search.found - search.chunks.length} didn't fit the room`}
+      </p>
+      <RankedList title="Dense (meaning)" chunks={search.dense} show={(c) => `similarity ${c.similarity?.toFixed(3)}`} />
+      <RankedList title="Keyword" chunks={search.keyword} show={(c) => `rank ${c.rank?.toFixed(3)}`} />
+      <RankedList title="Merged (RRF)" chunks={search.fused} show={fusedScore} />
+      {search.rerank && <RankedList title="Reranked (side model)" chunks={search.rerank} show={(c) => `score ${c.rerank}`} />}
+    </Entry>
   );
 }
 
@@ -454,9 +454,12 @@ export default function Inspector({
   const activeRef = useRef<HTMLButtonElement>(null);
 
   const lastTurn = turns.length - 1;
-  const current = selected ?? { turn: lastTurn, step: turns[lastTurn].steps.length - 1 };
+  const current = selected ?? { turn: lastTurn, step: entriesFor(turns[lastTurn]).length - 1 };
   const turn = turns[current.turn];
-  const step = turn?.steps[current.step];
+  const entries = turn ? entriesFor(turn) : [];
+  const entry = current.step >= 0 ? entries[current.step] : undefined;
+  const stepIndex = entry?.kind === "step" ? entry.index : -1;
+  const step = stepIndex >= 0 ? turn.steps[stepIndex] : undefined;
 
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: "nearest" });
@@ -503,30 +506,34 @@ export default function Inspector({
                 </span>
               </button>
             )}
-            {searchSummary(t) && (
-              <button
-                type="button"
-                ref={ti === current.turn && current.step === SEARCH_ROW ? activeRef : undefined}
-                className={`inspector-call memory ${ti === current.turn && current.step === SEARCH_ROW ? "active" : ""}`}
-                onClick={() => onSelect({ turn: ti, step: SEARCH_ROW })}
-              >
-                <span className="inspector-dot" />
-                <span className="inspector-call-text">
-                  <span>Document search</span>
-                  <span className="inspector-outcome">{searchSummary(t)}</span>
-                </span>
-              </button>
-            )}
-            {t.steps.map((_, si) => {
-              const { kind, label, outcome, tokens } = describe(t, si);
-              const active = ti === current.turn && si === current.step;
+            {entriesFor(t).map((entry, ei) => {
+              const active = ti === current.turn && ei === current.step;
+              if (entry.kind === "search") {
+                const search = (t.searches ?? [])[entry.index];
+                return (
+                  <button
+                    key={ei}
+                    type="button"
+                    ref={active ? activeRef : undefined}
+                    className={`inspector-call memory ${active ? "active" : ""}`}
+                    onClick={() => onSelect({ turn: ti, step: ei })}
+                  >
+                    <span className="inspector-dot" />
+                    <span className="inspector-call-text">
+                      <span>Document search</span>
+                      <span className="inspector-outcome">{`"${search.query}" · ${search.chunks.length} chunks`}</span>
+                    </span>
+                  </button>
+                );
+              }
+              const { kind, label, outcome, tokens } = describe(t, entry.index);
               return (
                 <button
-                  key={si}
+                  key={ei}
                   type="button"
                   ref={active ? activeRef : undefined}
                   className={`inspector-call ${kind} ${active ? "active" : ""}`}
-                  onClick={() => onSelect({ turn: ti, step: si })}
+                  onClick={() => onSelect({ turn: ti, step: ei })}
                 >
                   <span className="inspector-dot" />
                   <span className="inspector-call-text">
@@ -547,11 +554,6 @@ export default function Inspector({
             <h3>Memory</h3>
             <MemoryDetails turn={turn} />
           </>
-        ) : current.step === SEARCH_ROW ? (
-          <>
-            <h3>Document search</h3>
-            <SearchDetails turn={turn} />
-          </>
         ) : current.step === HOOK_ROW || (!step && blockedByHook(turn)) ? (
           <>
             <h3>Hooks</h3>
@@ -560,15 +562,20 @@ export default function Inspector({
             )}
             <HookDetails turn={turn} />
           </>
+        ) : entry?.kind === "search" ? (
+          <>
+            <h3>Document search</h3>
+            <SearchDetails search={(turn.searches ?? [])[entry.index]} />
+          </>
         ) : !step ? (
           <p className="inspect-about">Waiting for the first model call...</p>
         ) : (
           <>
             <h3>
-              {describe(turn, current.step).label}
+              {describe(turn, stepIndex).label}
               {step.response?.usage && <span> · {step.response.usage.prompt_tokens.toLocaleString()} prompt tokens</span>}
             </h3>
-            <StepDetails turn={turn} index={current.step} />
+            <StepDetails turn={turn} index={stepIndex} />
             <div className="inspector-tabs" role="tablist">
               {(["request", "response"] as const).map((name) => (
                 <button

@@ -1,5 +1,6 @@
 """Inspect history: each chat's turns (a message and its model calls), saved in PostgreSQL."""
 
+import time
 from datetime import datetime, timezone
 
 from psycopg.types.json import Jsonb
@@ -21,19 +22,22 @@ class Steps(list):
         self.searches = searches  # document searches go here, so code reading model calls never meets one
 
     def append(self, step: dict) -> None:
-        if "search" in step:
-            self.searches.append(step["search"])
-        else:
-            super().append(step)
+        self.add(step)
         self.on_change()  # the calls before this one have finished
 
     def extend(self, steps) -> None:  # a sub agent's calls, added when it finishes
         for step in steps:
-            if "search" in step:
-                self.searches.append(step["search"])
-            else:
-                super().append(step)
+            self.add(step)
         self.on_change()
+
+    def add(self, step: dict) -> None:
+        """Add one model call or document search, stamped with when it happened."""
+        if "search" in step:
+            step["search"].setdefault("at", time.time())
+            self.searches.append(step["search"])
+        else:
+            step.setdefault("at", time.time())
+            super().append(step)
 
 
 def new_turn(session_id: str, user: str) -> dict:

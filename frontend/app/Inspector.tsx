@@ -20,7 +20,7 @@ type ModelResponse = {
 type Step = {
   request: { messages: Message[] };
   response: ModelResponse | null; // null until the model starts replying
-  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image" | "extract" | "decide" | "rerank" | "ask" | "rewrite"; // summary = compaction; safety = the check on each new message
+  purpose: "agent" | "summary" | "plan" | "safety" | "suggestion" | "clarify" | "brief" | "research_plan" | "sufficiency" | "report" | "verify" | "repair" | "image" | "extract" | "decide" | "rerank" | "hyde" | "ask" | "rewrite"; // summary = compaction; safety = the check on each new message
   subagent: number | string | null; // sub agent number or teammate name; null for the main agent
   retries?: { attempt: number; reason: string; wait: number }[]; // failed tries before this one worked
   at?: number; // when the call happened, so searches can sit among the calls
@@ -124,6 +124,7 @@ const LABELS: Partial<Record<Step["purpose"], string>> = {
   extract: "Memory extract call",
   decide: "Memory decision call",
   rerank: "Rerank call",
+  hyde: "HyDE call",
   ask: "Answer call",
   rewrite: "Query rewrite call",
 };
@@ -143,6 +144,7 @@ const ANSWER_TITLES: Partial<Record<Step["purpose"], string>> = {
   image: "Description (added to your message as text)",
   extract: "Facts (each one is then checked against your memories)",
   decide: "Decision",
+  hyde: "Hypothetical answer (embedded instead of your question)",
 };
 
 function outcome(step: Step) {
@@ -183,6 +185,8 @@ function outcome(step: Step) {
     }
     case "decide":
       return `→ ${/"op"\s*:\s*"(\w+)"/.exec(text)?.[1] ?? "ADD"}`;
+    case "hyde":
+      return "→ hypothetical answer";
   }
   return step.subagent ? "→ result" : "→ answer";
 }
@@ -201,6 +205,7 @@ function about(turn: Turn, step: Step, callNumber: number) {
   if (step.purpose === "extract")
     return "After the reply, your own words (with a few earlier messages for context) were sent to find facts worth remembering.";
   if (step.purpose === "decide") return "One new fact was compared with the closest memories, to add, update, delete or skip it.";
+  if (step.purpose === "hyde") return "The question was sent to the model to write a hypothetical answer; the dense search embedded that answer instead of the question.";
   if (step.purpose === "repair") return "The report was sent back with its unsupported sentences, to fix or remove them.";
   if (step.purpose === "summary") {
     return turn.user === "/compact"

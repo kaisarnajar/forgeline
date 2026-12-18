@@ -1475,6 +1475,22 @@ button:disabled {
   letter-spacing: 0.04em;
 }
 
+.sidebar-delete-all {
+  margin: auto 4px 0;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-subtle);
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.sidebar-delete-all:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+  color: var(--error);
+}
+
 .sidebar-empty {
   margin: 4px 8px;
   color: var(--text-subtle);

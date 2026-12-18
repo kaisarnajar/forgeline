@@ -8,9 +8,10 @@ type Props = {
   onOpen: (id: string) => void;
   onPin: (chat: ChatSummary) => void;
   onDelete: (chat: ChatSummary) => void;
+  onDeleteAll: () => void;
 };
 
-export default function Sidebar({ chats, activeId, disabled, onNew, onOpen, onPin, onDelete }: Props) {
+export default function Sidebar({ chats, activeId, disabled, onNew, onOpen, onPin, onDelete, onDeleteAll }: Props) {
   const pinned = chats.filter((chat) => chat.pinned);
   const others = chats.filter((chat) => !chat.pinned);
   const list = (shown: ChatSummary[]) => (
@@ -48,11 +49,16 @@ export default function Sidebar({ chats, activeId, disabled, onNew, onOpen, onPi
           {chats.length === 0 ? "Your chats will show up here." : "Every chat is pinned."}
         </p>
       )}
+      {chats.length > 0 && (
+        <button type="button" className="sidebar-delete-all" onClick={onDeleteAll} disabled={disabled}>
+          Delete all chats
+        </button>
+      )}
     </aside>
   );
 }
 
-type RowProps = Omit<Props, "chats" | "activeId" | "onNew"> & { chat: ChatSummary; active: boolean };
+type RowProps = Omit<Props, "chats" | "activeId" | "onNew" | "onDeleteAll"> & { chat: ChatSummary; active: boolean };
 
 function ChatRow({ chat, active, disabled, onOpen, onPin, onDelete }: RowProps) {
   return (

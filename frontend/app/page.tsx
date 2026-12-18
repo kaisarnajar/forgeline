@@ -42,6 +42,7 @@ export default function ChatPage() {
   const unsaved = useRef(false);
   const [toDelete, setToDelete] = useState<ChatSummary | null>(null);
   const [forgetToo, setForgetToo] = useState(false); // the delete dialog's "Also forget" box
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
 
   // Finished job reports wait here until the main agent is free.
   const [inbox, setInbox] = useState<{ job: number; report: string }[]>([]);
@@ -367,6 +368,18 @@ export default function ChatPage() {
     }
   }
 
+  async function removeAllChats() {
+    setDeleteAllOpen(false);
+    let forgotten = 0;
+    for (const chat of chats) forgotten += await deleteChat(chat.id, forgetToo);
+    showChat(crypto.randomUUID(), []);
+    refreshChats();
+    if (forgetToo) {
+      addMessage("info", `Forgot ${forgotten} ${forgotten === 1 ? "memory" : "memories"} learned in those chats.`);
+      setMemoryVersion((version) => version + 1);
+    }
+  }
+
   // A chat's session id is also its id in the sidebar and in Inspect.
   function showChat(id: string, saved: ChatMessage[]) {
     setSessionId(id);
@@ -684,6 +697,10 @@ export default function ChatPage() {
           setForgetToo(false);
           setToDelete(chat);
         }}
+        onDeleteAll={() => {
+          setForgetToo(false);
+          setDeleteAllOpen(true);
+        }}
       />
       <ConfirmDialog
         open={toDelete !== null}
@@ -698,6 +715,20 @@ export default function ChatPage() {
         option={{ label: "Also forget what I learned in this chat", checked: forgetToo, onChange: setForgetToo }}
         onConfirm={() => toDelete && removeChat(toDelete)}
         onCancel={() => setToDelete(null)}
+      />
+      <ConfirmDialog
+        open={deleteAllOpen}
+        title="Delete all chats?"
+        message={`All ${chats.length} chats will be deleted, pinned ones too. This can't be undone. ${
+          forgetToo
+            ? "What Forgeline learned in them will be forgotten too."
+            : "What Forgeline learned in them stays in memory: see the Memory page to change it."
+        }`}
+        confirmLabel="Delete all"
+        danger
+        option={{ label: "Also forget what I learned in these chats", checked: forgetToo, onChange: setForgetToo }}
+        onConfirm={removeAllChats}
+        onCancel={() => setDeleteAllOpen(false)}
       />
       <div className="chat-area">
         <Header

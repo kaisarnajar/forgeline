@@ -58,7 +58,8 @@ def stats() -> dict:
         "chunks": rows["chunks"],
         "size_kb": rows["chunks"] * 4,  # a chunk is about 4 KB with its vector
         "embedding_model": settings.get("embedding_model"),
-        "last_run": runs[0]["at"] if runs else None,
+        "last_run": runs[0]["at"] if runs else None,  # the last time a change was indexed
+        "last_scan": index_status["last_scan"],
         "flagged": rows["flagged"],
         "not_safe": not_safe,
         "stale": rows["stale"],

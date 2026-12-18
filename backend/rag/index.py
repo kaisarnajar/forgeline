@@ -50,7 +50,8 @@ CARD_NUMBER = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
 log = logging.getLogger(__name__)
 # What the Documents page shows; the indexing threads write it.
 refresh_queue: queue.Queue[Path] = queue.Queue()
-index_status = {"state": "not started", "done": 0, "total": 0, "problem": "", "skipped": {}, "last_lag": None}
+index_status = {"state": "not started", "done": 0, "total": 0, "problem": "", "skipped": {}, "last_lag": None,
+                "last_scan": None}  # when the files were last checked, changed or not
 # Each file's modified time when it was last indexed, so the scan can spot outside edits without reading files.
 indexed_mtimes: dict[str, float] = {}
 SECRETS = [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "*.p12", "*.pfx", ".netrc", ".npmrc"]
@@ -161,6 +162,7 @@ def scan() -> None:
     score_unchecked()
     if changed or reembedded:
         log_index(len(present))
+    index_status["last_scan"] = datetime.now(timezone.utc).isoformat()
 
 
 def log_index(files: int) -> None:
@@ -241,6 +243,7 @@ def index_all() -> None:
             drop_file(relative)
     index_status["state"] = "ready"
     log_index(len(files))
+    index_status["last_scan"] = datetime.now(timezone.utc).isoformat()
 
 
 def index_with_retry(path: Path) -> None:

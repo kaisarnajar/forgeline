@@ -12,6 +12,7 @@ type Stats = {
   size_kb: number;
   embedding_model: string;
   last_run: string | null;
+  last_scan: string | null; // checked for changes, every minute, even when nothing changed
   flagged: number;
   not_safe: number;
   stale: number;
@@ -97,6 +98,7 @@ export default function IndexCard({ open }: { open: boolean }) {
         <StatTile value={stats.attached} label="Attached" />
         <StatTile value={stats.chunks} label={`Chunks · ${stats.size_kb} KB`} />
         <StatTile value={ago(stats.last_run)} label="Last indexed" />
+        <StatTile value={ago(stats.last_scan)} label="Last scanned" />
       </div>
       <details className="index-details">
         <summary>Details</summary>

@@ -12,7 +12,8 @@ MAX_CHARS = 1500  # of the first message, to keep the title call cheap
 
 
 def save(chat_id: str, messages: list[dict]) -> None:
-    first = next((m["text"] for m in messages if m.get("role") == "user"), "")
+    # A message a hook blocked never goes to a model, the title model included.
+    first = next((m["text"] for m in messages if m.get("role") == "user" and not m.get("blocked")), "")
     with db.connect() as connection:
         old = connection.execute("SELECT title, first FROM chats WHERE id = %s", (chat_id,)).fetchone()
     # Outside the connection: the title call takes seconds. One title call per chat.

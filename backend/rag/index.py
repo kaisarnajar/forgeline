@@ -8,6 +8,7 @@ import re
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from fnmatch import fnmatch
 from pathlib import Path
@@ -256,6 +257,7 @@ def index_with_retry(path: Path) -> None:
         except (ValueError, OSError) as error:
             index_status["skipped"][relative] = str(error)
             drop_file(relative)
+            rag_events.record("file", {"path": relative, "status": "skipped", "reason": str(error)})
             break
         except httpx.HTTPError:
             index_status.update(state="waiting", problem="Can't reach the embedding service; trying again every 30 s.")
@@ -280,13 +282,28 @@ def index_file(path: Path) -> bool:
     file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
     if stored_file_hash(relative) == file_hash:
         return False
-    chunks = file_chunks(path, relative)
-    vectors = chunk_vectors(chunks)
-    for chunk, score in zip(chunks, safety_scores(chunks)):
-        chunk["safe_score"] = score
+    entry = {"path": relative, "status": "indexed", "steps": [], "ocr_pages": 0, "masked": []}
+    started = time.monotonic()
+    chunks = file_chunks(path, relative, entry)
+    with step(entry, "embed"):
+        vectors = chunk_vectors(chunks)
+    with step(entry, "safety check"):
+        for chunk, score in zip(chunks, safety_scores(chunks)):
+            chunk["safe_score"] = score
     modified = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
-    save_chunks(relative, chunks, vectors, file_hash, modified)
+    with step(entry, "save"):
+        save_chunks(relative, chunks, vectors, file_hash, modified)
+    entry.update(chunks=len(chunks), ms=round((time.monotonic() - started) * 1000))
+    rag_events.record("file", entry)  # the Documents panel's indexing log
     return True
+
+
+@contextmanager
+def step(entry: dict, name: str):
+    """Add how long the block took to the file's log entry, in ms; a list, as JSONB doesn't keep key order."""
+    started = time.monotonic()
+    yield
+    entry["steps"].append([name, round((time.monotonic() - started) * 1000)])
 
 
 def drop_file(relative: str) -> None:
@@ -313,24 +330,32 @@ def stored_file_hash(relative: str) -> str | None:
     return row["file_hash"] if row else None
 
 
-def file_chunks(path: Path, relative: str) -> list[dict]:
-    parsed = parse(path)
+def file_chunks(path: Path, relative: str, entry: dict) -> list[dict]:
+    """The file's chunks, ready to embed; entry gets the steps' times, OCR pages and masked secrets."""
+    with step(entry, "read"):
+        parsed = parse(path)
+    entry["ocr_pages"] = sum(1 for piece in parsed["pieces"] if piece.get("ocr"))
     summary = ""
     if parsed["pieces"] and settings.get("rag_file_summary"):
-        text, _ = masked("".join(piece["text"] for piece in parsed["pieces"]))  # secrets don't reach the side model
-        summary = file_summary(relative, text)
+        with step(entry, "summary"):
+            text, _ = masked("".join(piece["text"] for piece in parsed["pieces"]))  # secrets don't reach the side model
+            summary = file_summary(relative, text)
     chunks = []
-    for piece in parsed["pieces"]:
-        for chunk in structured(piece, parsed["kind"]):
-            chunk = with_header(chunk, relative, summary)
-            chunk["kind"] = parsed["kind"]
-            chunk["text"], kinds = masked(chunk["text"])
-            if kinds:
-                log.warning("Masked %s in %s lines %s-%s before indexing it.",
-                            ", ".join(kinds), relative, chunk["start_line"], chunk["end_line"])
-            chunk["hash"] = hashlib.sha256(searchable(chunk).encode()).hexdigest()
-            chunk["flagged"] = bool(INJECTION.search(chunk["text"]))
-            chunks.append(chunk)
+    with step(entry, "chunk"):
+        for piece in parsed["pieces"]:
+            for chunk in structured(piece, parsed["kind"]):
+                chunk = with_header(chunk, relative, summary)
+                chunk["kind"] = parsed["kind"]
+                chunk["text"], kinds = masked(chunk["text"])
+                if kinds:
+                    log.warning("Masked %s in %s lines %s-%s before indexing it.",
+                                ", ".join(kinds), relative, chunk["start_line"], chunk["end_line"])
+                for kind in kinds:
+                    if kind not in entry["masked"]:
+                        entry["masked"].append(kind)
+                chunk["hash"] = hashlib.sha256(searchable(chunk).encode()).hexdigest()
+                chunk["flagged"] = bool(INJECTION.search(chunk["text"]))
+                chunks.append(chunk)
     return chunks
 
 

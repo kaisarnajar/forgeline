@@ -23,7 +23,7 @@ type Stats = {
   shrank: boolean;
 };
 
-function ago(time: string | null) {
+export function ago(time: string | null) {
   if (time === null) return "never";
   const seconds = (Date.now() - Date.parse(time)) / 1000;
   if (seconds < 90) return `${Math.round(seconds)} s ago`;

@@ -3,6 +3,7 @@ import { deleteJson, errorText } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import DocumentChunks from "./DocumentChunks";
 import IndexCard from "./IndexCard";
+import IndexLog from "./IndexLog";
 
 type AttachedDocument = {
   name: string;
@@ -76,6 +77,7 @@ export default function DocumentsPanel({ open, onClose }: Props) {
           <IndexCard open={open} />
           {status && <p className="settings-help">{statusText(status)}</p>}
           {notice && <p className="settings-warning">{notice}</p>}
+          <IndexLog open={open} />
           <section className="settings-section">
             <h3>
               Attached documents {documents && documents.length > 0 && <span className="settings-source">{documents.length}</span>}

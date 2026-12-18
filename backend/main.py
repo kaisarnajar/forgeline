@@ -15,6 +15,7 @@ from backend import (
 )
 from backend.rag import ask as ask_docs
 from backend.rag import documents
+from backend.rag import events as rag_events
 from backend.rag import index as doc_index
 from backend.rag import stats as index_stats
 from backend.agent import MAIN_SCHEMAS, agent_loop, reload_mcp
@@ -42,6 +43,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Forgeline", lifespan=lifespan)
+
+INDEX_LOG_SIZE = 50  # files the Documents panel's indexing log shows
 
 
 class Message(BaseModel):
@@ -387,6 +390,11 @@ def index_card() -> dict:
 @app.post("/index")
 def index_reindex() -> dict:
     return index_stats.reindex()
+
+
+@app.get("/index/log")
+def index_log() -> list[dict]:
+    return rag_events.recent("file", INDEX_LOG_SIZE)
 
 
 @app.get("/index/status")

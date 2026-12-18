@@ -1973,6 +1973,93 @@ button.danger {
   background: var(--muted);
 }
 
+button.ghost.index-log-refresh {
+  float: right;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.index-log {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.index-log summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.index-log summary:hover {
+  background: var(--muted);
+}
+
+.index-log-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--response);
+}
+
+.index-log-dot.skipped {
+  background: var(--error);
+}
+
+.index-log-path {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.index-log-meta {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--text-subtle);
+  font-size: 0.75rem;
+}
+
+.index-log-details {
+  margin: 4px 0 10px 16px;
+}
+
+.index-log-step {
+  display: grid;
+  grid-template-columns: 150px 1fr 60px;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+  font-size: 0.78rem;
+}
+
+.index-log-step span:last-child {
+  text-align: right;
+  color: var(--text-subtle);
+}
+
+.index-log-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--muted);
+}
+
+.index-log-bar span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
 .chunk-list {
   margin: 4px 0 12px 56px;
   padding: 0;

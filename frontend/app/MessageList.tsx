@@ -1,5 +1,4 @@
 import { Ref, useState } from "react";
-import FeedbackList from "./FeedbackList";
 import Markdown from "./Markdown";
 import PlanCard, { withInlineCode } from "./PlanCard";
 import { ChatMessage } from "./types";
@@ -107,8 +106,6 @@ function Message({ message, chatId, question }: { message: ChatMessage; chatId: 
           <summary>Sub agents finished: results sent to the main agent</summary>
           <pre>{message.text}</pre>
         </details>
-      ) : message.role === "feedback" ? (
-        <FeedbackList text={message.text} />
       ) : message.role === "section" ? (
         <span>{withInlineCode(message.text)}</span>
       ) : message.role === "tool" ? (

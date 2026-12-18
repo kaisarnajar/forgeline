@@ -9,6 +9,7 @@ import Header from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
 import InspectPanel from "./InspectPanel";
 import DocumentsPanel from "./DocumentsPanel";
+import FeedbackPanel from "./FeedbackPanel";
 import MemoryPanel from "./MemoryPanel";
 import SettingsPanel, { SettingsData } from "./SettingsPanel";
 import { Selection, Turn } from "./Inspector";
@@ -58,6 +59,7 @@ export default function ChatPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [documentsOpen, setDocumentsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [memoryVersion, setMemoryVersion] = useState(0); // goes up when a reply changed memory
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
@@ -480,17 +482,6 @@ export default function ChatPage() {
     addMessage("listing", data.text);
   }
 
-  async function showFeedback() {
-    try {
-      const response = await fetch("/feedback");
-      const data = await response.json();
-      if (!response.ok) return addMessage("error", data.detail ?? "Could not read the feedback.");
-      addMessage("feedback", JSON.stringify(data));
-    } catch (error) {
-      addMessage("error", errorText(error));
-    }
-  }
-
   const commands = [
     { name: "/inspect", description: "Show what was sent to the model and what it returned", run: openInspect },
     { name: "/clear", description: "Clear the chat and start fresh", run: clearChat, disabled: loading },
@@ -504,7 +495,7 @@ export default function ChatPage() {
     { name: "/mcp", description: "List the MCP servers and their tools", run: () => showListing("/mcp", "MCP servers") },
     { name: "/hooks", description: "List the hooks that run at each event", run: () => showListing("/hooks", "hooks") },
     { name: "/settings", description: "Open the settings: model, limits, approval, MCP servers, hooks", run: () => setSettingsOpen(true) },
-    { name: "/feedback", description: "List the 👎 ratings and add one to the eval", run: showFeedback },
+    { name: "/feedback", description: "Open the feedback page: see the 👎 ratings", run: () => setFeedbackOpen(true) },
     { name: "/index", description: "Open the documents page at the index: size, health and search quality", run: () => setDocumentsOpen(true) },
     { name: "/documents", description: "Open the documents page: see or delete attached documents", run: () => setDocumentsOpen(true) },
     { name: "/memory", description: "Open the memory page: see, add, edit or delete what Forgeline remembers", run: () => setMemoryOpen(true) },
@@ -677,6 +668,7 @@ export default function ChatPage() {
   useDismiss(settingsOpen, () => setSettingsOpen(false));
   useDismiss(memoryOpen, () => setMemoryOpen(false));
   useDismiss(documentsOpen, () => setDocumentsOpen(false));
+  useDismiss(feedbackOpen, () => setFeedbackOpen(false));
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);
 
   return (
@@ -742,6 +734,7 @@ export default function ChatPage() {
         />
 
         <DocumentsPanel open={documentsOpen} onClose={() => setDocumentsOpen(false)} />
+        <FeedbackPanel open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
 
         <MessageList
           messages={messages}

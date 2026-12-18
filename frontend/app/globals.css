@@ -2044,19 +2044,8 @@ button.danger {
   font-size: 0.85rem;
 }
 
-.message.feedback {
-  align-self: flex-start;
-  flex-shrink: 0;
-  max-width: 100%;
-}
-
 .feedback-list {
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--code-bg);
   font-size: 0.85rem;
-  min-width: 280px;
 }
 
 .feedback-row {

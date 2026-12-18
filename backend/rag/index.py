@@ -41,7 +41,8 @@ SUMMARY_INPUT_TOKENS = 2000  # the start of a file says what it is; reading all 
 # Narrower than the memory layer's list: files often say "password: str" or "salary", and those must stay searchable.
 FILE_SECRETS = [
     ("API key", re.compile(r"\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[A-Z0-9]{16}|xox[abp]-[\w-]{10,})")),
-    ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    # The whole block, so masking leaves none of the key behind; to the end if the chunk cuts it off.
+    ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)")),
     ("password", re.compile(r"\b(password|passwd|passphrase)\w*\s*[:=]\s*[\"'][^\"'\s]{4,}[\"']", re.IGNORECASE)),
 ]
 CARD_NUMBER = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
@@ -316,31 +317,39 @@ def file_chunks(path: Path, relative: str) -> list[dict]:
     parsed = parse(path)
     summary = ""
     if parsed["pieces"] and settings.get("rag_file_summary"):
-        summary = file_summary(relative, "".join(piece["text"] for piece in parsed["pieces"]))
+        text, _ = masked("".join(piece["text"] for piece in parsed["pieces"]))  # secrets don't reach the side model
+        summary = file_summary(relative, text)
     chunks = []
     for piece in parsed["pieces"]:
         for chunk in structured(piece, parsed["kind"]):
             chunk = with_header(chunk, relative, summary)
             chunk["kind"] = parsed["kind"]
+            chunk["text"], kinds = masked(chunk["text"])
+            if kinds:
+                log.warning("Masked %s in %s lines %s-%s before indexing it.",
+                            ", ".join(kinds), relative, chunk["start_line"], chunk["end_line"])
             chunk["hash"] = hashlib.sha256(searchable(chunk).encode()).hexdigest()
             chunk["flagged"] = bool(INJECTION.search(chunk["text"]))
-            kind = secret_kind(chunk["text"])
-            if kind:
-                log.warning("Left %s lines %s-%s out of the index: it holds a secret (%s).",
-                            relative, chunk["start_line"], chunk["end_line"], kind)
-                continue
             chunks.append(chunk)
     return chunks
 
 
-def secret_kind(text: str) -> str | None:
+def masked(text: str) -> tuple[str, list[str]]:
+    """The text with each secret swapped for a placeholder, so the rest of the chunk stays searchable."""
+    kinds = []
     for kind, pattern in FILE_SECRETS:
-        if pattern.search(text):
-            return kind
-    for match in CARD_NUMBER.finditer(text):
-        if passes_luhn(match.group()):
-            return "card number"
-    return None
+        text, count = pattern.subn(f"[removed: {kind}]", text)
+        if count:
+            kinds.append(kind)
+
+    def card(match: re.Match) -> str:
+        if not passes_luhn(match.group()):
+            return match.group()
+        if "card number" not in kinds:
+            kinds.append("card number")
+        return "[removed: card number]"
+
+    return CARD_NUMBER.sub(card, text), kinds
 
 
 def passes_luhn(number: str) -> bool:

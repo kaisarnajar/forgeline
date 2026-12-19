@@ -14,6 +14,21 @@
   --code-bg: #f8f8fa;
   --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.05);
   --shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 6px 20px rgba(24, 24, 27, 0.06);
+  --on-accent: #ffffff;
+  --warning: #c2410c;
+  --warning-bg: #fff7ed;
+  --backdrop: rgba(15, 15, 20, 0.3);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --z-backdrop: 10;
+  --z-panel: 11;
+  --z-toast: 30;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   /* Inspect timeline: blue you, orange tool call, purple result, green answer. */
@@ -47,6 +62,11 @@
     --code-bg: #141418;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+    --warning: #fb923c;
+    --warning-bg: #2a1a10;
+    --backdrop: rgba(0, 0, 0, 0.5);
+    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
     --request: #60a5fa;
     --request-bg: #172033;
     --tool-call: #fb923c;
@@ -115,10 +135,10 @@ header {
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--brand-gradient);
-  box-shadow: 0 2px 6px color-mix(in srgb, #4f46e5 35%, transparent);
-  color: #ffffff;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--on-accent);
   font-weight: 700;
   font-size: 0.95rem;
   flex-shrink: 0;
@@ -127,9 +147,9 @@ header {
 .brand-mark.large {
   width: 52px;
   height: 52px;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   font-size: 1.6rem;
-  box-shadow: 0 8px 28px color-mix(in srgb, #4f46e5 40%, transparent);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
 .model-badge {
@@ -137,7 +157,7 @@ header {
   overflow: hidden;
   padding: 3px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--muted);
   color: var(--text-subtle);
   font-family: var(--font-mono);
@@ -160,7 +180,7 @@ button.ghost {
   font-size: 0.875rem;
   font-weight: 500;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   white-space: nowrap;
 }
 
@@ -203,9 +223,9 @@ button.ghost:hover {
   box-sizing: border-box;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
-  z-index: 2; /* above the page and the backdrop */
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-panel);
   opacity: 0;
   transform: scale(0.97);
   visibility: hidden;
@@ -221,9 +241,9 @@ button.ghost:hover {
 .inspect-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 15, 20, 0.28);
+  background: var(--backdrop);
   backdrop-filter: blur(3px);
-  z-index: 1; /* above the page, including the chat input */
+  z-index: var(--z-backdrop);
   opacity: 0;
   pointer-events: none; /* lets clicks through while closed */
   transition: opacity 0.25s ease;
@@ -308,7 +328,7 @@ button.ghost:hover {
   gap: 8px;
   padding: 6px 8px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: none;
   color: var(--text);
   font-size: 0.85rem;
@@ -453,7 +473,7 @@ button.ghost:hover {
 
 .inspect-panel pre {
   padding: 12px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--muted);
   font-size: 0.85rem;
   white-space: pre-wrap;
@@ -464,7 +484,7 @@ button.ghost:hover {
   --color: var(--text);
   padding: 8px 12px;
   border-left: 4px solid var(--color);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--muted);
   font-size: 0.9rem;
 }
@@ -608,7 +628,7 @@ button.ghost:hover {
 button.example {
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--bg);
   box-shadow: var(--shadow-sm);
   color: var(--text);
@@ -668,7 +688,7 @@ button.example:hover {
   margin: 4px 0;
   padding: 8px 12px;
   border: 1px dashed var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--muted);
   color: var(--text-subtle);
   font: inherit;
@@ -705,7 +725,7 @@ button.example:hover {
 
 .markdown :not(pre) > code {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: var(--muted);
   font-family: var(--font-mono);
   font-size: 0.88em;
@@ -739,7 +759,7 @@ button.example:hover {
   margin: 0 0 12px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--code-bg);
 }
 
@@ -793,7 +813,7 @@ button.code-copy:hover {
 .message.info {
   align-self: center;
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--muted);
   color: var(--text-subtle);
   font-size: 0.8rem;
@@ -807,7 +827,7 @@ button.code-copy:hover {
   gap: 8px;
   padding: 4px 12px 4px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--code-bg);
   color: var(--text-subtle);
   font-family: var(--font-mono);
@@ -835,7 +855,7 @@ button.code-copy:hover {
   max-width: 100%;
   padding: 14px 18px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--bg);
   box-shadow: var(--shadow);
 }
@@ -867,7 +887,7 @@ button.code-copy:hover {
   gap: 10px;
   margin: 0 -8px;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   color: var(--text-subtle);
   transition: color 0.4s ease, background-color 0.4s ease;
 }
@@ -905,7 +925,7 @@ button.code-copy:hover {
 
 .plan-task.done .plan-icon,
 .plan-task.failed .plan-icon {
-  color: #ffffff;
+  color: var(--on-accent);
   animation: pop 0.35s ease-out;
 }
 
@@ -931,7 +951,7 @@ button.code-copy:hover {
 .plan-task code,
 .message.section code {
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--muted);
   font-family: var(--font-mono);
   font-size: 0.9em;
@@ -961,7 +981,7 @@ button.code-copy:hover {
   max-width: 100%;
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--error-bg);
   color: var(--error);
   font-size: 0.9rem;
@@ -997,8 +1017,8 @@ button.status-text:hover {
   box-sizing: border-box;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
   opacity: 0;
   transform: translateY(8px) scale(0.97);
   transform-origin: bottom left;
@@ -1053,7 +1073,7 @@ button.status-text:hover {
   height: 10px;
   margin-top: 8px;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
 }
 
 .token-bar span {
@@ -1079,7 +1099,7 @@ button.status-text:hover {
   gap: 8px;
   padding: 8px 8px 8px 16px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   background: var(--bg);
   box-shadow: var(--shadow);
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -1174,7 +1194,7 @@ button.attach-button:disabled {
   max-width: 100%;
   padding: 3px 4px 3px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.8rem;
   color: var(--text-subtle);
 }
@@ -1220,7 +1240,7 @@ button.attach-button:disabled {
   max-width: 120px;
   object-fit: cover;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 
 .attachment button {
@@ -1253,7 +1273,7 @@ button.research-toggle {
   height: 34px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-subtle);
   font-size: 0.8rem;
@@ -1270,7 +1290,7 @@ button.research-toggle:hover {
 button.research-toggle.on {
   border-color: transparent;
   background: var(--brand-gradient);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .research-hint {
@@ -1293,7 +1313,7 @@ button.stop-button {
   list-style: none;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow);
 }
 
@@ -1334,9 +1354,9 @@ button {
   padding: 10px 18px;
   font-size: 1rem;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   cursor: pointer;
   transition: filter 0.15s, transform 0.1s;
 }
@@ -1363,7 +1383,7 @@ button:disabled {
 .json-tree {
   margin-top: 6px;
   padding: 6px 8px 6px 1.6em; /* room for the ▸ arrows, which hang left */
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   font-family: var(--font-mono);
   font-size: 0.8rem;
@@ -1417,7 +1437,7 @@ button:disabled {
   max-width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--muted);
   color: var(--text-subtle);
   font-size: 0.85rem;
@@ -1461,7 +1481,7 @@ button:disabled {
   margin: 0 4px 14px;
   padding: 9px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   box-shadow: var(--shadow-sm);
   color: var(--text);
@@ -1488,7 +1508,7 @@ button:disabled {
   margin: auto 4px 0;
   padding: 7px 12px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text-subtle);
   font-size: 0.8rem;
@@ -1515,7 +1535,7 @@ button:disabled {
 .chat-list li {
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .chat-list li {
@@ -1550,7 +1570,7 @@ button:disabled {
   display: flex;
   padding: 6px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text-subtle);
   opacity: 0;
@@ -1627,10 +1647,10 @@ button:disabled {
   width: min(400px, calc(100vw - 32px));
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--text);
-  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.2);
+  box-shadow: var(--shadow-lg);
 }
 
 .confirm-dialog[open] {
@@ -1638,7 +1658,7 @@ button:disabled {
 }
 
 .confirm-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.35);
+  background: var(--backdrop);
 }
 
 @keyframes confirm-in {
@@ -1694,7 +1714,7 @@ button.danger {
   flex-shrink: 0; /* overflow-x: auto would let the chat's flex column squash it */
   padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--code-bg);
   font-family: var(--font-mono);
   font-size: 0.8rem;
@@ -1715,7 +1735,7 @@ button.danger {
   padding: 12px 14px 12px 16px;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
   border-left: 4px solid var(--accent);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--accent) 4%, var(--bg));
   box-shadow: var(--shadow);
   font-size: 0.875rem;
@@ -1731,7 +1751,7 @@ button.danger {
 
 .approval-badge {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);
   font-size: 0.7rem;
@@ -1743,7 +1763,7 @@ button.danger {
 .approval-tool {
   padding: 1px 7px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   font-family: var(--font-mono);
   font-size: 0.8rem;
@@ -1755,7 +1775,7 @@ button.danger {
   padding: 10px 12px;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg);
   font-family: var(--font-mono);
   font-size: 0.8rem;
@@ -1783,8 +1803,8 @@ button.danger {
   max-height: 88vh;
   padding: 0;
   overflow: hidden;
-  border-radius: 16px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.06);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
 }
 
 .settings-panel .inspect-header {
@@ -1815,7 +1835,7 @@ button.danger {
   padding: 14px 16px;
   margin-bottom: 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   box-shadow: var(--shadow-sm);
 }
@@ -1842,7 +1862,7 @@ button.danger {
 .settings-config {
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -1883,7 +1903,7 @@ button.danger {
 }
 
 .settings-warning {
-  color: var(--tool-call);
+  color: var(--warning);
 }
 
 .settings-error {
@@ -1893,7 +1913,7 @@ button.danger {
 .settings-status {
   margin: 0 0 8px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--code-bg);
   font-family: var(--font-mono);
   font-size: 0.8rem;
@@ -1935,7 +1955,7 @@ button.danger {
 .memory-edit input {
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -1954,7 +1974,7 @@ button.danger {
   gap: 12px;
   margin: 0 -8px;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   overflow-wrap: anywhere;
 }
 
@@ -1981,7 +2001,7 @@ button.ghost.index-log-refresh {
   gap: 8px;
   margin: 0 -8px;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   cursor: pointer;
   font-size: 0.85rem;
 }
@@ -2037,7 +2057,7 @@ button.ghost.index-log-refresh {
 
 .index-log-bar {
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--muted);
 }
 
@@ -2045,7 +2065,7 @@ button.ghost.index-log-refresh {
   display: block;
   height: 100%;
   min-width: 2px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--accent);
 }
 
@@ -2063,7 +2083,7 @@ button.ghost.index-log-refresh {
 .chunk {
   margin-top: 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 
@@ -2088,7 +2108,7 @@ button.ghost.index-log-refresh {
 
 .chunk-badge.warn {
   padding: 1px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--error) 12%, transparent);
   color: var(--error);
 }
@@ -2118,7 +2138,7 @@ button.ghost.index-log-refresh {
   flex-shrink: 0;
   min-width: 44px;
   padding: 6px 4px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--muted);
   color: var(--text-subtle);
   font-size: 0.68rem;
@@ -2146,7 +2166,7 @@ button.ghost.index-log-refresh {
 .memory-row {
   margin: 0 -8px;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .memory-row:hover {
@@ -2197,7 +2217,7 @@ button.ghost.index-log-refresh {
   flex-direction: column;
   gap: 2px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--muted);
 }
 
@@ -2227,7 +2247,7 @@ button.ghost.index-log-refresh {
   gap: 12px;
   padding: 12px 16px;
   border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
-  border-radius: 12px;
+  border-radius: var(--radius-md);
 }
 
 button.ghost.danger-ghost {
@@ -2253,7 +2273,7 @@ button.ghost.danger-ghost:hover {
 
 .memory-scope {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--muted);
   color: var(--text-subtle);
   font-size: 0.75rem;
@@ -2329,7 +2349,7 @@ button.ghost.danger-ghost:hover {
   margin-bottom: 12px;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   box-shadow: var(--shadow-sm);
   font-size: 0.85rem;
@@ -2345,7 +2365,7 @@ button.ghost.danger-ghost:hover {
 
 .index-state {
   padding: 1px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--border);
   font-size: 0.75rem;
 }
@@ -2353,7 +2373,7 @@ button.ghost.danger-ghost:hover {
 .index-state.indexing,
 .index-state.waiting {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .index-row {
@@ -2403,7 +2423,7 @@ button.ghost.index-reindex {
 .rate-button {
   padding: 2px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   cursor: pointer;
   font-size: 0.85rem;
@@ -2446,7 +2466,7 @@ button.ghost.index-reindex {
   padding: 6px 8px;
   margin: 4px 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
 }
 
@@ -2463,7 +2483,7 @@ button.ghost.index-reindex {
   overflow: auto;
   padding: 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   font-size: 0.8rem;
 }

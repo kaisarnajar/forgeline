@@ -45,6 +45,7 @@ export default function Header({ model, loading, openPanel, onModelClick, onMenu
             className={`ghost header-button${openPanel === panel.name ? " active" : ""}`}
             onClick={() => onOpen(panel.name)}
             aria-pressed={openPanel === panel.name}
+            aria-label={panel.label}
             title={panel.label}
           >
             <Icon name={panel.icon} size={15} />

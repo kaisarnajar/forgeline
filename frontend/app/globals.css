@@ -1614,14 +1614,30 @@ button:disabled {
 }
 
 /* Too narrow for the name, the model and four buttons: the F mark stays, and /model still works. */
-@media (max-width: 480px) {
-  .brand-name,
-  .model-badge {
+/* Too narrow for the labels and the model (the sidebar takes 260 px down to 700): buttons keep icons, and names for screen readers. */
+@media (max-width: 1120px) {
+  .header-button span {
     display: none;
   }
 
-  .header-buttons button.ghost {
-    padding: 6px 10px;
+  .header-buttons button.ghost.header-button {
+    padding: 7px;
+  }
+}
+
+@media (max-width: 600px) {
+  header {
+    padding: 8px 10px;
+  }
+
+  .brand-name {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .model-badge {
+    display: none;
   }
 
   /* The text box gets its own line, with the buttons under it. */

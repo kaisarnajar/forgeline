@@ -210,7 +210,9 @@ export default function ChatPage() {
     // run_subagents shows as the Sub agents card instead.
     if (data.tool && data.tool.name !== "run_subagents") addMessage("tool", describeTool(data.tool));
     if (data.report) addMessage("info", data.report); // a teammate's report: [name] ✓ …
-    if (data.hook) addMessage(data.hook.status === "failed" ? "error" : "info", describeHook(data.hook));
+    // A hook's ordinary output is only in Inspect; the chat shows the ones that blocked or failed.
+    if (data.hook && data.hook.status !== "output")
+      addMessage(data.hook.status === "failed" ? "error" : "info", describeHook(data.hook));
     if (data.hook?.event === "UserPromptSubmit" && data.hook.status === "blocked") {
       setMessages((prev) => prev.map((m, i) => (i === lastSent(prev) ? { ...m, blocked: true } : m)));
     }

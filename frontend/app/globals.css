@@ -2659,3 +2659,31 @@ button.ghost.panel-close {
   color: var(--text-subtle);
   font-size: var(--text-xs);
 }
+
+/* No height of its own, so the button floats over the bottom of the messages. */
+.latest-anchor {
+  position: relative;
+  height: 0;
+}
+
+.latest-button {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.latest-button:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}

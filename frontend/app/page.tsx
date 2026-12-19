@@ -884,6 +884,13 @@ export default function ChatPage() {
           listRef={scroll.ref}
           onScroll={scroll.onScroll}
         />
+        {scroll.scrolledUp && (
+          <div className="latest-anchor">
+            <button type="button" className="latest-button" onClick={scroll.jumpToLatest}>
+              <Icon name="down" size={14} /> Latest
+            </button>
+          </div>
+        )}
 
         <StatusLine
           loading={loading}

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Without `isInside`, only Escape closes.
 export function useDismiss(open: boolean, onClose: () => void, isInside?: (target: Element) => boolean) {
@@ -31,6 +31,7 @@ export function useAutoScroll<T extends HTMLElement>(content: unknown[]) {
   const ref = useRef<T>(null);
   // A ref, not state: it changes on every scroll and nothing needs to re-render.
   const atBottom = useRef(true);
+  const [scrolledUp, setScrolledUp] = useState(false); // state only for the "Latest" button; set when it flips
 
   useEffect(() => {
     const list = ref.current;
@@ -39,8 +40,20 @@ export function useAutoScroll<T extends HTMLElement>(content: unknown[]) {
 
   function onScroll() {
     const list = ref.current;
-    if (list) atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < AT_BOTTOM_PX;
+    if (!list) return;
+    atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < AT_BOTTOM_PX;
+    setScrolledUp(!atBottom.current);
   }
 
-  return { ref, onScroll, followAgain: () => (atBottom.current = true) };
+  function followAgain() {
+    atBottom.current = true;
+    setScrolledUp(false);
+  }
+
+  function jumpToLatest() {
+    followAgain();
+    ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: "smooth" });
+  }
+
+  return { ref, onScroll, followAgain, scrolledUp, jumpToLatest };
 }

@@ -18,10 +18,20 @@ import PickList from "./PickList";
 import Sidebar from "./Sidebar";
 import Icon from "./Icon";
 import StatusLine from "./StatusLine";
+import Panel from "./Panel";
 import { followSystemTheme } from "./theme";
 import Toasts, { useToasts } from "./Toasts";
 import { MAX_IMAGES, shrinkImage } from "./images";
 import { Approval, AttachedDocument, ChatMessage, ChatSummary, Citations, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
+
+const SHORTCUTS = [
+  ["Enter", "Send the message"],
+  ["Shift + Enter", "New line"],
+  ["Tab", "Use the suggested prompt, or complete a command"],
+  ["Ctrl/⌘ + K", "Show the commands"],
+  ["Esc", "Stop the reply, or close a list or panel"],
+  ["?", "Show these shortcuts"],
+];
 
 const OPEN_CHAT_KEY = "forgeline.openChat"; // localStorage: the open chat's id, so a reload reopens it
 
@@ -70,6 +80,7 @@ export default function ChatPage() {
   const [inspectError, setInspectError] = useState("");
   const [serverDown, setServerDown] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false); // the sidebar, on narrow screens
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [memoryVersion, setMemoryVersion] = useState(0); // goes up when a reply changed memory
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
@@ -789,6 +800,30 @@ export default function ChatPage() {
       });
   }, [loading, messages]);
 
+  // Read through a ref, so the one window listener always sees this render's state.
+  const onShortcut = useRef<(event: globalThis.KeyboardEvent) => void>(() => {});
+  onShortcut.current = (event) => {
+    if (document.querySelector("dialog[open]") || drawerOpen || modelList) return; // those handle their own keys
+    const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      setInput("/");
+      inputRef.current?.focus();
+    } else if (event.key === "Escape" && suggestions.length > 0) {
+      setInput("");
+    } else if (event.key === "Escape" && loading) {
+      stopReply();
+    } else if (event.key === "?" && !typing) {
+      event.preventDefault();
+      setShortcutsOpen(true);
+    }
+  };
+  useEffect(() => {
+    const listener = (event: globalThis.KeyboardEvent) => onShortcut.current(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+
   useDismiss(drawerOpen, () => setDrawerOpen(false));
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);
 
@@ -867,6 +902,19 @@ export default function ChatPage() {
           onSelect={setSelected}
           onClose={() => setInspectOpen(false)}
         />
+
+        <Panel open={shortcutsOpen} title="Keyboard shortcuts" onClose={() => setShortcutsOpen(false)}>
+          <dl className="shortcuts">
+            {SHORTCUTS.map(([keys, action]) => (
+              <div key={keys}>
+                <dt>
+                  <kbd>{keys}</kbd>
+                </dt>
+                <dd>{action}</dd>
+              </div>
+            ))}
+          </dl>
+        </Panel>
 
         <SettingsPanel
           open={settingsOpen}

@@ -7,7 +7,7 @@ type Props = {
   loading: boolean;
   openPanel: PanelName | null;
   onModelClick: () => void;
-  onNewChat: () => void;
+  onMenu: () => void;
   onOpen: (panel: PanelName) => void;
 };
 
@@ -19,9 +19,13 @@ const PANELS: { name: PanelName; label: string; icon: IconName }[] = [
   { name: "settings", label: "Settings", icon: "settings" },
 ];
 
-export default function Header({ model, loading, openPanel, onModelClick, onNewChat, onOpen }: Props) {
+export default function Header({ model, loading, openPanel, onModelClick, onMenu, onOpen }: Props) {
   return (
     <header>
+      {/* Only on narrow screens, where the sidebar is a drawer. */}
+      <button type="button" className="ghost header-menu" onClick={onMenu} aria-label="Chats">
+        <Icon name="menu" size={18} />
+      </button>
       <div className="brand">
         <span className="brand-mark" aria-hidden="true">
           F
@@ -34,11 +38,6 @@ export default function Header({ model, loading, openPanel, onModelClick, onNewC
         )}
       </div>
       <div className="header-buttons">
-        {/* Only on narrow screens, where the sidebar (with its own New chat) is hidden. */}
-        <button type="button" className="ghost header-new-chat" onClick={onNewChat} disabled={loading}>
-          <Icon name="plus" size={15} />
-          <span>New chat</span>
-        </button>
         {PANELS.map((panel) => (
           <button
             key={panel.name}

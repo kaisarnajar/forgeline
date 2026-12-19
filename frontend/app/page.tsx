@@ -68,6 +68,7 @@ export default function ChatPage() {
   const { toasts, show: toast } = useToasts();
   const [inspectError, setInspectError] = useState("");
   const [serverDown, setServerDown] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false); // the sidebar, on narrow screens
   const [memoryVersion, setMemoryVersion] = useState(0); // goes up when a reply changed memory
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
@@ -785,16 +786,25 @@ export default function ChatPage() {
       });
   }, [loading, messages]);
 
+  useDismiss(drawerOpen, () => setDrawerOpen(false));
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);
 
   return (
     <div className="app">
       <Sidebar
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
         chats={chats}
         activeId={sessionId}
         disabled={loading}
-        onNew={clearChat}
-        onOpen={openChat}
+        onNew={() => {
+          setDrawerOpen(false);
+          clearChat();
+        }}
+        onOpen={(id) => {
+          setDrawerOpen(false);
+          openChat(id);
+        }}
         onPin={togglePin}
         onDelete={(chat) => {
           setForgetToo(false);
@@ -840,7 +850,7 @@ export default function ChatPage() {
           loading={loading}
           openPanel={openPanel}
           onModelClick={openModelPicker}
-          onNewChat={clearChat}
+          onMenu={() => setDrawerOpen(true)}
           onOpen={openPanelByName}
         />
         {serverDown && (

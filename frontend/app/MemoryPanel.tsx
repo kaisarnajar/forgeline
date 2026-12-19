@@ -235,7 +235,13 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
                             aria-label="Memory text"
                             autoFocus
                             onChange={(e) => setEditing({ id: memory.id, text: e.target.value })}
-                            onKeyDown={(e) => e.key === "Enter" && saveEdit()}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") saveEdit();
+                              if (e.key === "Escape") {
+                                e.preventDefault(); // cancel the edit, not the whole panel
+                                startEdit(null);
+                              }
+                            }}
                           />
                           <button type="button" onClick={saveEdit} disabled={!editing.text.trim()}>
                             Save

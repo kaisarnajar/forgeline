@@ -80,7 +80,7 @@ class StopRequest(BaseModel):
 class FeedbackRequest(BaseModel):
     chat_id: str
     turn: int | None = None
-    rating: int  # 1 for 👍, -1 for 👎
+    rating: int  # 1 for 👍, -1 for 👎, 0 to take the rating back
     question: str
     answer: str
 

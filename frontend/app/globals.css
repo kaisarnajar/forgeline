@@ -2394,6 +2394,12 @@ button.ghost.index-reindex {
   filter: none;
 }
 
+.rate-button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  opacity: 1;
+}
+
 .feedback-list {
   font-size: var(--text-sm);
 }

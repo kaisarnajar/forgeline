@@ -28,11 +28,17 @@ def chunks_of(chat_id: str, turn: int | None) -> list[dict]:
 
 
 def save(data: dict) -> dict:
-    """Store a rating; for a 👎, also the chunks the reply was built from."""
-    if data["rating"] not in (1, -1):
-        raise ValueError("rating must be 1 or -1")
+    """Store a rating, replacing the turn's earlier one; 0 only removes it. A 👎 also keeps the chunks."""
+    if data["rating"] not in (1, -1, 0):
+        raise ValueError("rating must be 1, -1 or 0")
     chunks = chunks_of(data["chat_id"], data.get("turn")) if data["rating"] == -1 else []
     with db.connect() as connection:
+        if data.get("turn") is not None:
+            connection.execute(
+                "DELETE FROM feedback WHERE chat_id = %s AND turn = %s", (data["chat_id"], data["turn"])
+            )
+        if data["rating"] == 0:
+            return {"id": None}
         row = connection.execute(
             "INSERT INTO feedback (chat_id, turn, rating, question, answer, chunks) "
             "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",

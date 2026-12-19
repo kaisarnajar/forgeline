@@ -54,6 +54,7 @@ export default function MessageList({ messages, chatId, loading, onExample, list
               message={message}
               chatId={chatId}
               question={[...messages.slice(0, start + offset)].reverse().find((m) => m.role === "user")?.text ?? ""}
+              final={isFinalAnswer(messages, start + offset, loading)}
               onCite={setCited}
             />
           ));
@@ -81,6 +82,15 @@ export default function MessageList({ messages, chatId, loading, onExample, list
   );
 }
 
+// The last assistant message before the next question; while a reply streams, its turn isn't over yet.
+function isFinalAnswer(messages: ChatMessage[], index: number, loading: boolean) {
+  for (const later of messages.slice(index + 1)) {
+    if (later.role === "user") return true;
+    if (later.role === "assistant") return false;
+  }
+  return !loading;
+}
+
 // Splits the messages into runs: each run of tool calls in a row is one run, every other message is its own.
 function toolRuns(messages: ChatMessage[]) {
   const runs: { start: number; end: number }[] = [];
@@ -98,11 +108,13 @@ function Message({
   message,
   chatId,
   question,
+  final,
   onCite,
 }: {
   message: ChatMessage;
   chatId: string;
   question: string;
+  final: boolean;
   onCite: (source: CitationSource) => void;
 }) {
   return (
@@ -140,7 +152,7 @@ function Message({
               if (source) onCite(source);
             }}
           />
-          {message.text && (
+          {message.text && final && (
             <RateReply chatId={chatId} turn={message.turn} question={question} answer={message.text} />
           )}
         </>
@@ -166,7 +178,9 @@ function RateReply({ chatId, turn, question, answer }: { chatId: string; turn?: 
   const [rated, setRated] = useState(0);
   const [note, setNote] = useState("");
 
-  async function send(rating: number) {
+  // Clicking the chosen rating again takes it back.
+  async function send(clicked: number) {
+    const rating = clicked === rated ? 0 : clicked;
     const body = { chat_id: chatId, turn, rating, question, answer };
     const response = await fetch("/feedback", {
       method: "POST",
@@ -178,15 +192,15 @@ function RateReply({ chatId, turn, question, answer }: { chatId: string; turn?: 
     setNote("");
   }
 
-  if (rated !== 0) return <div className="rate-reply">Thanks for the {rated === 1 ? "👍" : "👎"}.</div>;
   return (
     <div className="rate-reply">
-      <button type="button" className="rate-button" onClick={() => send(1)} aria-label="Good answer">
+      <button type="button" className="rate-button" onClick={() => send(1)} aria-label="Good answer" aria-pressed={rated === 1}>
         👍
       </button>
-      <button type="button" className="rate-button" onClick={() => send(-1)} aria-label="Bad answer">
+      <button type="button" className="rate-button" onClick={() => send(-1)} aria-label="Bad answer" aria-pressed={rated === -1}>
         👎
       </button>
+      {rated !== 0 && <span className="rate-thanks">Thanks. Click again to take it back.</span>}
       {note && <p className="index-note">{note}</p>}
     </div>
   );

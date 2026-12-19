@@ -36,9 +36,9 @@ Reply with only that message, no quotes. If there is no clear next step, reply N
 TITLE_PROMPT = """\
 You name a chat for a sidebar list, from the user's first message.
 
-Write a short title of 2 to 6 words that says what the chat is about, like "Latest stable Python \
-release" or "Fix login page bug". Capitalize only the first word and names. No quotes and no \
-period at the end.
+Write a title of at most 4 words that says what the chat is about, like "Python release date" \
+or "Fix login bug". Keep only the key words: drop words like "how", "my", "the" and "checking". \
+Capitalize only the first word and names. No quotes and no period at the end.
 
 Reply with only the title."""
 

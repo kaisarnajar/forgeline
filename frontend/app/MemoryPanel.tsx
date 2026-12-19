@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { deleteJson, errorText, postJson } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import StatTile from "./StatTile";
+import Panel from "./Panel";
 
 type Memory = {
   id: number;
@@ -177,16 +178,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
 
   return (
     <>
-      <div className={`inspect-backdrop ${open ? "open" : ""}`} onClick={onClose} />
-
-      {/* Always rendered so it can slide out. */}
-      <aside className={`inspect-panel settings-panel ${open ? "open" : ""}`}>
-        <div className="inspect-header">
-          <h2>Memory</h2>
-          <button type="button" className="ghost" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
+      <Panel open={open} title="Memory" onClose={onClose}>
         <div className="settings-body">
           {!memoryOn && <p className="settings-warning">Memory is off in Settings, so nothing new is remembered or recalled.</p>}
 
@@ -328,7 +320,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
             </div>
           )}
         </div>
-      </aside>
+      </Panel>
 
       <ConfirmDialog
         open={moving !== null}

@@ -729,8 +729,6 @@ export default function ChatPage() {
   }, [loading, messages]);
 
   useDismiss(inspectOpen, () => setInspectOpen(false)); // the backdrop handles outside clicks
-  useDismiss(settingsOpen, () => setSettingsOpen(false));
-  useDismiss(memoryOpen, () => setMemoryOpen(false));
   useDismiss(documentsOpen, () => setDocumentsOpen(false));
   useDismiss(feedbackOpen, () => setFeedbackOpen(false));
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);

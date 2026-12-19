@@ -2535,3 +2535,64 @@ button.ghost.index-reindex {
   background: var(--bg);
   font-size: var(--text-xs);
 }
+
+dialog.panel {
+  width: min(var(--panel-width), calc(100vw - 32px));
+  max-width: none;
+  max-height: 88vh;
+  margin: 6vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+
+dialog.panel[open] {
+  display: flex;
+  flex-direction: column;
+  animation: panel-in 0.2s ease-out;
+}
+
+dialog.panel.wide {
+  width: min(1200px, calc(100vw - 48px));
+  height: calc(100dvh - 48px);
+  max-height: none;
+  margin: 24px auto;
+}
+
+dialog.panel::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(3px);
+}
+
+@keyframes panel-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px 12px 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-header h2 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+button.ghost.panel-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-color: transparent;
+}

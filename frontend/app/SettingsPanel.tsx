@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText, postJson } from "./api";
+import Panel from "./Panel";
 
 type SettingRow = {
   key: string;
@@ -108,16 +109,7 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
 
   return (
     <>
-      <div className={`inspect-backdrop ${open ? "open" : ""}`} onClick={onClose} />
-
-      {/* Always rendered so it can slide out. */}
-      <aside className={`inspect-panel settings-panel ${open ? "open" : ""}`}>
-        <div className="inspect-header">
-          <h2>Settings</h2>
-          <button type="button" className="ghost" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
+      <Panel open={open} title="Settings" onClose={onClose}>
         {!data ? (
           <p>{notice || "Loading..."}</p>
         ) : (
@@ -170,7 +162,7 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
             />
           </div>
         )}
-      </aside>
+      </Panel>
     </>
   );
 }

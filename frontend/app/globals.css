@@ -1316,6 +1316,8 @@ button.stop-button {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow);
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
 }
 
 .command-suggestions button {
@@ -1812,6 +1814,17 @@ button.danger {
   background: var(--bg);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+}
+
+/* On a phone the cards would push the text box off screen. */
+@media (max-width: 600px), (max-height: 700px) {
+  .approvals {
+    max-height: 35vh;
+  }
+
+  .approvals .approval-card pre {
+    max-height: 90px;
+  }
 }
 
 .approval-card pre {

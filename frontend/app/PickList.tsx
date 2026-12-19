@@ -1,4 +1,4 @@
-import { ReactNode, Ref } from "react";
+import { ReactNode, Ref, useEffect, useRef } from "react";
 
 type Props<T> = {
   items: T[];
@@ -10,6 +10,13 @@ type Props<T> = {
 };
 
 export default function PickList<T>({ items, highlighted, onPick, onHighlight, label, listRef }: Props<T>) {
+  const active = useRef<HTMLButtonElement>(null);
+
+  // The list scrolls, so the item picked with the arrow keys stays in view.
+  useEffect(() => {
+    active.current?.scrollIntoView({ block: "nearest" });
+  }, [highlighted]);
+
   return (
     <ul className="command-suggestions" ref={listRef}>
       {items.map((item, i) => (
@@ -17,6 +24,7 @@ export default function PickList<T>({ items, highlighted, onPick, onHighlight, l
           <button
             type="button"
             className={i === highlighted ? "active" : ""}
+            ref={i === highlighted ? active : null}
             onClick={() => onPick(item)}
             onMouseEnter={() => onHighlight(i)}
           >

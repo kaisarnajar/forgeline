@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ErrorNotice, Loading } from "./LoadState";
 import { errorText } from "./api";
 import DocumentChunks from "./DocumentChunks";
 import { fileType } from "./documents";
@@ -19,7 +20,10 @@ export default function IndexedFiles({ open }: { open: boolean }) {
   const [shown, setShown] = useState(""); // the path whose chunks are open
 
   useEffect(() => {
-    if (!open) return;
+    if (open) load();
+  }, [open]);
+
+  function load() {
     setProblem("");
     fetch("/index/files")
       .then(async (response) => {
@@ -27,13 +31,14 @@ export default function IndexedFiles({ open }: { open: boolean }) {
         setFiles(await response.json());
       })
       .catch((error) => setProblem(errorText(error)));
-  }, [open]);
+  }
 
   return (
     <section className="settings-section">
       <h3>Indexed files {files && files.length > 0 && <span className="settings-source">{files.length}</span>}</h3>
       <p className="settings-help">Everything search can find, from the whole workspace.</p>
-      {problem && <p className="settings-warning">{problem}</p>}
+      {problem && <ErrorNotice message={problem} onRetry={load} />}
+      {!files && !problem && <Loading />}
       {files?.length === 0 && <p className="settings-help">Nothing is indexed yet.</p>}
       {files && files.length > 0 && (
         <ul className="document-list">

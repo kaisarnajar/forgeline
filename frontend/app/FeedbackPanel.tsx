@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { errorText } from "./api";
 import Panel from "./Panel";
+import { ErrorNotice, Loading } from "./LoadState";
 
 type Feedback = {
   id: number;
@@ -66,7 +67,8 @@ export default function FeedbackPanel({ open, onClose }: Props) {
       <Panel open={open} title="Feedback" onClose={onClose}>
         <div className="settings-body">
           <p className="settings-help">Answers rated 👎, with the document chunks they were built from.</p>
-          {notice && <p className="settings-warning">{notice}</p>}
+          {notice && <ErrorNotice message={notice} onRetry={load} />}
+          {!items && !notice && <Loading />}
           {items?.length === 0 && <p className="settings-help">No 👎 yet.</p>}
           {items && items.length > 0 && (
             <div className="feedback-list">

@@ -851,6 +851,7 @@ export default function ChatPage() {
           open={inspectOpen}
           turns={turns}
           error={inspectError}
+          onRetry={refreshInspect}
           selected={selected}
           onSelect={setSelected}
           onClose={() => setInspectOpen(false)}

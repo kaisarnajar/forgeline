@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText, postJson } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import Panel from "./Panel";
+import { ErrorNotice, Loading } from "./LoadState";
 
 type SettingRow = {
   key: string;
@@ -53,11 +54,18 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
     setErrors({});
     setNotice("");
     setFileNotice({});
-    fetch("/settings")
-      .then((response) => response.json())
-      .then(show)
-      .catch((error) => setNotice(errorText(error)));
+    load();
   }, [open]);
+
+  function load() {
+    setNotice("");
+    fetch("/settings")
+      .then(async (response) => {
+        if (!response.ok) throw new Error((await response.json()).detail);
+        show(await response.json());
+      })
+      .catch((error) => setNotice(errorText(error)));
+  }
 
   function show(next: SettingsData) {
     setData(next);
@@ -133,7 +141,7 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
 
       <Panel open={open} title="Settings" onClose={requestClose}>
         {!data ? (
-          <p>{notice || "Loading..."}</p>
+          <div className="settings-body">{notice ? <ErrorNotice message={notice} onRetry={load} /> : <Loading />}</div>
         ) : (
           <div className="settings-body">
             {sections.map((section) => (

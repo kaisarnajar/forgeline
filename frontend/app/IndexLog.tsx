@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ErrorNotice, Loading } from "./LoadState";
 import { errorText } from "./api";
 import { ago } from "./IndexCard";
 
@@ -43,7 +44,8 @@ export default function IndexLog({ open }: { open: boolean }) {
         </button>
       </h3>
       <p className="settings-help">One row each time a file is read into the index. Unchanged files aren&apos;t read again, so they don&apos;t appear.</p>
-      {problem && <p className="settings-warning">{problem}</p>}
+      {problem && <ErrorNotice message={problem} onRetry={load} />}
+      {!entries && !problem && <Loading />}
       {entries?.length === 0 && <p className="settings-help">Nothing indexed yet.</p>}
       {entries && entries.length > 0 && (
         <ul className="index-log">

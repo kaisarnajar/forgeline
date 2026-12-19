@@ -3,6 +3,7 @@ import { deleteJson, errorText, postJson } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import StatTile from "./StatTile";
 import Panel from "./Panel";
+import { ErrorNotice, Loading } from "./LoadState";
 
 type Memory = {
   id: number;
@@ -86,6 +87,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
   }, [open, version]);
 
   async function load() {
+    setNotice("");
     try {
       const response = await fetch("/memories");
       if (!response.ok) throw new Error((await response.json()).detail);
@@ -208,12 +210,12 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
                 {adding ? "Adding..." : "Add"}
               </button>
             </div>
-            {notice && <p className="settings-error">{notice}</p>}
+            {notice && memories !== null && <p className="settings-error">{notice}</p>}
             {moved && <p className="settings-help">{moved}</p>}
           </section>
 
           {memories === null ? (
-            <p>Loading...</p>
+            notice ? <ErrorNotice message={notice} onRetry={load} /> : <Loading />
           ) : memories.length === 0 ? (
             <p className="settings-help">Nothing remembered yet.</p>
           ) : (

@@ -7,6 +7,7 @@ import IndexedFiles from "./IndexedFiles";
 import IndexLog from "./IndexLog";
 import { fileType } from "./documents";
 import Panel from "./Panel";
+import { ErrorNotice, Loading } from "./LoadState";
 
 type AttachedDocument = {
   name: string;
@@ -70,12 +71,13 @@ export default function DocumentsPanel({ open, onClose }: Props) {
         <div className="settings-body">
           <IndexCard open={open} />
           {status && <p className="settings-help">{statusText(status)}</p>}
-          {notice && <p className="settings-warning">{notice}</p>}
+          {notice && <ErrorNotice message={notice} onRetry={load} />}
           <section className="settings-section">
             <h3>
               Attached documents {documents && documents.length > 0 && <span className="settings-source">{documents.length}</span>}
             </h3>
             <p className="settings-help">Saved in the workspace&apos;s documents/ folder, and searched with everything else.</p>
+            {!documents && !notice && <Loading />}
             {documents?.length === 0 && <p className="settings-help">No documents yet. Attach one with the paperclip.</p>}
             {documents && documents.length > 0 && (
               <ul className="document-list">

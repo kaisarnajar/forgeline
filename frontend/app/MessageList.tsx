@@ -1,6 +1,7 @@
 import { Ref, useState } from "react";
 import CitationPanel from "./CitationPanel";
 import { friendlyToolText } from "./api";
+import Icon from "./Icon";
 import Markdown from "./Markdown";
 import PlanCard, { withInlineCode } from "./PlanCard";
 import { ChatMessage, CitationSource } from "./types";
@@ -152,8 +153,11 @@ function Message({
               if (source) onCite(source);
             }}
           />
-          {message.text && final && (
-            <RateReply chatId={chatId} turn={message.turn} question={question} answer={message.text} />
+          {message.text && (
+            <div className="reply-actions">
+              <CopyReply text={message.text} />
+              {final && <RateReply chatId={chatId} turn={message.turn} question={question} answer={message.text} />}
+            </div>
           )}
         </>
       ) : message.tasks ? (
@@ -171,6 +175,28 @@ function Message({
         message.text
       )}
     </div>
+  );
+}
+
+function CopyReply({ text }: { text: string }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setCopied(false); // the browser can refuse clipboard access
+    }
+    setTimeout(() => setCopied(null), 1500);
+  }
+
+  const label = copied === null ? "Copy reply" : copied ? "Copied" : "Can't copy";
+  return (
+    <button type="button" className="rate-button copy-reply" onClick={copy} aria-label={label} title={label}>
+      <Icon name={copied ? "check" : "copy"} size={14} />
+      {copied !== null && <span>{label}</span>}
+    </button>
   );
 }
 

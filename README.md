@@ -1,70 +1,145 @@
+<div align="center">
+
 # Forgeline
 
 **A local-first AI coding agent that remembers, researches, and shows its work.**
 
-Forgeline is a chat app where a model reads, writes and runs code in a sandboxed
-workspace. It can plan a task, delegate to other agents, search your documents with
-citations, research the web, and remember what matters across chats. Every model call is
-visible in **Inspect**.
+[![GitHub](https://img.shields.io/badge/GitHub-kaisarnajar-2b2521?logo=github)](https://github.com/kaisarnajar) [![Get in touch](https://img.shields.io/badge/Get_in_touch-open_an_issue-ea580c)](https://github.com/kaisarnajar/forgeline/issues)
 
-![Forgeline writing a function to a file, with a suggested next prompt](docs/screenshots/chat.png)
+FastAPI · Next.js · PostgreSQL + pgvector · Ollama or any OpenAI-compatible API
 
-**FastAPI · Next.js · PostgreSQL + pgvector · Ollama or any OpenAI-compatible API**
+<img src="docs/screenshots/chat.png" alt="Forgeline planning a task, writing code and running its tests" width="900" />
 
-## Why Forgeline
+</div>
 
-- **You can see everything.** Inspect shows the exact request and response of every model
-  call, plus memory, document searches and sub-agent steps. Nothing is a black box.
-- **It remembers, but you stay in control.** Facts, preferences and standing instructions
-  carry across chats. A Memory page shows every change, and incognito chats neither recall
-  nor save.
-- **Answers come from your files.** Ask a question and get an answer with clickable
-  citations to the exact chunk. If the files don't say, it says so.
-- **Research you can check.** Deep Research writes a cited report, then verifies each
-  cited sentence against the pages it fetched and repairs unsupported ones.
-- **Safe by default.** File access is sandboxed, changing tools ask for approval, web
-  content is treated as untrusted data, and hidden instructions are quarantined.
+## What is Forgeline?
 
-## What it can do
+Forgeline is a chat app where an AI agent reads, writes and runs code in a sandboxed
+workspace. It plans multi-step work, answers from your documents with citations, researches
+the web with checked sources, and remembers what matters across chats. Every model call is
+open to inspect, so nothing is a black box.
 
-| Area | What you get |
-|---|---|
-| **Coding agent** | Read, write, edit, move, delete, list and search files; allowlisted shell commands; sandboxed Python; retries and stop |
-| **Planning & delegation** | `/plan` for multi-step work, parallel sub agents, named teammates with persistent history, background jobs, git worktrees, custom agent types |
-| **Memory** | Facts, events and standing instructions, scoped to you or a workspace; background add/update/delete, forgetting, Memory page, incognito |
-| **Documents & answers** | Attach PDF, Word, text, Markdown, HTML and code. Scanned PDF pages are read by a vision model. `search_docs` and `/ask` with checked citations |
-| **Deep Research** | Clarifying questions, a checked plan, parallel researchers, cited report, sentence-level verification and repair, saved notes |
-| **Extensibility** | MCP servers with deferred tool search, shell hooks at four events, skills, `agent.md` project instructions |
-| **Images** | Paste or drop up to four images; a vision model reads them, or describes them for a text-only model |
-| **Safety** | Path sandbox, approval mode, refusal check, SSRF protection and optional domain allow-list, injection scanning and quarantine, hidden-text stripping, click-to-load remote images |
-| **Inspect & context** | Every model call with its request/response, purpose and retries; memory and search rows; sub-agent trees; token breakdown; auto-compaction that keeps images |
-| **Everyday app** | Saved chats and pins, model picker, next-prompt suggestions, plan/sub-agent cards, Memory, Documents and Settings panels, `/index` health card, 👍/👎 feedback |
-| **Runs your way** | Ollama or any OpenAI-compatible API; separate embedding endpoint; terminal client; system certificates work behind a company proxy |
+## Highlights
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/plan.png" alt="A plan with five finished steps" /></td>
-    <td width="50%"><img src="docs/screenshots/inspect.png" alt="Inspect showing a model call" /></td>
+    <td width="50%">🔍 <b>See everything</b><br>Inspect shows the exact request and response of every model call.</td>
+    <td width="50%">🧠 <b>Remembers you</b><br>Preferences, facts and instructions carry across chats, and you can edit them.</td>
   </tr>
   <tr>
-    <td><em>Plan a task, then watch the steps finish.</em></td>
-    <td><em>Inspect: every request, response, memory and search.</em></td>
+    <td width="50%">📄 <b>Answers from your files</b><br>Clickable citations to the exact passage, or "I don't know".</td>
+    <td width="50%">🌐 <b>Research you can trust</b><br>Cited reports where every sentence is checked against its source.</td>
+  </tr>
+  <tr>
+    <td width="50%">🧩 <b>Plans and sub-agents</b><br>Breaks work into steps and runs helpers in parallel.</td>
+    <td width="50%">🛡️ <b>Safe by default</b><br>Sandboxed files, approvals, and defences against prompt injection.</td>
   </tr>
 </table>
 
-## Architecture
+## Every feature at a glance
 
-![Browser, FastAPI agent, model, embeddings, PostgreSQL and workspace](docs/screenshots/architecture.svg)
+<img src="docs/screenshots/features.svg" alt="Forgeline's features in eight groups around the app" width="900" />
 
-The browser talks to the Next.js app, which proxies to the FastAPI backend. The backend
-streams replies, runs tools in the workspace, calls the chat and embedding models, and
-stores chats, Inspect turns, memories, document chunks and jobs in PostgreSQL. Docker runs
-only the database; the backend and frontend stay on your machine.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/inspect.png" alt="Inspect showing a tool call and its result" /></td>
+    <td width="50%"><img src="docs/screenshots/citations.png" alt="An answer with citations to a document" /></td>
+  </tr>
+  <tr>
+    <td><em>Inspect: every call, tool and result.</em></td>
+    <td><em>Answers cited to your documents.</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/research.png" alt="A Deep Research report with checked citations" /></td>
+    <td><img src="docs/screenshots/memory.png" alt="The Memory page with instructions and facts" /></td>
+  </tr>
+  <tr>
+    <td><em>Deep Research: sources checked sentence by sentence.</em></td>
+    <td><em>Memory you can see and edit.</em></td>
+  </tr>
+</table>
 
-## Run it
+## All features
 
-Needs Python 3.12+, Node.js 20.9+, [Ollama](https://ollama.com) and
-[Docker](https://www.docker.com) (for the database).
+<details>
+<summary><b>Coding agent</b></summary>
+
+- Read, write, edit, move, delete, list and search files in the workspace
+- Allowlisted shell commands, and Python that runs in a sandbox without network access
+- Web search and page fetch
+- Retries, a Stop button, and auto-compaction that keeps long chats going
+</details>
+
+<details>
+<summary><b>Plans and sub-agents</b></summary>
+
+- `/plan` breaks a task into steps and shows them live
+- Parallel sub-agents, named teammates with their own history, and background jobs
+- Git worktrees and custom agent types (one Markdown file each)
+</details>
+
+<details>
+<summary><b>Long-term memory</b></summary>
+
+- Facts, events and standing instructions, kept for you or for one workspace
+- Adds, updates and forgets memories in the background, and skips secrets
+- A Memory page with every change, and incognito chats that neither recall nor save
+</details>
+
+<details>
+<summary><b>Documents and images</b></summary>
+
+- Attach PDF, Word, text, Markdown, HTML and code; scanned pages are read by a vision model
+- `search_docs` and `/ask` answer with citations that are checked against the source
+- Paste or drop up to four images; a vision model reads them
+</details>
+
+<details>
+<summary><b>Deep Research</b></summary>
+
+- Clarifying questions, then a plan, then parallel web researchers
+- A cited report where each sentence is checked against the pages fetched, and fixed if it isn't supported
+- Saved research notes
+</details>
+
+<details>
+<summary><b>Open and extensible</b></summary>
+
+- MCP servers, with tool search so large servers don't fill the context
+- Shell hooks at four agent events, skills, and `agent.md` project instructions
+- Ollama or any OpenAI-compatible API, a separate embedding endpoint, and a terminal client
+- Works behind a company proxy using system certificates
+</details>
+
+<details>
+<summary><b>Safe by default</b></summary>
+
+- File tools only reach the workspace; approval mode asks before changes
+- SSRF protection and an optional domain allow-list for the web
+- Web pages, MCP results and hook output are scanned for hidden instructions and quarantined
+- Skills and MCP tool descriptions are checked before use; remote images load only on click
+</details>
+
+<details>
+<summary><b>Inspect and quality</b></summary>
+
+- Every model call with its request, response, purpose and retries
+- Memory and document-search rows, sub-agent trees, and a token breakdown
+- 👍/👎 feedback on answers, and eval harnesses for [memory](evals/memory/) and [research](evals/research/)
+</details>
+
+<details>
+<summary><b>A polished app</b></summary>
+
+- Saved, pinned and searchable chats with a resizable sidebar
+- Light, dark or system theme; works on phones
+- Keyboard shortcuts (press <kbd>?</kbd>), screen-reader support and reduced motion
+- Model picker, next-prompt suggestions, and Settings for models, limits, safety and MCP servers
+</details>
+
+## Quick start
+
+Needs Python 3.12+, Node.js 20.9+, [Ollama](https://ollama.com) and [Docker](https://www.docker.com).
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -72,52 +147,35 @@ pip install -r requirements.txt
 cd frontend && npm install && cd ..
 
 OLLAMA_CONTEXT_LENGTH=8192 ollama serve
-ollama pull devstral-small-2:24b
-ollama pull nomic-embed-text      # memory and document search
-
+ollama pull devstral-small-2:24b && ollama pull nomic-embed-text
 docker compose up -d              # PostgreSQL + pgvector
-uvicorn backend.main:app          # backend, :8000
-cd frontend && npm run dev        # frontend, :3000
+uvicorn backend.main:app          # backend on :8000
+cd frontend && npm run dev        # app on http://localhost:3000
 ```
 
-Open http://localhost:3000. For scanned PDFs and images, choose a model that can see,
-either as the main model or as the vision model in Settings.
+<details>
+<summary><b>How it fits together</b></summary>
 
-## Project layout
+The browser talks to the Next.js app, which forwards requests to the FastAPI backend. The
+backend streams replies, runs tools in `workspace/`, calls the chat and embedding models,
+and stores chats, memories, document chunks and Inspect history in PostgreSQL. Docker runs
+only the database.
 
 ```text
 backend/          FastAPI app, agent loop, tools, memory, safety
-backend/rag/      Document search: parsing, chunking, index, search, /ask, OCR
+backend/rag/      Document search: parsing, chunking, index, /ask, OCR
 frontend/app/     Next.js chat app
-agents/           Custom agent types (one Markdown file each)
-skills/           Bundled skills; workspace skills override
-evals/            Memory and research evaluation harnesses
-workspace/        The folder the tools can reach (git-ignored)
-docs/             Guides and screenshots
+agents/, skills/  Custom agent types and bundled skills
+evals/            Memory and research evaluations
+workspace/        The only folder the tools can reach
 ```
+</details>
 
-`settings.json`, `mcp.json` and `hooks.json` stay local (mode 600 where they can hold a
-key). The Settings page changes the model, limits, safety, memory and document options.
+## Let's talk
 
-## Safety and privacy
+I'm **Kaisar Ahmad Najar**, and I built Forgeline end to end: the agent, memory, document
+search, research and the app. If you're building an AI product and want someone who can
+take it from idea to a working, safe, well-tested app, I'd love to hear from you.
 
-File tools only reach the workspace and commands are allowlisted; `run_python` runs in a
-macOS sandbox without network access. Approval mode asks before changes. Web pages, MCP
-results and hook output are framed or quarantined when they look like instructions to the
-agent. Skills and MCP tool descriptions are scanned before use. Remote images never load
-until clicked.
-
-Memory and document data stay in your PostgreSQL database. Memory skips secrets and
-"don't remember" requests; `/incognito` disables recall and saving for a chat.
-
-## Evaluation
-
-- [evals/memory/](evals/memory/) — retrieval, writes and end-to-end tests.
-- [evals/research/](evals/research/) — fixed research questions scored by code and a judge
-  model.
-
-## Contact
-
-Built by [Kaisar Ahmad Najar](https://github.com/kaisarnajar). Questions, ideas, or want
-to talk about the project? [Open an issue](https://github.com/kaisarnajar/forgeline/issues)
-or find me on GitHub.
+**[Open an issue](https://github.com/kaisarnajar/forgeline/issues)** or find me on
+**[GitHub](https://github.com/kaisarnajar)**.

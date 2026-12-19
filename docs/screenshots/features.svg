@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Arial, sans-serif">
+<rect width="1200" height="640" rx="20" fill="#faf6f0"/>
+<line x1="600.0" y1="320.0" x2="210.0" y2="120.0" stroke="#ea580c" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 5"/>
+<line x1="600.0" y1="320.0" x2="600.0" y2="120.0" stroke="#ea580c" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 5"/>
+<line x1="600.0" y1="320.0" x2="990.0" y2="120.0" stroke="#ea580c" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 5"/>
+<line x1="600.0" y1="320.0" x2="210.0" y2="320.0" stroke="#ea580c" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 5"/>
+<line x1="600.0" y1="320.0" x2="990.0" y2="320.0" stroke="#ea580c" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 5"/>
+<line x1="600.0" y1="320.0" x2="210.0" y2="520.0" stroke="#ea580c" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 5"/>
+<line x1="600.0" y1="320.0" x2="600.0" y2="520.0" stroke="#ea580c" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 5"/>
+<line x1="600.0" y1="320.0" x2="990.0" y2="520.0" stroke="#ea580c" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 5"/>
+<rect x="40" y="40" width="340" height="160" rx="16" fill="#fffdf9" stroke="#e7ddd0" stroke-width="1.5"/>
+<circle cx="66" cy="69" r="5" fill="#ea580c"/>
+<text x="80" y="75" font-size="17" font-weight="700" fill="#2b2521">Coding agent</text>
+<text x="66" y="106" font-size="13.5" fill="#6f655c">·  Read, write, edit and search files</text>
+<text x="66" y="130" font-size="13.5" fill="#6f655c">·  Allowlisted shell commands</text>
+<text x="66" y="154" font-size="13.5" fill="#6f655c">·  Sandboxed Python runs</text>
+<text x="66" y="178" font-size="13.5" fill="#6f655c">·  Web search and page fetch</text>
+<rect x="430" y="40" width="340" height="160" rx="16" fill="#fffdf9" stroke="#e7ddd0" stroke-width="1.5"/>
+<circle cx="456" cy="69" r="5" fill="#ea580c"/>
+<text x="470" y="75" font-size="17" font-weight="700" fill="#2b2521">Plans and sub-agents</text>
+<text x="456" y="106" font-size="13.5" fill="#6f655c">·  /plan with live step cards</text>
+<text x="456" y="130" font-size="13.5" fill="#6f655c">·  Parallel sub-agents</text>
+<text x="456" y="154" font-size="13.5" fill="#6f655c">·  Named teammates, background jobs</text>
+<text x="456" y="178" font-size="13.5" fill="#6f655c">·  Git worktrees, custom agent types</text>
+<rect x="820" y="40" width="340" height="160" rx="16" fill="#fffdf9" stroke="#e7ddd0" stroke-width="1.5"/>
+<circle cx="846" cy="69" r="5" fill="#ea580c"/>
+<text x="860" y="75" font-size="17" font-weight="700" fill="#2b2521">Long-term memory</text>
+<text x="846" y="106" font-size="13.5" fill="#6f655c">·  Facts, events and instructions</text>
+<text x="846" y="130" font-size="13.5" fill="#6f655c">·  Adds, updates and forgets by itself</text>
+<text x="846" y="154" font-size="13.5" fill="#6f655c">·  Memory page with full history</text>
+<text x="846" y="178" font-size="13.5" fill="#6f655c">·  Incognito chats</text>
+<rect x="40" y="240" width="340" height="160" rx="16" fill="#fffdf9" stroke="#e7ddd0" stroke-width="1.5"/>
+<circle cx="66" cy="269" r="5" fill="#ea580c"/>
+<text x="80" y="275" font-size="17" font-weight="700" fill="#2b2521">Documents and images</text>
+<text x="66" y="306" font-size="13.5" fill="#6f655c">·  PDF, Word, Markdown, HTML, code</text>
+<text x="66" y="330" font-size="13.5" fill="#6f655c">·  Scanned pages read by a vision model</text>
+<text x="66" y="354" font-size="13.5" fill="#6f655c">·  /ask answers with checked citations</text>
+<text x="66" y="378" font-size="13.5" fill="#6f655c">·  Paste or drop images</text>
+<rect x="430" y="240" width="340" height="160" rx="16" fill="#2b2521"/>
+<rect x="454" y="270" width="44" height="44" rx="11" fill="#ea580c"/>
+<text x="476" y="301" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">F</text>
+<text x="514" y="290" font-size="24" font-weight="700" fill="#f5efe6">Forgeline</text>
+<text x="514" y="312" font-size="13" fill="#a39a91">Local-first AI coding agent</text>
+<rect x="454" y="344" width="100.0" height="26" rx="13" fill="#3a322c"/>
+<text x="504.0" y="361" text-anchor="middle" font-size="11" fill="#f5efe6">Light and dark</text>
+<rect x="559.0" y="344" width="52.0" height="26" rx="13" fill="#3a322c"/>
+<text x="585.0" y="361" text-anchor="middle" font-size="11" fill="#f5efe6">Mobile</text>
+<rect x="616.0" y="344" width="70.0" height="26" rx="13" fill="#3a322c"/>
+<text x="651.0" y="361" text-anchor="middle" font-size="11" fill="#f5efe6">Shortcuts</text>
+<rect x="691.0" y="344" width="76.0" height="26" rx="13" fill="#3a322c"/>
+<text x="729.0" y="361" text-anchor="middle" font-size="11" fill="#f5efe6">Accessible</text>
+<rect x="820" y="240" width="340" height="160" rx="16" fill="#fffdf9" stroke="#e7ddd0" stroke-width="1.5"/>
+<circle cx="846" cy="269" r="5" fill="#ea580c"/>
+<text x="860" y="275" font-size="17" font-weight="700" fill="#2b2521">Deep Research</text>
+<text x="846" y="306" font-size="13.5" fill="#6f655c">·  Clarifying questions and a plan</text>
+<text x="846" y="330" font-size="13.5" fill="#6f655c">·  Parallel web researchers</text>
+<text x="846" y="354" font-size="13.5" fill="#6f655c">·  A cited report</text>
+<text x="846" y="378" font-size="13.5" fill="#6f655c">·  Every sentence verified and repaired</text>
+<rect x="40" y="440" width="340" height="160" rx="16" fill="#fffdf9" stroke="#e7ddd0" stroke-width="1.5"/>
+<circle cx="66" cy="469" r="5" fill="#ea580c"/>
+<text x="80" y="475" font-size="17" font-weight="700" fill="#2b2521">Open and extensible</text>
+<text x="66" y="506" font-size="13.5" fill="#6f655c">·  MCP servers with tool search</text>
+<text x="66" y="530" font-size="13.5" fill="#6f655c">·  Hooks, skills and agent.md</text>
+<text x="66" y="554" font-size="13.5" fill="#6f655c">·  Ollama or any OpenAI-compatible API</text>
+<text x="66" y="578" font-size="13.5" fill="#6f655c">·  Terminal client</text>
+<rect x="430" y="440" width="340" height="160" rx="16" fill="#fffdf9" stroke="#e7ddd0" stroke-width="1.5"/>
+<circle cx="456" cy="469" r="5" fill="#ea580c"/>
+<text x="470" y="475" font-size="17" font-weight="700" fill="#2b2521">Safe by default</text>
+<text x="456" y="506" font-size="13.5" fill="#6f655c">·  Workspace sandbox and approvals</text>
+<text x="456" y="530" font-size="13.5" fill="#6f655c">·  SSRF guard, domain allow-list</text>
+<text x="456" y="554" font-size="13.5" fill="#6f655c">·  Prompt-injection scan and quarantine</text>
+<text x="456" y="578" font-size="13.5" fill="#6f655c">·  Remote images load on click</text>
+<rect x="820" y="440" width="340" height="160" rx="16" fill="#fffdf9" stroke="#e7ddd0" stroke-width="1.5"/>
+<circle cx="846" cy="469" r="5" fill="#ea580c"/>
+<text x="860" y="475" font-size="17" font-weight="700" fill="#2b2521">Inspect everything</text>
+<text x="846" y="506" font-size="13.5" fill="#6f655c">·  Every model request and response</text>
+<text x="846" y="530" font-size="13.5" fill="#6f655c">·  Memory and search rows</text>
+<text x="846" y="554" font-size="13.5" fill="#6f655c">·  Sub-agent trees, token breakdown</text>
+<text x="846" y="578" font-size="13.5" fill="#6f655c">·  Feedback and eval harnesses</text>
+</svg>

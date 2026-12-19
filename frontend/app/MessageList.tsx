@@ -1,5 +1,6 @@
 import { Ref, useState } from "react";
 import CitationPanel from "./CitationPanel";
+import { friendlyToolText } from "./api";
 import Markdown from "./Markdown";
 import PlanCard, { withInlineCode } from "./PlanCard";
 import { ChatMessage, CitationSource } from "./types";
@@ -128,7 +129,7 @@ function Message({
       ) : message.role === "section" ? (
         <span>{withInlineCode(message.text)}</span>
       ) : message.role === "tool" ? (
-        <span className="tool-text">{message.text}</span>
+        <span className="tool-text">{friendlyToolText(message.text)}</span>
       ) : (
         message.text
       )}

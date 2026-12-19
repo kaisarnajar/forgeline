@@ -110,6 +110,25 @@ export function describeTool(tool: { name: string; arguments: string }) {
   }
 }
 
+const SERVER_NAMES: Record<string, string> = { github: "GitHub", deepwiki: "DeepWiki", mslearn: "Microsoft Learn" };
+
+function serverName(server: string) {
+  return SERVER_NAMES[server] ?? server.charAt(0).toUpperCase() + server.slice(1);
+}
+
+// "Used mcp__github__list_commits: x" reads as "GitHub · list commits: x". Done when shown, so saved chats read the same.
+export function friendlyToolText(text: string) {
+  const search = text.match(/^Used tool_search: select:(.*)$/s);
+  if (search) {
+    const servers = [...search[1].matchAll(/mcp__(.+?)__/g)].map((match) => serverName(match[1]));
+    return servers.length ? `Loaded ${[...new Set(servers)].join(", ")} tools` : "Loaded tools";
+  }
+  if (text.startsWith("Used tool_search: ")) return `Searched for tools: ${text.slice(18)}`;
+  const mcp = text.match(/^Used mcp__(.+?)__([^:\s]+)(.*)$/s);
+  if (mcp) return `${serverName(mcp[1])} · ${mcp[2].replace(/[_-]/g, " ")}${mcp[3]}`;
+  return text;
+}
+
 export function errorText(error: unknown) {
   return `Error: ${error instanceof Error ? error.message : String(error)}`;
 }

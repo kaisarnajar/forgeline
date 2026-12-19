@@ -805,8 +805,8 @@ button.code-copy:hover {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--tool-call);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tool-call) 18%, transparent);
+  background: var(--text-subtle);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-subtle) 18%, transparent);
   flex-shrink: 0;
   margin-top: 6px; /* centers the dot on the first line of text */
 }

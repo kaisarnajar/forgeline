@@ -1515,20 +1515,24 @@ button:disabled {
   letter-spacing: 0.04em;
 }
 
-.sidebar-delete-all {
-  margin: auto 4px 0;
-  padding: 7px 12px;
-  border: none;
+.sidebar-search {
+  margin: 0 4px 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-subtle);
-  font-size: var(--text-xs);
-  text-align: left;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
 }
 
-.sidebar-delete-all:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--error) 10%, transparent);
-  color: var(--error);
+.sidebar-search::placeholder {
+  color: var(--text-subtle);
+}
+
+.sidebar-search:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 
 .sidebar-empty {

@@ -60,4 +60,4 @@ def delete(chat_id: str) -> None:
 def listing() -> list[dict]:
     """Newest first; without the messages, so the sidebar stays quick."""
     with db.connect() as connection:
-        return connection.execute("SELECT id, title, pinned FROM chats ORDER BY updated DESC").fetchall()
+        return connection.execute("SELECT id, title, pinned, updated FROM chats ORDER BY updated DESC").fetchall()

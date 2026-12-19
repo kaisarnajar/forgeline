@@ -21,7 +21,7 @@ export type ChatMessage = {
 
 export type AttachedDocument = { name: string; path: string; pendingId?: string }; // path is relative to the workspace; "" while held
 
-export type ChatSummary = { id: string; title: string; pinned: boolean };
+export type ChatSummary = { id: string; title: string; pinned: boolean; updated: string };
 
 // A tool call waiting for Allow or Deny; who is "" for the main agent.
 export type Approval = { id: number; who: string; name: string; arguments: string };

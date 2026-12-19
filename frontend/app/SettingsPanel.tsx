@@ -33,11 +33,13 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onSaved: (data: SettingsData) => void; // after settings change, so the page can follow (model, approval)
+  chatCount: number;
+  onDeleteAllChats: () => void; // asks first, in the page's own dialog
 };
 
 const SOURCES = { "settings.json": "saved here", environment: "from the environment", default: "default" };
 
-export default function SettingsPanel({ open, onClose, onSaved }: Props) {
+export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDeleteAllChats }: Props) {
   const [data, setData] = useState<SettingsData | null>(null);
   const [draft, setDraft] = useState<Record<string, string | number | boolean>>({}); // edited, not saved yet
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -190,6 +192,15 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
               busy={busy}
               actions={[{ label: busy === "hooks" ? "Saving..." : "Save", run: () => saveFile("hooks") }]}
             />
+            <section className="settings-section">
+              <h3>Data</h3>
+              <p className="settings-help">Delete every saved chat, pinned ones too. Memories stay unless you choose to forget them.</p>
+              <div className="settings-actions">
+                <button type="button" className="danger" onClick={onDeleteAllChats} disabled={chatCount === 0}>
+                  Delete all chats{chatCount > 0 && ` (${chatCount})`}
+                </button>
+              </div>
+            </section>
           </div>
         )}
       </Panel>

@@ -810,10 +810,6 @@ export default function ChatPage() {
           setForgetToo(false);
           setToDelete(chat);
         }}
-        onDeleteAll={() => {
-          setForgetToo(false);
-          setDeleteAllOpen(true);
-        }}
       />
       <ConfirmDialog
         open={toDelete !== null}
@@ -869,7 +865,16 @@ export default function ChatPage() {
           onClose={() => setInspectOpen(false)}
         />
 
-        <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} onSaved={applySettings} />
+        <SettingsPanel
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={applySettings}
+          chatCount={chats.length}
+          onDeleteAllChats={() => {
+            setForgetToo(false);
+            setDeleteAllOpen(true);
+          }}
+        />
 
         <MemoryPanel
           open={memoryOpen}

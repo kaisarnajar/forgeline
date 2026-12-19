@@ -107,6 +107,7 @@ function ChatRow({ chat, active, disabled, onOpen, onPin, onDelete }: RowProps) 
         type="button"
         className={`chat-action${chat.pinned ? " pinned" : ""}`}
         onClick={() => onPin(chat)}
+        disabled={disabled}
         aria-label={`${chat.pinned ? "Unpin" : "Pin"} "${chat.title}"`}
         title={chat.pinned ? "Unpin chat" : "Pin chat"}
       >

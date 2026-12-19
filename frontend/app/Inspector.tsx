@@ -236,7 +236,7 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
   const nextMessages = turn.steps.slice(index + 1).find(sameAgent)?.request.messages ?? [];
 
   let result: ReactNode;
-  if (step.response === null) result = <Entry kind="waiting" title="Waiting for the model..." />;
+  if (step.response === null) result = <Entry kind="waiting" title="Waiting for the model…" />;
   else if (step.response.errors)
     result = (
       <Entry kind="error" title="Error">
@@ -253,7 +253,7 @@ function StepDetails({ turn, index }: { turn: Turn; index: number }) {
         </Entry>
         <Entry kind="tool-result" title={`Tool ran: ${call.function.name} · result`}>
           <pre className="tool-output">
-            {nextMessages.find((m) => m.tool_call_id === call.id)?.content ?? "Running..."}
+            {nextMessages.find((m) => m.tool_call_id === call.id)?.content ?? "Running…"}
           </pre>
         </Entry>
       </div>
@@ -573,7 +573,7 @@ export default function Inspector({
             <SearchDetails search={(turn.searches ?? [])[entry.index]} />
           </>
         ) : !step ? (
-          <p className="inspect-about">Waiting for the first model call...</p>
+          <p className="inspect-about">Waiting for the first model call…</p>
         ) : (
           <>
             <h3>

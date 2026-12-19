@@ -2,20 +2,20 @@ import { useRef } from "react";
 import { useDismiss } from "./hooks";
 import { TokenBreakdown, Usage } from "./types";
 
-// Parts that also appear in Inspect use the same color there.
-const PART_COLORS: Record<string, string> = {
-  "System prompt": "var(--part-system)",
-  "Tool definitions": "var(--part-tools)",
-  "Summary of earlier messages": "var(--part-summary)",
-  "Your messages": "var(--request)",
-  "Model's answers": "var(--part-answers)",
-  "Tool calls": "var(--tool-call)",
-  "Tool results": "var(--tool-result)",
-  Reply: "var(--response)",
+// Parts that also appear in Inspect use the same color there (globals.css, .part-*).
+const PART_CLASSES: Record<string, string> = {
+  "System prompt": "part-system",
+  "Tool definitions": "part-tools",
+  "Summary of earlier messages": "part-summary",
+  "Your messages": "part-request",
+  "Model's answers": "part-answers",
+  "Tool calls": "part-tool-call",
+  "Tool results": "part-tool-result",
+  Reply: "part-response",
 };
 
-function partColor(label: string) {
-  return PART_COLORS[label] ?? "var(--part-system)";
+function partClass(label: string) {
+  return PART_CLASSES[label] ?? "part-system";
 }
 
 type Props = {
@@ -65,7 +65,7 @@ function Breakdown({ breakdown }: { breakdown: TokenBreakdown }) {
       {breakdown.error ? (
         <p>Error: {breakdown.error}</p>
       ) : !breakdown.parts ? (
-        <p>Counting...</p>
+        <p>Counting…</p>
       ) : (
         <>
           <div className="token-bar">
@@ -75,7 +75,8 @@ function Breakdown({ breakdown }: { breakdown: TokenBreakdown }) {
                   <span
                     key={part.label}
                     title={`${part.label}: ${part.tokens.toLocaleString()}`}
-                    style={{ flexGrow: part.tokens, background: partColor(part.label) }}
+                    className={partClass(part.label)}
+                    style={{ flexGrow: part.tokens }} // the share of the bar can't be a class
                   />
                 ),
             )}
@@ -85,7 +86,7 @@ function Breakdown({ breakdown }: { breakdown: TokenBreakdown }) {
               {breakdown.parts.map((part) => (
                 <tr key={part.label}>
                   <td>
-                    <span className="token-dot" style={{ background: partColor(part.label) }} />
+                    <span className={`token-dot ${partClass(part.label)}`} />
                     {part.label}
                   </td>
                   <td className="number">{part.tokens.toLocaleString()}</td>

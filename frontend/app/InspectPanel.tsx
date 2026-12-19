@@ -21,7 +21,10 @@ export default function InspectPanel({ open, turns, error, onRetry, selected, on
         ) : !turns ? (
           <Loading />
         ) : turns.length === 0 ? (
-          <p>No messages yet.</p>
+          <p className="inspect-about">
+            Nothing to show yet. Send a message, and every model call it makes appears here: what was sent, what came back,
+            and how many tokens it used.
+          </p>
         ) : (
           <Inspector turns={turns} selected={selected} onSelect={onSelect} />
         )}

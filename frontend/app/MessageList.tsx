@@ -154,7 +154,7 @@ function Message({
       )}
       {message.reasoning && (
         <details className="reasoning" open={!message.text}>
-          <summary>{message.text ? "Thought process" : "Thinking..."}</summary>
+          <summary>{message.text ? "Thought process" : "Thinking…"}</summary>
           {message.reasoning}
         </details>
       )}

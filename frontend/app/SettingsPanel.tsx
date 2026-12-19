@@ -206,8 +206,8 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
               notice={fileNotice.mcp}
               busy={busy}
               actions={[
-                { label: busy === "mcp" ? "Saving..." : "Save", run: () => saveFile("mcp") },
-                { label: busy === "reconnect" ? "Reconnecting..." : "Save & reconnect", run: () => saveFile("mcp", true) },
+                { label: busy === "mcp" ? "Saving…" : "Save", run: () => saveFile("mcp") },
+                { label: busy === "reconnect" ? "Reconnecting…" : "Save & reconnect", run: () => saveFile("mcp", true) },
               ]}
             />
             <ConfigEditor
@@ -217,7 +217,7 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
               onText={setHooksText}
               notice={fileNotice.hooks}
               busy={busy}
-              actions={[{ label: busy === "hooks" ? "Saving..." : "Save", run: () => saveFile("hooks") }]}
+              actions={[{ label: busy === "hooks" ? "Saving…" : "Save", run: () => saveFile("hooks") }]}
             />
             <section id={sectionId("Data")} className="settings-section">
               <h3>Data</h3>
@@ -235,7 +235,7 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
                 </span>
                 {changed && (
                   <button type="button" onClick={saveSettings} disabled={busy !== ""}>
-                    {busy === "settings" ? "Saving..." : "Save settings"}
+                    {busy === "settings" ? "Saving…" : "Save settings"}
                   </button>
                 )}
               </div>

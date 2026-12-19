@@ -1044,6 +1044,15 @@ button.status-text:hover {
   min-width: 3px; /* tiny parts stay visible */
 }
 
+.part-system { background: var(--part-system); }
+.part-tools { background: var(--part-tools); }
+.part-summary { background: var(--part-summary); }
+.part-request { background: var(--request); }
+.part-answers { background: var(--part-answers); }
+.part-tool-call { background: var(--tool-call); }
+.part-tool-result { background: var(--tool-result); }
+.part-response { background: var(--response); }
+
 .token-dot {
   display: inline-block;
   width: 8px;

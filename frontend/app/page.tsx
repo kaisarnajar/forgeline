@@ -487,7 +487,7 @@ export default function ChatPage() {
     setLoading(true);
     setBreakdownOpen(false);
     // Shown while compacting, then replaced by the result (or an error).
-    const progress: ChatMessage = { role: "info", text: "Compacting the chat..." };
+    const progress: ChatMessage = { role: "info", text: "Compacting the chat…" };
     const replaceProgress = (result: ChatMessage, kept = 0) =>
       setMessages((prev) => {
         const rest = prev.filter((m) => m !== progress);
@@ -1061,7 +1061,7 @@ export default function ChatPage() {
                   event.preventDefault();
                   addImages(files);
                 }}
-                placeholder={nextPrompt || "Ask Forgeline anything..."}
+                placeholder={nextPrompt || "Ask Forgeline anything…"}
                 autoComplete="off"
                 autoFocus
               />

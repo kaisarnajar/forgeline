@@ -68,6 +68,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
   const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
   const [rowError, setRowError] = useState<{ id: number; text: string } | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [toDelete, setToDelete] = useState<Memory | null>(null);
   const [moving, setMoving] = useState<Memory | null>(null); // asking before moving it to agent.md
   const [moved, setMoved] = useState("");
   const [events, setEvents] = useState<MemoryEvent[] | null>(null);
@@ -147,6 +148,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
   }
 
   async function remove(id: number) {
+    setToDelete(null);
     try {
       await deleteJson(`/memories/${id}`);
       await load();
@@ -207,7 +209,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
                 <option value="workspace">This workspace</option>
               </select>
               <button type="button" onClick={add} disabled={!draft.text.trim() || adding}>
-                {adding ? "Adding..." : "Add"}
+                {adding ? "Adding…" : "Add"}
               </button>
             </div>
             {notice && memories !== null && <p className="settings-error">{notice}</p>}
@@ -270,7 +272,7 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
                                 Move to agent.md
                               </button>
                             )}
-                            <button type="button" className="ghost" onClick={() => remove(memory.id)} aria-label={`Delete "${memory.text}"`}>
+                            <button type="button" className="ghost" onClick={() => setToDelete(memory)} aria-label={`Delete "${memory.text}"`}>
                               Delete
                             </button>
                           </span>
@@ -337,6 +339,16 @@ export default function MemoryPanel({ open, version, chatIds, canOpenChat, onOpe
         confirmLabel="Move"
         onConfirm={moveToAgentFile}
         onCancel={() => setMoving(null)}
+      />
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Delete memory?"
+        message={`"${toDelete?.text}" will be forgotten. This can't be undone.`}
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => toDelete && remove(toDelete.id)}
+        onCancel={() => setToDelete(null)}
       />
 
       <ConfirmDialog

@@ -5,6 +5,7 @@
   /* Forge: warm paper, an ember accent and a dark sidebar. */
   --bg: #fffbf5;
   --surface: #f8f2e9;
+  --raised: #ffffff;
   --text: #292524;
   --muted: #f3ece2;
   --sidebar-bg: #1f1b18;
@@ -62,6 +63,7 @@
   :root {
     --bg: #181412;
     --surface: #1f1a17;
+    --raised: #221c18;
     --text: #f2ebe3;
     --muted: #26201c;
     --sidebar-bg: #110e0c;
@@ -195,11 +197,12 @@ button.ghost {
   font-size: var(--text-sm);
   font-weight: 500;
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
   white-space: nowrap;
 }
 
 button.ghost:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
   background: var(--muted);
   color: var(--text);
   filter: none;
@@ -564,7 +567,7 @@ button.ghost:hover {
 
 .message {
   max-width: 80%;
-  line-height: 1.55;
+  line-height: 1.6;
   overflow-wrap: anywhere; /* long paths and URLs wrap instead of overflowing */
   animation: appear 0.35s ease-out; /* only new items: streaming into a reply doesn't restart it */
 }
@@ -572,6 +575,7 @@ button.ghost:hover {
 .message.user {
   align-self: flex-end;
   padding: 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
   border-radius: 18px 18px 6px 18px;
   background: var(--user-bg);
   color: var(--user-text);
@@ -622,7 +626,8 @@ button.ghost:hover {
 .welcome h1 {
   margin: 14px 0 0;
   font-size: var(--text-xl);
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  letter-spacing: -0.03em;
 }
 
 .welcome p {
@@ -644,7 +649,7 @@ button.example {
   padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--bg);
+  background: var(--raised);
   box-shadow: var(--shadow-sm);
   color: var(--text);
   font-size: var(--text-sm);
@@ -827,9 +832,10 @@ button.code-copy:hover {
 
 .message.info {
   align-self: center;
-  padding: 4px 12px;
+  padding: 3px 12px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  background: var(--muted);
+  background: transparent;
   color: var(--text-subtle);
   font-size: var(--text-xs);
   text-align: center;
@@ -840,10 +846,10 @@ button.code-copy:hover {
   display: flex;
   align-items: flex-start; /* the dot belongs to the first line, not the middle of a tall message */
   gap: 8px;
-  padding: 4px 12px 4px 10px;
+  padding: 5px 12px 5px 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--code-bg);
+  border-radius: var(--radius);
+  background: var(--surface);
   color: var(--text-subtle);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -1115,7 +1121,7 @@ button.status-text:hover {
   padding: 8px 8px 8px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--bg);
+  background: var(--raised);
   box-shadow: var(--shadow);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -1163,8 +1169,9 @@ button.send-button {
   width: 34px;
   height: 34px;
   padding: 0;
-  border-radius: 50%;
-  background: var(--brand-gradient);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
   flex-shrink: 0;
 }
 
@@ -2442,11 +2449,19 @@ button.ghost.index-reindex {
 
 .rate-button {
   padding: 2px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
+  opacity: 0.7;
   cursor: pointer;
   font-size: var(--text-sm);
+}
+
+.rate-button:hover {
+  border-color: var(--border);
+  background: var(--muted);
+  opacity: 1;
+  filter: none;
 }
 
 .feedback-list {

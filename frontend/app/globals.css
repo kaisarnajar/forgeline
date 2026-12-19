@@ -358,18 +358,18 @@ button.ghost:hover {
 }
 
 .inspector-call.active {
-  background: var(--request-bg);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
   border-color: var(--accent);
 }
 
-.inspector-call.plan { --dot: var(--response); }
-.inspector-call.summary { --dot: var(--part-summary); }
-.inspector-call.safety { --dot: var(--error); }
-.inspector-call.suggestion { --dot: var(--part-answers); }
-.inspector-call.clarify, .inspector-call.brief, .inspector-call.research_plan, .inspector-call.report { --dot: var(--response); }
-.inspector-call.image { --dot: var(--part-answers); }
+/* Dots group calls by job: checks grey, planning and writing green, search teal, memory ember, helpers pink. */
 .inspector-call.sub { --dot: var(--tool-result); }
+.inspector-call.safety, .inspector-call.verify, .inspector-call.sufficiency { --dot: var(--part-system); }
+.inspector-call.plan, .inspector-call.clarify, .inspector-call.brief, .inspector-call.research_plan,
+.inspector-call.report, .inspector-call.repair { --dot: var(--response); }
+.inspector-call.hyde, .inspector-call.rerank, .inspector-call.rewrite, .inspector-call.ask { --dot: var(--part-tools); }
 .inspector-call.memory, .inspector-call.extract, .inspector-call.decide { --dot: var(--accent); }
+.inspector-call.summary, .inspector-call.suggestion, .inspector-call.image { --dot: var(--part-summary); }
 .inspector-call.blocked { --dot: var(--error); }
 
 .memory-list {

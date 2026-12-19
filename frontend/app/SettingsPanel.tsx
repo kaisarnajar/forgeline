@@ -117,7 +117,8 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
   }
 
   const sections = data ? [...new Set(data.settings.map((row) => row.section))] : [];
-  const changed = Object.keys(draft).length > 0;
+  const unsavedCount = Object.keys(draft).length;
+  const changed = unsavedCount > 0;
   const unsaved = changed || (data !== null && (mcpText !== data.mcp.config || hooksText !== data.hooks.config));
 
   function requestClose() {
@@ -146,8 +147,15 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
           <div className="settings-body">{notice ? <ErrorNotice message={notice} onRetry={load} /> : <Loading />}</div>
         ) : (
           <div className="settings-body">
+            <nav className="settings-nav" aria-label="Settings sections">
+              {[...sections, "MCP servers", "Hooks", "Data"].map((section) => (
+                <button key={section} type="button" className="ghost" onClick={() => scrollToSection(section)}>
+                  {section}
+                </button>
+              ))}
+            </nav>
             {sections.map((section) => (
-              <section key={section} className="settings-section">
+              <section key={section} id={sectionId(section)} className="settings-section">
                 <h3>{section}</h3>
                 {data.settings
                   .filter((row) => row.section === section)
@@ -163,12 +171,6 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
                   ))}
               </section>
             ))}
-            <div className="settings-actions">
-              <button type="button" onClick={saveSettings} disabled={!changed || busy !== ""}>
-                {busy === "settings" ? "Saving..." : "Save settings"}
-              </button>
-              {notice && <span className="settings-notice">{notice}</span>}
-            </div>
 
             {data.skills.status && <p className="settings-warning">{data.skills.status}</p>}
             <ConfigEditor
@@ -192,7 +194,7 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
               busy={busy}
               actions={[{ label: busy === "hooks" ? "Saving..." : "Save", run: () => saveFile("hooks") }]}
             />
-            <section className="settings-section">
+            <section id={sectionId("Data")} className="settings-section">
               <h3>Data</h3>
               <p className="settings-help">Delete every saved chat, pinned ones too. Memories stay unless you choose to forget them.</p>
               <div className="settings-actions">
@@ -201,6 +203,18 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
                 </button>
               </div>
             </section>
+            {(changed || notice) && (
+              <div className="settings-savebar">
+                <span className="settings-notice">
+                  {changed ? `${unsavedCount} unsaved ${unsavedCount === 1 ? "change" : "changes"}` : notice}
+                </span>
+                {changed && (
+                  <button type="button" onClick={saveSettings} disabled={busy !== ""}>
+                    {busy === "settings" ? "Saving..." : "Save settings"}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Panel>
@@ -265,9 +279,17 @@ type EditorProps = {
   actions: { label: string; run: () => void }[];
 };
 
+function sectionId(section: string) {
+  return `settings-${section.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
+
+function scrollToSection(section: string) {
+  document.getElementById(sectionId(section))?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 function ConfigEditor({ title, file, text, onText, notice, busy, actions }: EditorProps) {
   return (
-    <section className="settings-section">
+    <section id={sectionId(title)} className="settings-section">
       <h3>
         {title} <span className="settings-source">{file.file}</span>
       </h3>

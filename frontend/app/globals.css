@@ -2775,3 +2775,47 @@ button.ghost.panel-close {
 .latest-button:hover {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
+
+/* A sticky element keeps clear of its scroller's padding, so the nav needs none above it. */
+.settings-body:has(> .settings-nav) {
+  padding-top: 0;
+}
+
+/* Stays at the top of the Settings scroll, so any section is one click away. */
+.settings-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 -22px 14px;
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.settings-nav button.ghost {
+  padding: 4px 10px;
+  font-size: var(--text-xs);
+}
+
+/* Below the sticky nav, which takes up to two rows. */
+.settings-section {
+  scroll-margin-top: 90px;
+}
+
+/* Stays at the bottom while there is something to save. */
+.settings-savebar {
+  position: sticky;
+  bottom: -22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 -22px -22px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: 0 -6px 16px color-mix(in srgb, var(--text) 6%, transparent);
+}

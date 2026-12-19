@@ -18,6 +18,7 @@ import PickList from "./PickList";
 import Sidebar from "./Sidebar";
 import Icon from "./Icon";
 import StatusLine from "./StatusLine";
+import Toasts, { useToasts } from "./Toasts";
 import { MAX_IMAGES, shrinkImage } from "./images";
 import { Approval, AttachedDocument, ChatMessage, ChatSummary, Citations, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
 
@@ -64,6 +65,7 @@ export default function ChatPage() {
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [documentsOpen, setDocumentsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const { toasts, show: toast } = useToasts();
   const [memoryVersion, setMemoryVersion] = useState(0); // goes up when a reply changed memory
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
@@ -287,8 +289,7 @@ export default function ChatPage() {
   function toggleApproval() {
     const on = !approvalMode;
     setApprovalMode(on);
-    addMessage(
-      "info",
+    toast(
       on
         ? "Approval mode on: Forgeline asks before it changes files or runs code."
         : "Approval mode off: Forgeline changes files and runs code without asking.",
@@ -341,17 +342,13 @@ export default function ChatPage() {
   function toggleIncognito() {
     const on = !incognito;
     setIncognito(on);
-    addMessage(
-      "info",
-      on ? "Incognito on: nothing is remembered or recalled until you turn it off." : "Incognito off: memory works as usual.",
-    );
+    toast(on ? "Incognito on: nothing is remembered or recalled until you turn it off." : "Incognito off: memory works as usual.");
   }
 
   function toggleResearch() {
     const on = !researchMode;
     setResearchMode(on);
-    addMessage(
-      "info",
+    toast(
       on
         ? "Research mode on: every message starts a web research run with a cited report."
         : "Research mode off: messages go to Forgeline as usual.",
@@ -776,6 +773,7 @@ export default function ChatPage() {
         onConfirm={removeAllChats}
         onCancel={() => setDeleteAllOpen(false)}
       />
+      <Toasts toasts={toasts} />
       <div className="chat-area">
         <Header
           model={currentModel}

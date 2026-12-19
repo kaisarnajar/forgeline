@@ -2521,3 +2521,35 @@ button.ghost.panel-close {
   padding: 0;
   border-color: transparent;
 }
+
+.toasts {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.toast {
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  font-size: var(--text-sm);
+  animation: appear 0.2s ease-out;
+}
+
+.toast.error {
+  border-color: color-mix(in srgb, var(--error) 40%, var(--border));
+  background: var(--error-bg);
+  color: var(--error);
+}

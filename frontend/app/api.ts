@@ -126,11 +126,12 @@ export async function loadChat(id: string): Promise<ChatMessage[]> {
 }
 
 export async function saveChat(id: string, messages: ChatMessage[]) {
-  await fetch(`/chats/${id}`, {
+  const response = await fetch(`/chats/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages }),
   });
+  if (!response.ok) throw new Error(`Saving failed (${response.status}).`);
 }
 
 export async function pinChat(id: string, pinned: boolean) {

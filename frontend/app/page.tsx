@@ -66,6 +66,7 @@ export default function ChatPage() {
   const [documentsOpen, setDocumentsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const { toasts, show: toast } = useToasts();
+  const [inspectError, setInspectError] = useState("");
   const [memoryVersion, setMemoryVersion] = useState(0); // goes up when a reply changed memory
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
@@ -282,8 +283,16 @@ export default function ChatPage() {
   function answerApproval(approval: Approval, allowed: boolean) {
     answered.current.add(approval.id);
     setApprovals((prev) => prev.filter((a) => a.id !== approval.id));
-    if (!allowed) addMessage("info", `Denied ${approval.name} for ${approval.who || "Forgeline"}.`);
-    postJson("/approve", { session_id: sessionId, id: approval.id, allowed }).catch(() => {});
+    postJson("/approve", { session_id: sessionId, id: approval.id, allowed })
+      .then(() => {
+        if (!allowed) addMessage("info", `Denied ${approval.name} for ${approval.who || "Forgeline"}.`);
+      })
+      .catch((error) => {
+        // The agent is still waiting, so the card comes back for another try.
+        answered.current.delete(approval.id);
+        setApprovals((prev) => [...prev, approval]);
+        toast(`Couldn't send your answer. ${errorText(error)}`, "error");
+      });
   }
 
   function toggleApproval() {
@@ -498,8 +507,14 @@ export default function ChatPage() {
   }
 
   async function refreshInspect() {
-    const response = await fetch(`/inspect?session_id=${sessionId}`);
-    setTurns(await response.json());
+    try {
+      const response = await fetch(`/inspect?session_id=${sessionId}`);
+      if (!response.ok) throw new Error(`Inspect failed (${response.status}).`);
+      setTurns(await response.json());
+      setInspectError("");
+    } catch (error) {
+      setInspectError(errorText(error));
+    }
   }
 
   async function openModelPicker() {
@@ -722,7 +737,12 @@ export default function ChatPage() {
   useEffect(() => {
     if (loading || !unsaved.current) return;
     unsaved.current = false;
-    saveChat(sessionId, messages).then(refreshChats);
+    saveChat(sessionId, messages)
+      .then(refreshChats)
+      .catch((error) => {
+        unsaved.current = true; // try again after the next reply
+        toast(`Couldn't save this chat. ${errorText(error)}`, "error");
+      });
   }, [loading, messages]);
 
   useDismiss(modelList !== null, closeModelPicker, (target) => modelPickerRef.current?.contains(target) ?? false);
@@ -787,6 +807,7 @@ export default function ChatPage() {
         <InspectPanel
           open={inspectOpen}
           turns={turns}
+          error={inspectError}
           selected={selected}
           onSelect={setSelected}
           onClose={() => setInspectOpen(false)}

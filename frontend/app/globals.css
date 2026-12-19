@@ -39,8 +39,6 @@
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-pill: 999px;
-  --z-backdrop: 10;
-  --z-panel: 11;
   --z-toast: 30;
   --font: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -219,70 +217,6 @@ button.ghost:hover {
   filter: none;
 }
 
-.inspect-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.inspect-header h2 {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
-.inspect-header button[aria-label="Close"] {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border-color: transparent;
-  font-size: var(--text-sm);
-}
-
-.inspect-panel {
-  position: fixed;
-  inset: 24px;
-  max-width: 1200px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  padding: 16px;
-  box-sizing: border-box;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  z-index: var(--z-panel);
-  opacity: 0;
-  transform: scale(0.97);
-  visibility: hidden;
-  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
-}
-
-.inspect-panel.open {
-  opacity: 1;
-  transform: none;
-  visibility: visible;
-}
-
-.inspect-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--backdrop);
-  backdrop-filter: blur(3px);
-  z-index: var(--z-backdrop);
-  opacity: 0;
-  pointer-events: none; /* lets clicks through while closed */
-  transition: opacity 0.25s ease;
-}
-
-.inspect-backdrop.open {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 @keyframes appear {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
@@ -290,8 +224,6 @@ button.ghost:hover {
 
 /* Skip the animations for people who turned off motion in their OS (the spinner stays). */
 @media (prefers-reduced-motion: reduce) {
-  .inspect-panel,
-  .inspect-backdrop,
   .token-panel,
   .plan-task,
   .plan-icon,
@@ -484,8 +416,10 @@ button.ghost:hover {
 }
 
 @media (max-width: 700px) {
-  .inspect-panel {
-    inset: 8px;
+  dialog.panel.wide {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 16px);
+    margin: 8px auto;
   }
 
   .inspector {
@@ -500,7 +434,7 @@ button.ghost:hover {
   }
 }
 
-.inspect-panel pre {
+dialog.panel pre {
   padding: 12px;
   border-radius: var(--radius);
   background: var(--muted);
@@ -1836,23 +1770,6 @@ button.danger {
 }
 
 /* Settings, Memory, Documents, Feedback: the Inspect panel's frame, narrower and only as tall as its content. */
-.inspect-panel.settings-panel {
-  top: 6vh;
-  bottom: auto;
-  max-width: var(--panel-width);
-  max-height: 88vh;
-  padding: 0;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-}
-
-.settings-panel .inspect-header {
-  margin: 0;
-  padding: 14px 16px 14px 22px;
-  border-bottom: 1px solid var(--border);
-}
-
 .settings-body {
   flex: 1;
   min-height: 0;
@@ -2554,6 +2471,14 @@ dialog.panel[open] {
   display: flex;
   flex-direction: column;
   animation: panel-in 0.2s ease-out;
+}
+
+.inspect-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 16px;
 }
 
 dialog.panel.wide {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { errorText } from "./api";
+import Panel from "./Panel";
 
 type Feedback = {
   id: number;
@@ -62,16 +63,7 @@ export default function FeedbackPanel({ open, onClose }: Props) {
 
   return (
     <>
-      <div className={`inspect-backdrop ${open ? "open" : ""}`} onClick={onClose} />
-
-      {/* Always rendered so it can slide out. */}
-      <aside className={`inspect-panel settings-panel ${open ? "open" : ""}`}>
-        <div className="inspect-header">
-          <h2>Feedback</h2>
-          <button type="button" className="ghost" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
+      <Panel open={open} title="Feedback" onClose={onClose}>
         <div className="settings-body">
           <p className="settings-help">Answers rated 👎, with the document chunks they were built from.</p>
           {notice && <p className="settings-warning">{notice}</p>}
@@ -84,7 +76,7 @@ export default function FeedbackPanel({ open, onClose }: Props) {
             </div>
           )}
         </div>
-      </aside>
+      </Panel>
     </>
   );
 }

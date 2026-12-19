@@ -6,6 +6,7 @@ import IndexCard from "./IndexCard";
 import IndexedFiles from "./IndexedFiles";
 import IndexLog from "./IndexLog";
 import { fileType } from "./documents";
+import Panel from "./Panel";
 
 type AttachedDocument = {
   name: string;
@@ -65,16 +66,7 @@ export default function DocumentsPanel({ open, onClose }: Props) {
 
   return (
     <>
-      <div className={`inspect-backdrop ${open ? "open" : ""}`} onClick={onClose} />
-
-      {/* Always rendered so it can slide out. */}
-      <aside className={`inspect-panel settings-panel ${open ? "open" : ""}`}>
-        <div className="inspect-header">
-          <h2>Documents</h2>
-          <button type="button" className="ghost" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
+      <Panel open={open} title="Documents" onClose={onClose}>
         <div className="settings-body">
           <IndexCard open={open} />
           {status && <p className="settings-help">{statusText(status)}</p>}
@@ -121,7 +113,7 @@ export default function DocumentsPanel({ open, onClose }: Props) {
           <IndexedFiles open={open} />
           <IndexLog open={open} />
         </div>
-      </aside>
+      </Panel>
 
       <ConfirmDialog
         open={toDelete !== null}

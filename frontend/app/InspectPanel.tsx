@@ -1,4 +1,5 @@
 import Inspector, { Selection, Turn } from "./Inspector";
+import Panel from "./Panel";
 
 type Props = {
   open: boolean;
@@ -10,17 +11,8 @@ type Props = {
 
 export default function InspectPanel({ open, turns, selected, onSelect, onClose }: Props) {
   return (
-    <>
-      <div className={`inspect-backdrop ${open ? "open" : ""}`} onClick={onClose} />
-
-      {/* Always rendered so it can slide out. */}
-      <aside className={`inspect-panel ${open ? "open" : ""}`}>
-        <div className="inspect-header">
-          <h2>Inspect</h2>
-          <button type="button" className="ghost" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
+    <Panel open={open} title="Inspect" wide onClose={onClose}>
+      <div className="inspect-body">
         {!turns ? (
           <p>Loading...</p>
         ) : turns.length === 0 ? (
@@ -28,7 +20,7 @@ export default function InspectPanel({ open, turns, selected, onSelect, onClose 
         ) : (
           <Inspector turns={turns} selected={selected} onSelect={onSelect} />
         )}
-      </aside>
-    </>
+      </div>
+    </Panel>
   );
 }

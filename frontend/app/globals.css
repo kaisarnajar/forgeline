@@ -60,23 +60,25 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f0f12;
-    --text: #ececf1;
-    --muted: #1c1c21;
-    --sidebar-bg: #141418;
-    --accent: #6366f1;
+    --bg: #181412;
+    --surface: #1f1a17;
+    --text: #f2ebe3;
+    --muted: #26201c;
+    --sidebar-bg: #110e0c;
+    --accent: #f97316;
+    --on-accent: #1c1008;
     --error: #f87171;
-    --border: #2a2a31;
-    --text-subtle: #9b9ba6;
-    --user-bg: #25244a;
-    --user-text: #e0e0ff;
+    --border: #352c26;
+    --text-subtle: #a39a91;
+    --user-bg: #3a2416;
+    --user-text: #fde3cc;
     --error-bg: #2a1416;
-    --code-bg: #141418;
+    --code-bg: #221c18;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
-    --warning: #fb923c;
-    --warning-bg: #2a1a10;
-    --backdrop: rgba(0, 0, 0, 0.5);
+    --warning: #fbbf24;
+    --warning-bg: #2a2010;
+    --backdrop: rgba(0, 0, 0, 0.55);
     --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
     --request: #60a5fa;

@@ -5,7 +5,7 @@ import ApprovalCards from "./ApprovalCards";
 import { deleteChat, describeHook, discardDocument, describeMemory, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory, uploadDocument } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import { attachTitle, DOCUMENT_TYPES, DocumentChip } from "./documents";
-import Header from "./Header";
+import Header, { PanelName } from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
 import InspectPanel from "./InspectPanel";
 import DocumentsPanel from "./DocumentsPanel";
@@ -474,6 +474,26 @@ export default function ChatPage() {
     setBreakdown(response.ok ? { ...data, usage: countedFor } : { error: data.detail });
   }
 
+  const openPanel: PanelName | null = inspectOpen
+    ? "inspect"
+    : memoryOpen
+      ? "memory"
+      : documentsOpen
+        ? "documents"
+        : feedbackOpen
+          ? "feedback"
+          : settingsOpen
+            ? "settings"
+            : null;
+
+  function openPanelByName(panel: PanelName) {
+    if (panel === "inspect") openInspect();
+    if (panel === "memory") setMemoryOpen(true);
+    if (panel === "documents") setDocumentsOpen(true);
+    if (panel === "feedback") setFeedbackOpen(true);
+    if (panel === "settings") setSettingsOpen(true);
+  }
+
   function openInspect() {
     setInspectOpen(true);
     setSelected(null);
@@ -765,12 +785,10 @@ export default function ChatPage() {
         <Header
           model={currentModel}
           loading={loading}
+          openPanel={openPanel}
           onModelClick={openModelPicker}
           onNewChat={clearChat}
-          onInspect={openInspect}
-          onMemory={() => setMemoryOpen(true)}
-          onDocuments={() => setDocumentsOpen(true)}
-          onSettings={() => setSettingsOpen(true)}
+          onOpen={openPanelByName}
         />
 
         <InspectPanel

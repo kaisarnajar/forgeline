@@ -1,15 +1,25 @@
+import Icon, { IconName } from "./Icon";
+
+export type PanelName = "inspect" | "memory" | "documents" | "feedback" | "settings";
+
 type Props = {
   model: string; // "" = unknown, so the badge is hidden
   loading: boolean;
+  openPanel: PanelName | null;
   onModelClick: () => void;
   onNewChat: () => void;
-  onInspect: () => void;
-  onMemory: () => void;
-  onDocuments: () => void;
-  onSettings: () => void;
+  onOpen: (panel: PanelName) => void;
 };
 
-export default function Header({ model, loading, onModelClick, onNewChat, onInspect, onMemory, onDocuments, onSettings }: Props) {
+const PANELS: { name: PanelName; label: string; icon: IconName }[] = [
+  { name: "inspect", label: "Inspect", icon: "inspect" },
+  { name: "memory", label: "Memory", icon: "memory" },
+  { name: "documents", label: "Documents", icon: "documents" },
+  { name: "feedback", label: "Feedback", icon: "feedback" },
+  { name: "settings", label: "Settings", icon: "settings" },
+];
+
+export default function Header({ model, loading, openPanel, onModelClick, onNewChat, onOpen }: Props) {
   return (
     <header>
       <div className="brand">
@@ -26,20 +36,22 @@ export default function Header({ model, loading, onModelClick, onNewChat, onInsp
       <div className="header-buttons">
         {/* Only on narrow screens, where the sidebar (with its own New chat) is hidden. */}
         <button type="button" className="ghost header-new-chat" onClick={onNewChat} disabled={loading}>
-          New chat
+          <Icon name="plus" size={15} />
+          <span>New chat</span>
         </button>
-        <button type="button" className="ghost" onClick={onInspect}>
-          Inspect
-        </button>
-        <button type="button" className="ghost" onClick={onMemory}>
-          Memory
-        </button>
-        <button type="button" className="ghost" onClick={onDocuments}>
-          Documents
-        </button>
-        <button type="button" className="ghost" onClick={onSettings}>
-          Settings
-        </button>
+        {PANELS.map((panel) => (
+          <button
+            key={panel.name}
+            type="button"
+            className={`ghost header-button${openPanel === panel.name ? " active" : ""}`}
+            onClick={() => onOpen(panel.name)}
+            aria-pressed={openPanel === panel.name}
+            title={panel.label}
+          >
+            <Icon name={panel.icon} size={15} />
+            <span>{panel.label}</span>
+          </button>
+        ))}
       </div>
     </header>
   );

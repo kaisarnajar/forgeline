@@ -123,8 +123,7 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  /* Aligns content with the chat column; the border stays full width. */
-  padding: 10px max(16px, calc((100% - var(--column)) / 2 + 16px));
+  padding: 10px 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
   border-bottom: 1px solid var(--border);
@@ -199,6 +198,18 @@ button.ghost {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   white-space: nowrap;
+}
+
+button.ghost.header-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+button.ghost.header-button.active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  color: var(--accent);
 }
 
 button.ghost:hover {
@@ -1641,7 +1652,9 @@ button:disabled {
   }
 
   .header-new-chat {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 }
 

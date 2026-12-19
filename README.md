@@ -21,16 +21,16 @@ open to inspect, so nothing is a black box.
 
 <table>
   <tr>
-    <td width="50%">🔍 <b>See everything</b><br>Inspect shows the exact request and response of every model call.</td>
-    <td width="50%">🧠 <b>Remembers you</b><br>Preferences, facts and instructions carry across chats, and you can edit them.</td>
+    <td width="50%"><b>See everything</b><br>Inspect shows the exact request and response of every model call.</td>
+    <td width="50%"><b>Remembers you</b><br>Preferences, facts and instructions carry across chats, and you can edit them.</td>
   </tr>
   <tr>
-    <td width="50%">📄 <b>Answers from your files</b><br>Clickable citations to the exact passage, or "I don't know".</td>
-    <td width="50%">🌐 <b>Research you can trust</b><br>Cited reports where every sentence is checked against its source.</td>
+    <td width="50%"><b>Answers from your files</b><br>Clickable citations to the exact passage, or "I don't know".</td>
+    <td width="50%"><b>Research you can trust</b><br>Cited reports where every sentence is checked against its source.</td>
   </tr>
   <tr>
-    <td width="50%">🧩 <b>Plans and sub-agents</b><br>Breaks work into steps and runs helpers in parallel.</td>
-    <td width="50%">🛡️ <b>Safe by default</b><br>Sandboxed files, approvals, and defences against prompt injection.</td>
+    <td width="50%"><b>Plans and sub-agents</b><br>Breaks work into steps and runs helpers in parallel.</td>
+    <td width="50%"><b>Safe by default</b><br>Sandboxed files, approvals, and defences against prompt injection.</td>
   </tr>
 </table>
 
@@ -123,7 +123,7 @@ open to inspect, so nothing is a black box.
 
 - Every model call with its request, response, purpose and retries
 - Memory and document-search rows, sub-agent trees, and a token breakdown
-- 👍/👎 feedback on answers, and eval harnesses for [memory](evals/memory/) and [research](evals/research/)
+- Thumbs up or down on answers, and eval harnesses for [memory](evals/memory/) and [research](evals/research/)
 </details>
 
 <details>

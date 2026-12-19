@@ -47,15 +47,27 @@ export default function MessageList({ messages, chatId, loading, onExample, list
           </div>
         </div>
       )}
-        {messages.map((message, i) => (
-          <Message
-            key={i}
-            message={message}
-            chatId={chatId}
-            question={[...messages.slice(0, i)].reverse().find((m) => m.role === "user")?.text ?? ""}
-            onCite={setCited}
-          />
-        ))}
+        {toolRuns(messages).map(({ start, end }) => {
+          const shown = messages.slice(start, end).map((message, offset) => (
+            <Message
+              key={start + offset}
+              message={message}
+              chatId={chatId}
+              question={[...messages.slice(0, start + offset)].reverse().find((m) => m.role === "user")?.text ?? ""}
+              onCite={setCited}
+            />
+          ));
+          if (end - start < 2) return shown;
+          const latest = friendlyToolText(messages[end - 1].text);
+          return (
+            <details key={`tools-${start}`} className="tool-group">
+              <summary>
+                Used {end - start} tools <span className="tool-group-latest">· {latest}</span>
+              </summary>
+              {shown}
+            </details>
+          );
+        })}
         {loading && WAITING_AFTER.includes(messages[messages.length - 1]?.role) && (
           <div className="message assistant thinking" aria-label="Thinking">
             <span />
@@ -67,6 +79,19 @@ export default function MessageList({ messages, chatId, loading, onExample, list
       {cited && <CitationPanel source={cited} onClose={() => setCited(null)} />}
     </>
   );
+}
+
+// Splits the messages into runs: each run of tool calls in a row is one run, every other message is its own.
+function toolRuns(messages: ChatMessage[]) {
+  const runs: { start: number; end: number }[] = [];
+  let i = 0;
+  while (i < messages.length) {
+    let end = i + 1;
+    if (messages[i].role === "tool") while (messages[end]?.role === "tool") end++;
+    runs.push({ start: i, end });
+    i = end;
+  }
+  return runs;
 }
 
 function Message({

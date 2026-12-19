@@ -2602,3 +2602,34 @@ button.ghost.panel-close {
   color: var(--error);
   font-size: var(--text-sm);
 }
+
+.tool-group {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.tool-group > summary {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.tool-group > summary:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+.tool-group-latest {
+  font-family: var(--font-mono);
+}
+
+.tool-group[open] > .message.tool {
+  margin-left: 14px;
+}

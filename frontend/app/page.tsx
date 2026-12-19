@@ -16,6 +16,7 @@ import { Selection, Turn } from "./Inspector";
 import MessageList from "./MessageList";
 import PickList from "./PickList";
 import Sidebar from "./Sidebar";
+import Icon from "./Icon";
 import StatusLine from "./StatusLine";
 import { MAX_IMAGES, shrinkImage } from "./images";
 import { Approval, AttachedDocument, ChatMessage, ChatSummary, Citations, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
@@ -933,16 +934,7 @@ export default function ChatPage() {
               aria-label={canAttachDocuments ? "Attach images or documents" : "Attach images"}
               title={attachTitle(canSeeImages, canAttachDocuments)}
             >
-              <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
-                <path
-                  d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.3 3.3 0 014.7 4.7l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <Icon name="attach" size={17} />
             </button>
             <button
               type="button"
@@ -972,16 +964,7 @@ export default function ChatPage() {
             ) : (
               // Never disabled, so Enter works for /inspect during e.g. /compact; "busy" only dims it.
               <button type="submit" className={`send-button ${loading || (!input.trim() && !attachments.length) ? "busy" : ""}`} aria-label="Send">
-                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                  <path
-                    d="M12 19V5M5 12l7-7 7 7"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <Icon name="send" size={18} strokeWidth={2.2} />
               </button>
             )}
           </div>

@@ -1,3 +1,4 @@
+import Icon from "./Icon";
 import { ChatSummary } from "./types";
 
 type Props = {
@@ -73,7 +74,7 @@ function ChatRow({ chat, active, disabled, onOpen, onPin, onDelete }: RowProps) 
         aria-label={`${chat.pinned ? "Unpin" : "Pin"} "${chat.title}"`}
         title={chat.pinned ? "Unpin chat" : "Pin chat"}
       >
-        <Icon path="M9 4h6l-1 6 3 3H7l3-3-1-6M12 13v7" />
+        <Icon name="pin" size={15} />
       </button>
       <button
         type="button"
@@ -83,16 +84,8 @@ function ChatRow({ chat, active, disabled, onOpen, onPin, onDelete }: RowProps) 
         aria-label={`Delete "${chat.title}"`}
         title="Delete chat"
       >
-        <Icon path="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+        <Icon name="trash" size={15} />
       </button>
     </li>
-  );
-}
-
-function Icon({ path }: { path: string }) {
-  return (
-    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-      <path d={path} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }

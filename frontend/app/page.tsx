@@ -67,6 +67,7 @@ export default function ChatPage() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const { toasts, show: toast } = useToasts();
   const [inspectError, setInspectError] = useState("");
+  const [serverDown, setServerDown] = useState(false);
   const [memoryVersion, setMemoryVersion] = useState(0); // goes up when a reply changed memory
   const [turns, setTurns] = useState<Turn[] | null>(null); // null = not loaded yet
   const [selected, setSelected] = useState<Selection | null>(null); // null = follow the newest call
@@ -246,10 +247,21 @@ export default function ChatPage() {
     setMessages((prev) => [...prev, { role, text: "", tasks, job }]);
   }
 
+  // For the timers: null when the request fails; a failure that means the server is down shows the banner.
+  async function poll(url: string) {
+    try {
+      const response = await fetch(url);
+      setServerDown(response.status >= 500);
+      return response.ok ? response.json() : null;
+    } catch {
+      setServerDown(true);
+      return null;
+    }
+  }
+
   async function checkJobs() {
-    const response = await fetch(`/jobs?session_id=${sessionId}`);
-    if (!response.ok) return;
-    const jobs: Job[] = await response.json();
+    const jobs: Job[] | null = await poll(`/jobs?session_id=${sessionId}`);
+    if (!jobs) return;
     setMessages((prev) =>
       prev.map((m) => {
         const job = jobs.find((j) => j.id === m.job);
@@ -266,8 +278,7 @@ export default function ChatPage() {
   }
 
   async function checkMemory(pending: { session: string; turn: number; since: number }) {
-    const response = await fetch(`/memory/changes?session_id=${pending.session}&turn=${pending.turn}`);
-    const result = response.ok ? await response.json() : { done: true, changes: [] };
+    const result = (await poll(`/memory/changes?session_id=${pending.session}&turn=${pending.turn}`)) ?? { done: true, changes: [] };
     if (!result.done && Date.now() - pending.since < 60_000) return;
     setMemoryPending(null);
     if (!result.changes.length) return;
@@ -276,9 +287,8 @@ export default function ChatPage() {
   }
 
   async function checkApprovals() {
-    const response = await fetch(`/approvals?session_id=${sessionId}`);
-    if (!response.ok) return;
-    const waiting: Approval[] = await response.json();
+    const waiting: Approval[] | null = await poll(`/approvals?session_id=${sessionId}`);
+    if (!waiting) return;
     setApprovals(waiting.filter((approval) => !answered.current.has(approval.id)));
   }
 
@@ -730,6 +740,7 @@ export default function ChatPage() {
       return () => clearInterval(timer);
     }
     setApprovals([]);
+    setServerDown(false); // nothing checks any more, so the banner can't tell when the server is back
   }, [loading, jobsPending, sessionId]);
 
   // One at a time, only between replies: never mid-reply.
@@ -830,6 +841,11 @@ export default function ChatPage() {
           onNewChat={clearChat}
           onOpen={openPanelByName}
         />
+        {serverDown && (
+          <div className="server-down" role="alert">
+            Can't reach the Forgeline server. Retrying…
+          </div>
+        )}
 
         <InspectPanel
           open={inspectOpen}

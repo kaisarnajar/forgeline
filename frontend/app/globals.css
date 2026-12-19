@@ -2553,3 +2553,12 @@ button.ghost.panel-close {
   background: var(--error-bg);
   color: var(--error);
 }
+
+.server-down {
+  padding: 8px 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border));
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: var(--text-sm);
+  text-align: center;
+}

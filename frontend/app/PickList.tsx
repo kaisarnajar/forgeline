@@ -18,11 +18,13 @@ export default function PickList<T>({ items, highlighted, onPick, onHighlight, l
   }, [highlighted]);
 
   return (
-    <ul className="command-suggestions" ref={listRef}>
+    <ul className="command-suggestions" ref={listRef} role="listbox">
       {items.map((item, i) => (
-        <li key={i}>
+        <li key={i} role="none">
           <button
             type="button"
+            role="option"
+            aria-selected={i === highlighted}
             className={i === highlighted ? "active" : ""}
             ref={i === highlighted ? active : null}
             onClick={() => onPick(item)}

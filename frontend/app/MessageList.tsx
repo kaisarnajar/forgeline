@@ -1,4 +1,4 @@
-import { Ref, useState } from "react";
+import { Ref, useEffect, useRef, useState } from "react";
 import CitationPanel from "./CitationPanel";
 import { friendlyToolText } from "./api";
 import Icon from "./Icon";
@@ -27,6 +27,18 @@ type Props = {
 
 export default function MessageList({ messages, chatId, loading, onExample, listRef, onScroll }: Props) {
   const [cited, setCited] = useState<CitationSource | null>(null);
+  const [announced, setAnnounced] = useState("");
+  const wasLoading = useRef(false);
+
+  // Streamed text would be read out piece by piece, so the finished reply is announced once instead.
+  useEffect(() => {
+    if (wasLoading.current && !loading) {
+      const reply = messages.findLast((m) => m.role === "assistant");
+      setAnnounced(reply?.text ? `Forgeline replied: ${reply.text}` : "Forgeline finished.");
+    }
+    wasLoading.current = loading;
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <>
       <main id="messages" ref={listRef} onScroll={onScroll}>
@@ -71,13 +83,16 @@ export default function MessageList({ messages, chatId, loading, onExample, list
           );
         })}
         {loading && WAITING_AFTER.includes(messages[messages.length - 1]?.role) && (
-          <div className="message assistant thinking" aria-label="Thinking">
+          <div className="message assistant thinking" role="status" aria-label="Thinking">
             <span />
             <span />
             <span />
           </div>
         )}
       </main>
+      <p className="sr-only" aria-live="polite">
+        {announced}
+      </p>
       {cited && <CitationPanel source={cited} onClose={() => setCited(null)} />}
     </>
   );
@@ -119,7 +134,7 @@ function Message({
   onCite: (source: CitationSource) => void;
 }) {
   return (
-    <div className={`message ${message.role}`}>
+    <div className={`message ${message.role}`} role={message.role === "error" ? "alert" : undefined}>
       {message.images && message.images.length > 0 && (
         <div className="message-images">
           {message.images.map((url, i) => (

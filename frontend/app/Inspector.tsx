@@ -587,6 +587,8 @@ export default function Inspector({
                   key={name}
                   type="button"
                   role="tab"
+                  id={`inspect-tab-${name}`}
+                  aria-controls="inspect-tabpanel"
                   aria-selected={tab === name}
                   className={tab === name ? "active" : ""}
                   onClick={() => setTab(name)}
@@ -595,12 +597,14 @@ export default function Inspector({
                 </button>
               ))}
             </div>
-            {/* key: a fresh tree per call, so folds don't carry over between calls */}
-            <JsonTree
-              key={`${current.turn}-${current.step}-${tab}`}
-              name={tab}
-              value={tab === "request" ? step.request : step.response}
-            />
+            <div id="inspect-tabpanel" role="tabpanel" aria-labelledby={`inspect-tab-${tab}`}>
+              {/* key: a fresh tree per call, so folds don't carry over between calls */}
+              <JsonTree
+                key={`${current.turn}-${current.step}-${tab}`}
+                name={tab}
+                value={tab === "request" ? step.request : step.response}
+              />
+            </div>
           </>
         )}
       </div>

@@ -93,7 +93,14 @@ type RowProps = Omit<Props, "open" | "onClose" | "chats" | "activeId" | "onNew">
 function ChatRow({ chat, active, disabled, onOpen, onPin, onDelete }: RowProps) {
   return (
     <li className={active ? "active" : ""}>
-      <button type="button" className="chat-open" onClick={() => onOpen(chat.id)} disabled={disabled} title={chat.title}>
+      <button
+        type="button"
+        className="chat-open"
+        onClick={() => onOpen(chat.id)}
+        disabled={disabled}
+        title={chat.title}
+        aria-current={active ? "page" : undefined}
+      >
         {chat.title}
       </button>
       <button

@@ -26,7 +26,7 @@ function JsonValue({ value }: { value: unknown }) {
   }
   if (cut(value) === value) return <span className="json-string">&quot;{value}&quot;</span>;
   return (
-    <button type="button" className="json-string json-long" onClick={() => setFull(!full)}>
+    <button type="button" className="json-string json-long" onClick={() => setFull(!full)} aria-expanded={full}>
       &quot;{full ? value : cut(value)}&quot;
       {!full && <span className="json-hint"> ({value.length.toLocaleString()} chars)</span>}
     </button>
@@ -46,7 +46,7 @@ function JsonNode({ name, value }: { name: string; value: unknown }) {
   const entries = Object.entries(value);
   return (
     <div>
-      <button type="button" className="json-row json-toggle" onClick={() => setOpen(!open)}>
+      <button type="button" className="json-row json-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="json-arrow">{open ? "▾" : "▸"}</span>
         {key} <span className="json-hint">{open && !Array.isArray(value) ? "" : preview(value)}</span>
       </button>

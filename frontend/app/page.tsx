@@ -998,6 +998,7 @@ export default function ChatPage() {
             <div className={`composer-input ${nextPrompt && !input ? "has-suggestion" : ""}`}>
               <textarea
                 id="chat-input"
+                aria-label="Message"
                 ref={inputRef}
                 rows={1}
                 value={input}

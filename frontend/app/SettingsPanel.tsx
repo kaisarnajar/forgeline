@@ -3,6 +3,7 @@ import { errorText, postJson } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import Panel from "./Panel";
 import { ErrorNotice, Loading } from "./LoadState";
+import McpCards, { McpServer } from "./McpCards";
 
 type SettingRow = {
   key: string;
@@ -17,7 +18,7 @@ type SettingRow = {
   value: string | number | boolean; // an API key comes masked, like "sk-…a1b2"
 };
 
-type ConfigFile = { file: string; config: string; status: string };
+type ConfigFile = { file: string; config: string; status: string; servers?: McpServer[] };
 
 export type SettingsData = {
   settings: SettingRow[];
@@ -293,7 +294,7 @@ function ConfigEditor({ title, file, text, onText, notice, busy, actions }: Edit
       <h3>
         {title} <span className="settings-source">{file.file}</span>
       </h3>
-      <pre className="settings-status">{file.status}</pre>
+      {file.servers?.length ? <McpCards servers={file.servers} /> : <pre className="settings-status">{file.status}</pre>}
       <textarea
         className="settings-config"
         value={text}

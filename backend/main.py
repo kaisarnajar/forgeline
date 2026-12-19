@@ -517,7 +517,7 @@ def worktrees() -> dict:
 
 @app.get("/mcp")
 def mcp_servers() -> dict:
-    return {"text": mcp_client.status_text()}
+    return {"text": mcp_client.status_text(), "servers": mcp_client.status_list()}
 
 
 @app.get("/hooks")
@@ -609,7 +609,7 @@ def settings_page() -> dict:
         "models": models,
         "images": bool(images.reader()),  # whether some model here can read images
         "mcp": {"file": mcp_client.CONFIG_FILE.name, "config": config_file(mcp_client.CONFIG_FILE),
-                "status": mcp_client.status_text()},
+                "status": mcp_client.status_text(), "servers": mcp_client.status_list()},
         "hooks": {"file": hooks.CONFIG_FILE.name, "config": config_file(hooks.CONFIG_FILE),
                   "status": hooks.status_text()},
         "skills": {"status": skills.status_text()},

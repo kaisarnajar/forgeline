@@ -234,6 +234,23 @@ def status_text() -> str:
     return "\n".join(lines)
 
 
+def status_list() -> list[dict]:
+    """The same as status_text, one dict per server, for the Settings cards."""
+    return [
+        {
+            "name": server.name,
+            "status": server.status,
+            "error": server.error,
+            "transport": "HTTP" if server.config.get("url") else "stdio",
+            "trusted": bool(server.config.get("trust")),
+            "deferred": bool(server.config.get("defer", True)),
+            "tools": [name for name, _ in server.tools],
+            "dropped": server.dropped,
+        }
+        for server in servers
+    ]
+
+
 def reset() -> None:
     """Disconnect every server and forget them, so connect() can start over (Reconnect)."""
     global config_error

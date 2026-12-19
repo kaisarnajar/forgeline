@@ -2,9 +2,7 @@
 
 # Forgeline
 
-**A local-first AI coding agent that remembers, researches, and shows its work.**
-
-[![GitHub](https://img.shields.io/badge/GitHub-kaisarnajar-2b2521?logo=github)](https://github.com/kaisarnajar) [![Get in touch](https://img.shields.io/badge/Get_in_touch-open_an_issue-ea580c)](https://github.com/kaisarnajar/forgeline/issues)
+**An AI coding agent that remembers, researches, and shows its work.**
 
 FastAPI · Next.js · PostgreSQL + pgvector · Ollama or any OpenAI-compatible API
 

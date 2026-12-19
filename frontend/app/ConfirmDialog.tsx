@@ -41,10 +41,11 @@ export default function ConfirmDialog({ open, title, message, confirmLabel, dang
           </label>
         )}
         <div className="confirm-buttons">
-          <button type="button" className="ghost" onClick={onCancel}>
+          {/* A dangerous action doesn't take focus, so Enter can't confirm it by accident. */}
+          <button type="button" className="ghost" onClick={onCancel} autoFocus={danger}>
             Cancel
           </button>
-          <button type="button" className={danger ? "danger" : ""} onClick={onConfirm} autoFocus>
+          <button type="button" className={danger ? "danger" : ""} onClick={onConfirm} autoFocus={!danger}>
             {confirmLabel}
           </button>
         </div>

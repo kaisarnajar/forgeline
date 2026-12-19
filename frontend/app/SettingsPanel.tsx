@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText, postJson } from "./api";
+import ConfirmDialog from "./ConfirmDialog";
 import Panel from "./Panel";
 
 type SettingRow = {
@@ -44,6 +45,7 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
   const [hooksText, setHooksText] = useState("");
   const [fileNotice, setFileNotice] = useState<{ mcp?: string; hooks?: string }>({});
   const [busy, setBusy] = useState(""); // what is being saved: "settings", "mcp", "reconnect" or "hooks"
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -106,10 +108,30 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
 
   const sections = data ? [...new Set(data.settings.map((row) => row.section))] : [];
   const changed = Object.keys(draft).length > 0;
+  const unsaved = changed || (data !== null && (mcpText !== data.mcp.config || hooksText !== data.hooks.config));
+
+  function requestClose() {
+    if (unsaved) setConfirmDiscard(true);
+    else onClose();
+  }
 
   return (
     <>
-      <Panel open={open} title="Settings" onClose={onClose}>
+      {/* Before the panel, so it closes first and the panel can return focus to the Settings button. */}
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="Discard changes?"
+        message="Your unsaved changes in Settings will be lost."
+        confirmLabel="Discard"
+        danger
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          onClose();
+        }}
+        onCancel={() => setConfirmDiscard(false)}
+      />
+
+      <Panel open={open} title="Settings" onClose={requestClose}>
         {!data ? (
           <p>{notice || "Loading..."}</p>
         ) : (
@@ -163,6 +185,7 @@ export default function SettingsPanel({ open, onClose, onSaved }: Props) {
           </div>
         )}
       </Panel>
+
     </>
   );
 }

@@ -2,27 +2,29 @@
   color-scheme: light dark;
   --column: 800px;
   --panel-width: 760px;
-  --bg: #ffffff;
-  --text: #18181b;
-  --muted: #f4f4f5;
-  --sidebar-bg: #fafafa;
-  --accent: #4f46e5;
-  --brand-gradient: linear-gradient(135deg, #4f46e5, #9333ea);
+  /* Forge: warm paper, an ember accent and a dark sidebar. */
+  --bg: #fffbf5;
+  --surface: #f8f2e9;
+  --text: #292524;
+  --muted: #f3ece2;
+  --sidebar-bg: #1f1b18;
+  --accent: #c2410c;
+  --brand-gradient: linear-gradient(135deg, #f97316, #c2410c);
   --error: #dc2626;
-  --border: #e4e4e7;
-  --text-subtle: #71717a;
-  --user-bg: #eef0ff;
-  --user-text: #1e1b4b;
+  --border: #e9dfd1;
+  --text-subtle: #78716c;
+  --user-bg: #fdead6;
+  --user-text: #7c2d12;
   --error-bg: #fef2f2;
-  --code-bg: #f8f8fa;
-  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.05);
-  --shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 6px 20px rgba(24, 24, 27, 0.06);
+  --code-bg: #f5eee4;
+  --shadow-sm: 0 1px 2px rgba(68, 40, 20, 0.06);
+  --shadow: 0 1px 2px rgba(68, 40, 20, 0.05), 0 6px 20px rgba(68, 40, 20, 0.07);
   --on-accent: #ffffff;
-  --warning: #c2410c;
-  --warning-bg: #fff7ed;
-  --backdrop: rgba(15, 15, 20, 0.3);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --warning: #b45309;
+  --warning-bg: #fffbeb;
+  --backdrop: rgba(41, 37, 36, 0.35);
+  --shadow-md: 0 4px 16px rgba(68, 40, 20, 0.12);
+  --shadow-lg: 0 24px 64px rgba(68, 40, 20, 0.2), 0 2px 8px rgba(68, 40, 20, 0.08);
   --text-2xs: 0.7rem;
   --text-xs: 0.78rem;
   --text-sm: 0.875rem;
@@ -1486,6 +1488,14 @@ button:disabled {
   overflow-y: auto;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
+  /* The sidebar stays dark in both modes, so its children get dark values. */
+  --bg: #2b2521;
+  --text: #f5efe6;
+  --text-subtle: #a39a91;
+  --border: #3a322c;
+  --accent: #fb923c;
+  --error: #f87171;
+  --shadow-sm: none;
 }
 
 .sidebar-new {
@@ -1826,7 +1836,7 @@ button.danger {
   min-height: 0;
   overflow-y: auto;
   padding: 18px 22px 22px;
-  background: var(--sidebar-bg);
+  background: var(--surface);
 }
 
 .settings-body > .settings-help,

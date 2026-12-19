@@ -116,7 +116,8 @@ export function errorText(error: unknown) {
 
 export async function listChats() {
   const response = await fetch("/chats");
-  return response.ok ? response.json() : [];
+  if (!response.ok) throw new Error(`Couldn't load your chats (${response.status}).`);
+  return response.json();
 }
 
 export async function loadChat(id: string): Promise<ChatMessage[]> {
@@ -135,15 +136,17 @@ export async function saveChat(id: string, messages: ChatMessage[]) {
 }
 
 export async function pinChat(id: string, pinned: boolean) {
-  await fetch(`/chats/${id}/pin`, {
+  const response = await fetch(`/chats/${id}/pin`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ pinned }),
   });
+  if (!response.ok) throw new Error(`Pinning failed (${response.status}).`);
 }
 
 // forget: also delete the memories first learned in this chat; returns how many went.
 export async function deleteChat(id: string, forget = false): Promise<number> {
   const response = await fetch(`/chats/${id}${forget ? "?forget=true" : ""}`, { method: "DELETE" });
+  if (!response.ok) throw new Error(`Deleting failed (${response.status}).`);
   return (await response.json()).forgotten ?? 0;
 }

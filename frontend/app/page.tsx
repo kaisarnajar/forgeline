@@ -179,7 +179,9 @@ export default function ChatPage() {
 
   // The backend ends the reply; the browser stops listening right away rather than wait.
   function stopReply() {
-    postJson("/stop", { session_id: sessionId }).catch(() => {});
+    postJson("/stop", { session_id: sessionId }).catch((error) =>
+      toast(`The server may still be working on that reply. ${errorText(error)}`, "error"),
+    );
     replyAbort.current?.abort();
   }
 
@@ -377,7 +379,11 @@ export default function ChatPage() {
   }
 
   async function refreshChats() {
-    setChats(await listChats());
+    try {
+      setChats(await listChats());
+    } catch (error) {
+      toast(errorText(error), "error");
+    }
   }
 
   async function openChat(id: string) {
@@ -390,13 +396,22 @@ export default function ChatPage() {
   }
 
   async function togglePin(chat: ChatSummary) {
-    await pinChat(chat.id, !chat.pinned);
-    refreshChats();
+    try {
+      await pinChat(chat.id, !chat.pinned);
+      refreshChats();
+    } catch (error) {
+      toast(`Couldn't pin that chat. ${errorText(error)}`, "error");
+    }
   }
 
   async function removeChat(chat: ChatSummary) {
     setToDelete(null);
-    const forgotten = await deleteChat(chat.id, forgetToo);
+    let forgotten = 0;
+    try {
+      forgotten = await deleteChat(chat.id, forgetToo);
+    } catch (error) {
+      return toast(`Couldn't delete that chat. ${errorText(error)}`, "error");
+    }
     if (chat.id === sessionId) showChat(crypto.randomUUID(), []);
     refreshChats();
     if (forgetToo) {
@@ -408,7 +423,11 @@ export default function ChatPage() {
   async function removeAllChats() {
     setDeleteAllOpen(false);
     let forgotten = 0;
-    for (const chat of chats) forgotten += await deleteChat(chat.id, forgetToo);
+    try {
+      for (const chat of chats) forgotten += await deleteChat(chat.id, forgetToo);
+    } catch (error) {
+      toast(`Couldn't delete every chat. ${errorText(error)}`, "error");
+    }
     showChat(crypto.randomUUID(), []);
     refreshChats();
     if (forgetToo) {
@@ -518,9 +537,14 @@ export default function ChatPage() {
   }
 
   async function openModelPicker() {
-    const response = await fetch("/models");
-    const data = await response.json();
-    if (!response.ok) return addMessage("error", `Error: ${data.detail}`);
+    let data;
+    try {
+      const response = await fetch("/models");
+      data = await response.json();
+      if (!response.ok) throw new Error(data.detail);
+    } catch (error) {
+      return addMessage("error", errorText(error));
+    }
     setModelList(data);
     setCurrentModel(data.current);
     setModelHighlighted(Math.max(0, data.models.indexOf(data.current)));
@@ -659,8 +683,11 @@ export default function ChatPage() {
     // New chats start with approval mode as the settings say.
     fetch("/settings")
       .then((response) => (response.ok ? response.json() : null))
-      .then((data) => data && applySettings(data))
-      .catch(() => {});
+      .then((data) => {
+        if (!data) throw new Error("the backend answered with an error");
+        applySettings(data);
+      })
+      .catch((error) => toast(`Couldn't load settings, so approval mode may not match them. ${errorText(error)}`, "error"));
   }, []);
 
   // After settings are loaded or saved: the header's model, and approval mode for this chat.

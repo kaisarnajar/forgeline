@@ -1,6 +1,15 @@
-import { useState } from "react";
+import { CSSProperties, KeyboardEvent, PointerEvent, useEffect, useState } from "react";
 import Icon from "./Icon";
 import { ChatSummary } from "./types";
+
+const WIDTH_KEY = "forgeline.sidebarWidth";
+const DEFAULT_WIDTH = 260;
+const MIN_WIDTH = 200;
+const MAX_WIDTH = 420;
+
+function clampWidth(width: number) {
+  return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(width)));
+}
 
 type Props = {
   open: boolean; // as a drawer, on narrow screens
@@ -28,6 +37,33 @@ function dateGroup(updated: string, now: Date) {
 
 export default function Sidebar({ open, onClose, chats, activeId, disabled, onNew, onOpen, onPin, onDelete }: Props) {
   const [query, setQuery] = useState("");
+  const [width, setWidth] = useState(DEFAULT_WIDTH);
+
+  // Read after the first render, so the server's HTML and the browser's first render match.
+  useEffect(() => {
+    const saved = Number(localStorage.getItem(WIDTH_KEY));
+    if (saved) setWidth(clampWidth(saved));
+  }, []);
+
+  function changeWidth(next: number) {
+    const clamped = clampWidth(next);
+    setWidth(clamped);
+    localStorage.setItem(WIDTH_KEY, String(clamped));
+  }
+
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function drag(event: PointerEvent<HTMLDivElement>) {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) changeWidth(event.clientX);
+  }
+
+  function resizeWithKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "ArrowLeft") changeWidth(width - 20);
+    if (event.key === "ArrowRight") changeWidth(width + 20);
+  }
+
   const shown = chats.filter((chat) => chat.title.toLowerCase().includes(query.trim().toLowerCase()));
   const pinned = shown.filter((chat) => chat.pinned);
   const groups = new Map<string, ChatSummary[]>();
@@ -55,7 +91,10 @@ export default function Sidebar({ open, onClose, chats, activeId, disabled, onNe
   return (
     <>
       {open && <div className="sidebar-backdrop" onClick={onClose} />}
-      <aside className={`sidebar${open ? " open" : ""}`}>
+      <aside
+        className={`sidebar${open ? " open" : ""}`}
+        style={{ "--sidebar-width": `${width}px` } as CSSProperties} // the dragged width can't be a class
+      >
         <button type="button" className="sidebar-new" onClick={onNew} disabled={disabled}>
           + New chat
         </button>
@@ -84,6 +123,21 @@ export default function Sidebar({ open, onClose, chats, activeId, disabled, onNe
         {chats.length === 0 && <p className="sidebar-empty">Your chats will show up here.</p>}
         {chats.length > 0 && shown.length === 0 && <p className="sidebar-empty">No chat titles match.</p>}
       </aside>
+      <div
+        className="sidebar-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        aria-valuenow={width}
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={MAX_WIDTH}
+        tabIndex={0}
+        title="Drag to resize · double-click to reset"
+        onPointerDown={startDrag}
+        onPointerMove={drag}
+        onDoubleClick={() => changeWidth(DEFAULT_WIDTH)}
+        onKeyDown={resizeWithKeys}
+      />
     </>
   );
 }

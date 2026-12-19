@@ -4,6 +4,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import Panel from "./Panel";
 import { ErrorNotice, Loading } from "./LoadState";
 import McpCards, { McpServer } from "./McpCards";
+import { Theme, saveTheme, savedTheme } from "./theme";
 
 type SettingRow = {
   key: string;
@@ -42,6 +43,7 @@ const SOURCES = { "settings.json": "saved here", environment: "from the environm
 
 export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDeleteAllChats }: Props) {
   const [data, setData] = useState<SettingsData | null>(null);
+  const [theme, setTheme] = useState<Theme>("system");
   const [draft, setDraft] = useState<Record<string, string | number | boolean>>({}); // edited, not saved yet
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
@@ -57,6 +59,7 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
     setErrors({});
     setNotice("");
     setFileNotice({});
+    setTheme(savedTheme());
     load();
   }, [open]);
 
@@ -149,12 +152,32 @@ export default function SettingsPanel({ open, onClose, onSaved, chatCount, onDel
         ) : (
           <div className="settings-body">
             <nav className="settings-nav" aria-label="Settings sections">
-              {[...sections, "MCP servers", "Hooks", "Data"].map((section) => (
+              {["Appearance", ...sections, "MCP servers", "Hooks", "Data"].map((section) => (
                 <button key={section} type="button" className="ghost" onClick={() => scrollToSection(section)}>
                   {section}
                 </button>
               ))}
             </nav>
+            <section id={sectionId("Appearance")} className="settings-section">
+              <h3>Appearance</h3>
+              <div className="settings-field">
+                <label htmlFor="setting-theme">Theme</label>
+                <select
+                  id="setting-theme"
+                  value={theme}
+                  onChange={(e) => {
+                    const next = e.target.value as Theme;
+                    setTheme(next);
+                    saveTheme(next);
+                  }}
+                >
+                  <option value="system">System</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+                <p className="settings-help">Applies at once and is saved in this browser. System follows your computer.</p>
+              </div>
+            </section>
             {sections.map((section) => (
               <section key={section} id={sectionId(section)} className="settings-section">
                 <h3>{section}</h3>

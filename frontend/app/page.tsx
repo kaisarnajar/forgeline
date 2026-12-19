@@ -18,6 +18,7 @@ import PickList from "./PickList";
 import Sidebar from "./Sidebar";
 import Icon from "./Icon";
 import StatusLine from "./StatusLine";
+import { followSystemTheme } from "./theme";
 import Toasts, { useToasts } from "./Toasts";
 import { MAX_IMAGES, shrinkImage } from "./images";
 import { Approval, AttachedDocument, ChatMessage, ChatSummary, Citations, Job, ModelList, Task, TokenBreakdown, Usage } from "./types";
@@ -682,6 +683,8 @@ export default function ChatPage() {
   }, []);
 
   useEffect(() => localStorage.setItem(OPEN_CHAT_KEY, sessionId), [sessionId]);
+
+  useEffect(followSystemTheme, []);
 
   // If the backend can't list models, the model stays hidden.
   useEffect(() => {

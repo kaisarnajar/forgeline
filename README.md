@@ -1,5 +1,3 @@
-<div align="center">
-
 # Forgeline
 
 **An AI coding agent that remembers, researches, and shows its work.**
@@ -7,8 +5,6 @@
 FastAPI · Next.js · PostgreSQL + pgvector · Ollama or any OpenAI-compatible API
 
 <img src="docs/screenshots/chat.png" alt="Forgeline planning a task, writing code and running its tests" width="900" />
-
-</div>
 
 ## What is Forgeline?
 

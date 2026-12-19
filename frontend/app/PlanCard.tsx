@@ -18,7 +18,9 @@ export default function PlanCard({ title, tasks }: { title: string; tasks: Task[
       <ol className="plan-tasks">
         {tasks.map((task, i) => (
           <li key={i} className={`plan-task ${task.status}`}>
-            <span className="plan-icon">{task.status === "done" ? "✓" : task.status === "failed" ? "✕" : ""}</span>
+            <span className="plan-icon" title={task.status} aria-label={task.status}>
+              {task.status === "done" ? "✓" : task.status === "failed" ? "✕" : ""}
+            </span>
             <span>{withInlineCode(task.text)}</span>
           </li>
         ))}

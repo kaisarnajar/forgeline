@@ -53,7 +53,7 @@ export default function IndexLog({ open }: { open: boolean }) {
             <li key={i}>
               <details>
                 <summary>
-                  <span className={`index-log-dot ${entry.status}`} />
+                  <span className={`index-log-dot ${entry.status}`} title={entry.status} aria-hidden />
                   <span className="index-log-path">{entry.path}</span>
                   <span className="index-log-meta">{summaryText(entry)}</span>
                 </summary>

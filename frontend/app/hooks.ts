@@ -23,6 +23,11 @@ export function useDismiss(open: boolean, onClose: () => void, isInside?: (targe
   }, [open]);
 }
 
+// For scrolls started from code, which the reduced-motion CSS rule doesn't reach.
+export function scrollBehavior(): ScrollBehavior {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
 // Small, so even a short scroll up stops the auto-scroll.
 const AT_BOTTOM_PX = 16;
 
@@ -52,7 +57,7 @@ export function useAutoScroll<T extends HTMLElement>(content: unknown[]) {
 
   function jumpToLatest() {
     followAgain();
-    ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: "smooth" });
+    ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: scrollBehavior() });
   }
 
   return { ref, onScroll, followAgain, scrolledUp, jumpToLatest };

@@ -223,18 +223,16 @@ button.ghost:hover {
 }
 
 /* Skip the animations for people who turned off motion in their OS (the spinner stays). */
+/* Every animation and transition, including ones added later. */
 @media (prefers-reduced-motion: reduce) {
-  .token-panel,
-  .plan-task,
-  .plan-icon,
-  button {
-    transition: none;
-  }
-
-  .message,
-  .plan-task.done .plan-icon,
-  .plan-task.failed .plan-icon {
-    animation: none;
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

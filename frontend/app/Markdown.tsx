@@ -104,8 +104,19 @@ export default function Markdown({
                 </button>
               );
             }
-            if (href === "#bad") return <span className="citation bad">[{children}]</span>;
-            if (href === "#bad-place") return <span className="citation bad">{children}</span>;
+            if (href === "#bad")
+              return (
+                <span className="citation bad" title="No source with this number">
+                  [{children}]<sup> ?</sup>
+                </span>
+              );
+            if (href === "#bad-place")
+              return (
+                <span className="citation bad" title="Not found in the sources">
+                  {children}
+                  <sup> ?</sup>
+                </span>
+              );
             return (
               <a href={href} target="_blank" rel="noreferrer">
                 {children}

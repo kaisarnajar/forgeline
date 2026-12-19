@@ -7,7 +7,10 @@ type Props = {
 export default function StatTile({ value, label, warn }: Props) {
   return (
     <div className={`stat-tile ${warn ? "warn" : ""}`}>
-      <strong>{value}</strong>
+      <strong>
+        {warn && <span aria-label="Warning">⚠ </span>}
+        {value}
+      </strong>
       <span>{label}</span>
     </div>
   );

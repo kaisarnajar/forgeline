@@ -3,6 +3,7 @@ import { errorText, postJson } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import Panel from "./Panel";
 import { ErrorNotice, Loading } from "./LoadState";
+import { scrollBehavior } from "./hooks";
 import McpCards, { McpServer } from "./McpCards";
 import { Theme, saveTheme, savedTheme } from "./theme";
 
@@ -308,7 +309,7 @@ function sectionId(section: string) {
 }
 
 function scrollToSection(section: string) {
-  document.getElementById(sectionId(section))?.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById(sectionId(section))?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
 }
 
 function ConfigEditor({ title, file, text, onText, notice, busy, actions }: EditorProps) {

@@ -947,11 +947,13 @@ export default function ChatPage() {
           {documentChips.length > 0 && (
             <div className="document-chips">
               {documentChips.map((chip) => (
-                <div key={chip.id} className={`document-chip ${chip.failed ? "failed" : ""}`} title={chip.path}>
-                  <span className="document-name">{chip.name}</span> · {chip.status}
+                <div key={chip.id} className={`document-chip ${chip.failed ? "failed" : ""}`} title={chip.path ?? chip.name}>
+                  <span className="document-name">{chip.name}</span>
+                  <span className="document-status">· {chip.status}</span>
                   <button
                     type="button"
-                    aria-label={`Hide ${chip.name}`}
+                    aria-label={`Remove ${chip.name}`}
+                    title="Remove"
                     onClick={() => removeChip(chip)}
                   >
                     ✕

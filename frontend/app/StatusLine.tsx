@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { useDismiss } from "./hooks";
 import { TokenBreakdown, Usage } from "./types";
 
-// Parts that also appear in Inspect use the same color there (globals.css, .part-*).
+// Parts that also appear in Inspect use the same color there (.part-*).
 const PART_CLASSES: Record<string, string> = {
   "System prompt": "part-system",
   "Tool definitions": "part-tools",

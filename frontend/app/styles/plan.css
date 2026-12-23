@@ -1,0 +1,107 @@
+.message.plan,
+.message.agents {
+  align-self: stretch;
+  max-width: 100%;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.plan-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.plan-title span {
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+}
+
+.plan-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plan-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  color: var(--text-subtle);
+  transition: color 0.4s ease, background-color 0.4s ease;
+}
+
+/* The running step: a soft highlight that fades between steps (no bold, so lines don't jump). */
+.plan-task.running {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--text);
+}
+
+.plan-task.done {
+  color: var(--text);
+}
+
+.plan-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  box-sizing: border-box;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  flex-shrink: 0;
+  transition: border-color 0.4s ease, background-color 0.4s ease;
+}
+
+.plan-task.running .plan-icon {
+  border-color: var(--accent);
+  border-top-color: transparent;
+  animation: spin 1.4s linear infinite;
+}
+
+.plan-task.done .plan-icon,
+.plan-task.failed .plan-icon {
+  color: var(--on-accent);
+  animation: pop 0.35s ease-out;
+}
+
+.plan-task.done .plan-icon {
+  border-color: var(--response);
+  background: var(--response);
+}
+
+.plan-task.failed .plan-icon {
+  border-color: var(--error);
+  background: var(--error);
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.plan-task code,
+.message.section code {
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}

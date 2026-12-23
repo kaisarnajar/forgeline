@@ -1,0 +1,109 @@
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.header-buttons {
+  display: flex;
+  flex-shrink: 0; /* the brand gives way first, so buttons never cover it */
+  gap: 4px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-right: 12px;
+  overflow: hidden;
+}
+
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+  background: var(--brand-gradient);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--on-accent);
+  font-weight: 700;
+  font-size: var(--text-base);
+  flex-shrink: 0;
+}
+
+.brand-mark.large {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-lg);
+  font-size: var(--text-xl);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.model-badge {
+  max-width: 220px;
+  overflow: hidden;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.model-badge:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  color: var(--text);
+  filter: none;
+}
+
+button.ghost.header-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+button.ghost.header-button.active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  color: var(--accent);
+}
+
+/* Too narrow for the name, the model and four buttons: the F mark stays, and /model still works. */
+/* Too narrow for the labels and the model (the sidebar takes 260 px down to 700): buttons keep icons, and names for screen readers. */
+@media (max-width: 1120px) {
+  .header-button span {
+    display: none;
+  }
+
+  .header-buttons button.ghost.header-button {
+    padding: 7px;
+  }
+}
+
+@media (max-width: 600px) {
+  header {
+    padding: 8px 10px;
+  }
+
+  .brand-name {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .model-badge {
+    display: none;
+  }
+}

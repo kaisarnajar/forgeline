@@ -1,0 +1,202 @@
+/* Touch screens have no hover, so row actions stay visible. */
+@media (hover: none) {
+  .memory-row .memory-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Memory: the Settings panel's frame, one row per memory. */
+.memory-add,
+.memory-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.memory-add input,
+.memory-edit input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.memory-add input,
+.memory-add select,
+.memory-edit input {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.memory-row {
+  margin: 0 -8px;
+  padding: 8px;
+  border-radius: var(--radius);
+}
+
+.memory-row:hover {
+  background: var(--muted);
+}
+
+.memory-row + .memory-row {
+  margin-top: 2px;
+}
+
+/* Edit and Delete show on hover, over the scope pill, so the list reads as text. */
+.memory-line {
+  position: relative;
+}
+
+.memory-actions {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  display: flex;
+  gap: 4px;
+  padding-left: 8px;
+  background: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.memory-row:hover .memory-actions,
+.memory-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.memory-actions button.ghost {
+  background: var(--bg);
+}
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+
+.stat-tile strong {
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.stat-tile span {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.stat-tile.warn strong {
+  color: var(--error);
+}
+
+.memory-stats h3 {
+  margin-top: 16px;
+}
+
+.danger-zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px dashed color-mix(in srgb, var(--error) 45%, var(--border));
+  border-radius: var(--radius-md);
+}
+
+button.ghost.danger-ghost {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 40%, var(--border));
+}
+
+button.ghost.danger-ghost:hover {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+}
+
+.memory-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.memory-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.memory-scope {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.memory-line button.ghost {
+  padding: 2px 8px;
+  font-size: var(--text-xs);
+}
+
+.memory-stats dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  font-size: var(--text-sm);
+}
+
+.memory-stats dt {
+  color: var(--text-subtle);
+}
+
+.memory-stats dd {
+  margin: 0;
+}
+
+.memory-event {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.memory-op {
+  flex-shrink: 0;
+  min-width: 72px;
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.memory-op.add { color: var(--response); }
+.memory-op.update { color: var(--accent); }
+.memory-op.delete, .memory-op.expire, .memory-op.withheld { color: var(--error); }
+
+.memory-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.memory-link:disabled {
+  color: var(--text-subtle);
+  cursor: default;
+}

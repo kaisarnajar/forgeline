@@ -1,0 +1,150 @@
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol {
+  margin: 0 0 10px;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 22px;
+}
+
+.markdown li + li {
+  margin-top: 4px;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  margin: 18px 0 8px;
+  line-height: 1.3;
+}
+
+.markdown h1 { font-size: var(--text-lg); }
+.markdown h2 { font-size: var(--text-md); }
+.markdown h3 { font-size: var(--text-base); }
+
+.markdown a {
+  color: var(--accent);
+}
+
+.markdown .remote-image {
+  display: inline-block;
+  margin: 4px 0;
+  padding: 8px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
+  color: var(--text-subtle);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.markdown .citation {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.markdown .citation.bad {
+  color: var(--error);
+  text-decoration: underline wavy;
+  cursor: default;
+}
+
+.citation-source {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+.citation-text {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+
+.markdown :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.markdown blockquote {
+  margin: 0 0 10px;
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+  color: var(--text-subtle);
+}
+
+.markdown table {
+  margin: 0 0 10px;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.markdown th,
+.markdown td {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.markdown th {
+  background: var(--muted);
+}
+
+.code-block {
+  margin: 0 0 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--code-bg);
+}
+
+.code-block-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--muted) 60%, transparent);
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+button.code-copy {
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+button.code-copy:hover {
+  background: var(--muted);
+  color: var(--text);
+  filter: none;
+}
+
+.code-block pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}

@@ -1,0 +1,58 @@
+.feedback-list {
+  font-size: var(--text-sm);
+}
+
+.feedback-row {
+  padding: 8px 0;
+}
+
+.feedback-row + .feedback-row {
+  border-top: 1px solid var(--border);
+}
+
+.feedback-row summary {
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.feedback-question {
+  font-weight: 500;
+}
+
+.feedback-label {
+  margin: 6px 0 2px;
+  color: var(--text-subtle);
+}
+
+.feedback-empty {
+  color: var(--text-subtle);
+}
+
+.feedback-chunk {
+  padding: 6px 8px;
+  margin: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.feedback-chunk p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.feedback-answer {
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: var(--text-xs);
+}

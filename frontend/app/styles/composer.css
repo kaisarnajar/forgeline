@@ -1,0 +1,382 @@
+#status-line {
+  position: relative; /* the token panel opens above it */
+  min-height: 1.4em; /* keeps its space when empty, so the chat box doesn't jump */
+  padding: 0 16px 4px;
+  font-size: var(--text-xs);
+}
+
+.status-text {
+  padding: 0;
+  font: inherit;
+  background: none;
+  color: var(--text);
+  opacity: 0.6;
+}
+
+button.status-text:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.token-panel {
+  position: absolute;
+  bottom: 100%;
+  left: 16px;
+  width: min(340px, calc(100% - 32px));
+  margin-bottom: 4px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  transform: translateY(8px) scale(0.97);
+  transform-origin: bottom left;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+}
+
+.token-panel.open {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.token-panel table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+}
+
+.token-panel td {
+  padding: 2px 0;
+}
+
+.token-panel .number {
+  padding-left: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.token-panel .share {
+  opacity: 0.6;
+}
+
+.token-panel-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.token-panel-title span {
+  font-size: var(--text-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.token-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+}
+
+.token-bar span {
+  min-width: 3px; /* tiny parts stay visible */
+}
+
+.part-system { background: var(--part-system); }
+.part-tools { background: var(--part-tools); }
+.part-summary { background: var(--part-summary); }
+.part-request { background: var(--request); }
+.part-answers { background: var(--part-answers); }
+.part-tool-call { background: var(--tool-call); }
+.part-tool-result { background: var(--tool-result); }
+.part-response { background: var(--response); }
+
+.token-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+
+#chat-form {
+  position: relative; /* command suggestions and the model picker open above it */
+  padding: 4px 16px 12px;
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end; /* keep the send button at the bottom as the box grows */
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.composer-input {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* The suggestion overlay draws the placeholder on one line with an ellipsis. */
+.composer-input.has-suggestion #chat-input::placeholder {
+  color: transparent;
+}
+
+.composer-suggestion {
+  position: absolute;
+  inset: 0;
+  padding: 7px 0; /* matches #chat-input */
+  font-size: var(--text-base);
+  line-height: 1.4;
+  color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.composer-hint {
+  margin: 6px 0 0;
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+  text-align: center;
+}
+
+button.send-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  flex-shrink: 0;
+}
+
+button.send-button.busy {
+  opacity: 0.4;
+}
+
+button.attach-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-subtle);
+  flex-shrink: 0;
+}
+
+button.attach-button:hover:not(:disabled) {
+  background: var(--muted);
+  color: var(--text);
+  filter: none;
+}
+
+button.attach-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.document-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.document-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  color: var(--text-subtle);
+}
+
+.document-chip.failed {
+  color: var(--error);
+}
+
+.document-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.document-chip button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+}
+
+.document-chip .document-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-status {
+  flex-shrink: 0;
+}
+
+/* A finger needs a bigger target than a mouse. */
+@media (pointer: coarse) {
+  .document-chip button {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    align-items: center;
+  }
+}
+
+.attachments {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.attachment {
+  position: relative;
+}
+
+.attachment button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--text-2xs);
+}
+
+button.research-toggle {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+button.research-toggle:hover {
+  background: var(--muted);
+  color: var(--text);
+  filter: none;
+}
+
+button.research-toggle.on {
+  border-color: transparent;
+  background: var(--brand-gradient);
+  color: var(--on-accent);
+}
+
+.research-hint {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+button.stop-button {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.command-suggestions {
+  position: absolute;
+  bottom: 100%;
+  left: 16px;
+  right: 16px;
+  margin: 0 0 4px;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
+}
+
+.command-suggestions button {
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: var(--text-sm);
+  background: transparent;
+  color: var(--text);
+}
+
+.command-suggestions button.active {
+  background: var(--muted);
+}
+
+.command-description {
+  margin-left: 4px;
+  color: var(--text-subtle);
+}
+
+#chat-input {
+  width: 100%;
+  box-sizing: border-box; /* so the height set in page.tsx includes the padding */
+  max-height: 200px; /* grows with its text up to here, then scrolls */
+  padding: 7px 0;
+  font: inherit;
+  font-size: var(--text-base);
+  line-height: 1.4;
+  resize: none;
+  border: none;
+  outline: none; /* the composer card shows the focus ring instead */
+  background: transparent;
+  color: var(--text);
+}
+
+@media (max-width: 480px) {
+  /* The text box gets its own line, with the buttons under it. */
+  .composer {
+    flex-wrap: wrap;
+  }
+
+  .composer-input {
+    flex-basis: 100%;
+  }
+
+  .composer button.send-button {
+    margin-left: auto;
+  }
+}

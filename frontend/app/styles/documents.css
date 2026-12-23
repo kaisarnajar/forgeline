@@ -1,0 +1,265 @@
+.document-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -8px;
+  padding: 8px;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.document-row:hover {
+  background: var(--muted);
+}
+
+button.ghost.index-log-refresh {
+  float: right;
+  padding: 2px 10px;
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.index-log {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.index-log summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
+.index-log summary:hover {
+  background: var(--muted);
+}
+
+.index-log-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--response);
+}
+
+.index-log-dot.skipped {
+  background: var(--error);
+}
+
+.index-log-path {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.index-log-meta {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.index-log-details {
+  margin: 4px 0 10px 16px;
+}
+
+.index-log-step {
+  display: grid;
+  grid-template-columns: 150px 1fr 60px;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+  font-size: var(--text-xs);
+}
+
+.index-log-step span:last-child {
+  text-align: right;
+  color: var(--text-subtle);
+}
+
+.index-log-bar {
+  height: 6px;
+  border-radius: var(--radius-xs);
+  background: var(--muted);
+}
+
+.index-log-bar span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+}
+
+.index-file-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.chunk-list {
+  margin: 4px 0 12px 56px;
+  padding: 0;
+  list-style: none;
+}
+
+.chunk {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.chunk.left-out {
+  border-color: var(--error);
+}
+
+.chunk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.chunk-head strong {
+  color: var(--text);
+}
+
+.chunk-badge.warn {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
+}
+
+.chunk-score {
+  margin-left: auto;
+}
+
+.chunk-text {
+  max-height: 220px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.document-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.document-type {
+  flex-shrink: 0;
+  min-width: 44px;
+  padding: 6px 4px;
+  border-radius: var(--radius);
+  background: var(--muted);
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.document-type.pdf {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
+}
+
+.document-type.docx {
+  background: var(--request-bg);
+  color: var(--request);
+}
+
+.document-type.md,
+.document-type.txt {
+  background: var(--response-bg);
+  color: var(--response);
+}
+
+.index-card {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--text-sm);
+  min-width: 280px;
+}
+
+.index-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.index-state {
+  padding: 1px 8px;
+  border-radius: var(--radius-md);
+  background: var(--border);
+  font-size: var(--text-xs);
+}
+
+.index-state.indexing,
+.index-state.waiting {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.index-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.index-problem {
+  margin: 6px 0;
+  color: var(--error);
+}
+
+button.ghost.index-reindex {
+  margin-left: auto;
+  padding: 4px 12px;
+  font-size: var(--text-xs);
+}
+
+.index-details summary {
+  cursor: pointer;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.index-details[open] summary {
+  margin-bottom: 6px;
+}
+
+.index-note {
+  margin-top: 6px;
+  color: var(--text-subtle);
+}

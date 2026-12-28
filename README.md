@@ -30,7 +30,7 @@ open to inspect, so nothing is a black box.
   </tr>
 </table>
 
-## Every feature at a glance
+## What it can do
 
 <img src="docs/screenshots/features.svg" alt="Forgeline's features in eight groups around the app" width="900" />
 
@@ -52,8 +52,6 @@ open to inspect, so nothing is a black box.
     <td><em>Memory you can see and edit.</em></td>
   </tr>
 </table>
-
-## All features
 
 <details>
 <summary><b>Coding agent</b></summary>
@@ -133,27 +131,73 @@ open to inspect, so nothing is a black box.
 
 ## Quick start
 
-Needs Python 3.12+, Node.js 20.9+, [Ollama](https://ollama.com) and [Docker](https://www.docker.com).
+You need Python 3.12 or newer, Node.js 20.9 or newer, [Ollama](https://ollama.com) and
+[Docker](https://www.docker.com).
+
+**1. Get the code and install it:**
 
 ```bash
+git clone https://github.com/kaisarnajar/forgeline.git
+cd forgeline
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cd frontend && npm install && cd ..
-
-OLLAMA_CONTEXT_LENGTH=8192 ollama serve
-ollama pull devstral-small-2:24b && ollama pull nomic-embed-text
-docker compose up -d              # PostgreSQL + pgvector
-uvicorn backend.main:app          # backend on :8000
-cd frontend && npm run dev        # app on http://localhost:3000
 ```
 
-<details>
-<summary><b>How it fits together</b></summary>
+**2. Start Ollama** in its own terminal, if it isn't running yet:
+
+```bash
+OLLAMA_CONTEXT_LENGTH=8192 ollama serve
+```
+
+**3. Get the models and start the database:**
+
+```bash
+ollama pull devstral-small-2:24b && ollama pull nomic-embed-text
+docker compose up -d
+```
+
+**4. Start the backend** (port 8000):
+
+```bash
+uvicorn backend.main:app
+```
+
+**5. Start the app** in another terminal, from the same folder (port 3000):
+
+```bash
+cd frontend
+npm run dev
+```
+
+**6.** Open http://localhost:3000. To use another model or a hosted API, change it in Settings.
+
+## How it works
 
 The browser talks to the Next.js app, which forwards requests to the FastAPI backend. The
 backend streams replies, runs tools in `workspace/`, calls the chat and embedding models,
 and stores chats, memories, document chunks and Inspect history in PostgreSQL. Docker runs
 only the database.
+
+## Results
+
+The [memory evaluation](evals/memory/) uses small test sets that we wrote ourselves. We ran it on our own
+computer on 14 December 2026:
+
+| Question | Result |
+| --- | --- |
+| Does it find the right memory? | 12 of 15 |
+| Does it add, update or skip a fact correctly? | 15 of 15, and 14 of 15 in a second run |
+
+## Known limits
+
+- **No sign-in:** run it on your own computer, and do not put it on the internet as it is.
+- **Memory can miss:** in our test, it did not find the right memory for 3 of 15 questions.
+- **Local models need a strong computer:** the default model has 24 billion parameters. A smaller model or
+  a hosted API works too, but the quality of the answers depends on it.
+- **Python runs only on macOS:** the tool that runs Python code needs the sandbox of macOS.
+
+## Project files
 
 ```text
 backend/          FastAPI app, agent loop, tools, memory, safety
@@ -163,7 +207,10 @@ agents/, skills/  Custom agent types and bundled skills
 evals/            Memory and research evaluations
 workspace/        The only folder the tools can reach
 ```
-</details>
+
+## License
+
+[MIT](LICENSE)
 
 ## Let's talk
 

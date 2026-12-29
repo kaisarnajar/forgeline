@@ -100,7 +100,7 @@ export default function ChatPage() {
   const [canAttachDocuments, setCanAttachDocuments] = useState(false); // document search is on in Settings
   const [documentChips, setDocumentChips] = useState<DocumentChip[]>([]); // documents attached since the last message
   const [canDictate, setCanDictate] = useState(false); // a Deepgram key is set in Settings
-  const dictation = useDictation(setInputText, (text) => toast(text, "error"));
+  const dictation = useDictation(setInputText, toast);
   const fileInput = useRef<HTMLInputElement>(null);
   const answered = useRef(new Set<number>()); // so a poll in flight doesn't bring a card back
 

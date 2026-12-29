@@ -125,6 +125,7 @@ open to inspect, so nothing is a black box.
 
 - Saved, pinned and searchable chats with a resizable sidebar
 - Light, dark or system theme; works on phones
+- Voice input: speak, and your words appear in the message box (needs a [Deepgram](https://deepgram.com) key)
 - Keyboard shortcuts (press <kbd>?</kbd>), screen-reader support and reduced motion
 - Model picker, next-prompt suggestions, and Settings for models, limits, safety and MCP servers
 </details>
@@ -172,6 +173,9 @@ npm run dev
 
 **6.** Open http://localhost:3000. To use another model or a hosted API, change it in Settings.
 
+**Optional:** for voice input, add a Deepgram API key in Settings → Voice. A microphone button then
+appears next to the message box.
+
 ## How it works
 
 The browser talks to the Next.js app, which forwards requests to the FastAPI backend. The
@@ -195,6 +199,8 @@ computer on 14 December 2026:
 - **Memory can miss:** in our test, it did not find the right memory for 3 of 15 questions.
 - **Local models need a strong computer:** the default model has 24 billion parameters. A smaller model or
   a hosted API works too, but the quality of the answers depends on it.
+- **Voice input uses Deepgram:** while the microphone is on, your voice goes to Deepgram, which charges for it.
+  Forgeline does not save the sound. It understands English only.
 - **Python runs only on macOS:** the tool that runs Python code needs the sandbox of macOS.
 
 ## Project files

@@ -100,6 +100,9 @@ SETTINGS = [
     Setting("rag_ocr", "FORGELINE_RAG_OCR", True, "bool", "Documents", "Read scanned PDFs",
             "A page with no text is rendered and read by a model that can see: one call per page. "
             "Needs a main or vision model that can see; slower and costs more."),
+    Setting("deepgram_key", "FORGELINE_DEEPGRAM_KEY", "", "secret", "Voice", "Deepgram API key",
+            "Turns your speech into text in the message box. Saved in settings.json in plain text (ignored by git). "
+            "To remove it, type a space and save."),
     Setting("workspace", "FORGELINE_WORKSPACE", str(ROOT / "workspace"), "text", "Workspace", "Workspace folder",
             "The only folder the tools can reach.", restart=True),
     Setting("database_url", "FORGELINE_DATABASE_URL", "postgresql://forgeline:forgeline@localhost:5432/forgeline",

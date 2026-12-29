@@ -27,6 +27,7 @@
   "rag_warn_below": 80,
   "rag_file_summary": false,
   "rag_ocr": true,
+  "deepgram_key": "",
   "workspace": "workspace",
   "database_url": "postgresql://forgeline:forgeline@localhost:5432/forgeline"
 }

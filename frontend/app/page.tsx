@@ -4,6 +4,7 @@ import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import ApprovalCards from "./ApprovalCards";
 import { deleteChat, describeHook, discardDocument, describeMemory, describeTool, errorText, listChats, loadChat, pinChat, postJson, saveChat, streamChat, toHistory, uploadDocument } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
+import { useDictation } from "./dictation";
 import { attachTitle, DOCUMENT_TYPES, DocumentChip } from "./documents";
 import Header, { PanelName } from "./Header";
 import { useAutoScroll, useDismiss } from "./hooks";
@@ -41,7 +42,7 @@ export default function ChatPage() {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [memoryPending, setMemoryPending] = useState<{ session: string; turn: number; since: number } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInputText] = useState("");
   const [loading, setLoading] = useState(false); // a reply (or a model switch, or /compact) is running
   const [replying, setReplying] = useState(false); // a /chat reply is running, so Stop is shown
   const [nextPrompt, setNextPrompt] = useState(""); // the model's guess at the next message; Tab uses it
@@ -98,8 +99,22 @@ export default function ChatPage() {
   const [canSeeImages, setCanSeeImages] = useState(false); // some model here can read images
   const [canAttachDocuments, setCanAttachDocuments] = useState(false); // document search is on in Settings
   const [documentChips, setDocumentChips] = useState<DocumentChip[]>([]); // documents attached since the last message
+  const [canDictate, setCanDictate] = useState(false); // a Deepgram key is set in Settings
+  const dictation = useDictation(setInputText, (text) => toast(text, "error"));
   const fileInput = useRef<HTMLInputElement>(null);
   const answered = useRef(new Set<number>()); // so a poll in flight doesn't bring a card back
+
+  // Every change except dictation's own; it turns the microphone off, so new words can't overwrite an edit.
+  function setInput(text: string) {
+    dictation.cancel();
+    setInputText(text);
+  }
+
+  function toggleDictation() {
+    if (dictation.listening) dictation.stop();
+    else dictation.start(input);
+    inputRef.current?.focus(); // so Enter sends
+  }
 
   function addMessage(role: ChatMessage["role"], text: string) {
     setMessages((prev) => [...prev, { role, text }]);
@@ -463,6 +478,7 @@ export default function ChatPage() {
 
   // A chat's session id is also its id in the sidebar and in Inspect.
   function showChat(id: string, saved: ChatMessage[]) {
+    dictation.cancel();
     setSessionId(id);
     setMessages(saved);
     setNextPrompt("");
@@ -723,6 +739,7 @@ export default function ChatPage() {
     setCurrentModel(String(value("model") ?? ""));
     setApprovalMode(Boolean(value("approval")));
     setCanAttachDocuments(Boolean(value("rag")));
+    setCanDictate(Boolean(value("deepgram_key")));
     setCanSeeImages(Boolean(data.images));
   }
 
@@ -1090,6 +1107,18 @@ export default function ChatPage() {
             >
               <Icon name="attach" size={17} />
             </button>
+            {canDictate && (
+              <button
+                type="button"
+                className={`attach-button mic-button ${dictation.listening ? "on" : ""}`}
+                onClick={toggleDictation}
+                aria-label="Voice input"
+                aria-pressed={dictation.listening}
+                title={dictation.listening ? "Stop listening" : "Speak your message"}
+              >
+                <Icon name="microphone" size={17} />
+              </button>
+            )}
             <button
               type="button"
               className={`research-toggle ${researchMode ? "on" : ""}`}

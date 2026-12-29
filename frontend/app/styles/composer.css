@@ -201,6 +201,12 @@ button.attach-button:disabled {
   cursor: not-allowed;
 }
 
+button.mic-button.on,
+button.mic-button.on:hover {
+  background: var(--error);
+  color: var(--bg);
+}
+
 .document-chips {
   display: flex;
   flex-wrap: wrap;

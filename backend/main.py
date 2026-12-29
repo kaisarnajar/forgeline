@@ -5,13 +5,13 @@ from contextlib import asynccontextmanager
 from functools import partial
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend import (
     approvals, chats, db, feedback, forgetting, hooks, images, jobs, mcp_client, memories, model, recall, remember,
-    research, settings, skills, team, turns,
+    research, settings, skills, team, turns, voice,
 )
 from backend.rag import ask as ask_docs
 from backend.rag import documents
@@ -185,6 +185,11 @@ def chat(request: ChatRequest) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform"},
     )
+
+
+@app.websocket("/voice")
+async def voice_input(browser: WebSocket) -> None:
+    await voice.transcribe(browser)
 
 
 @app.post("/stop")

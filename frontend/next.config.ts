@@ -4,7 +4,7 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 
 const BACKEND_PATHS = [
   "/chat", "/stop", "/approvals", "/approve", "/suggest", "/compact", "/tokens", "/inspect",
-  "/models", "/model", "/jobs", "/worktrees",
+  "/models", "/model", "/jobs", "/worktrees", "/voice",
   "/chats", "/chats/:id", "/chats/:id/pin",
   "/mcp", "/mcp/reconnect", "/hooks", "/settings", "/settings/mcp", "/settings/hooks",
   "/memory/changes", "/memory/events", "/memory/stats", "/memories", "/memories/:id", "/memories/:id/to-agent-md",

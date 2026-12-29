@@ -8,3 +8,4 @@ pypdf  # reads the text of attached PDFs
 python-docx  # reads the text of attached Word files
 pypdfium2  # renders scanned PDF pages so the vision model can read them
 pillow  # turns those rendered pages into PNG
+websockets  # voice input: the browser's connection to the backend, and the backend's to Deepgram
